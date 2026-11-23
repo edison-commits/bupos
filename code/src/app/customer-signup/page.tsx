@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import { CustomerSignupForm } from './customer-signup-form';
 
 export const metadata: Metadata = {
-  title: 'Customer Signup | BasicUniformPOS',
+  title: 'Customer Signup',
   description: 'Save your sizes and style preferences for faster checkout.',
+  alternates: { canonical: '/customer-signup' },
 };
 
 export const dynamic = 'force-dynamic';

@@ -24,9 +24,6 @@ export const metadata: Metadata = {
     template: "%s | BasicUniformPOS",
   },
   description: "Web-first retail POS for casualwear and uniform stores.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "BasicUniformPOS",
     description: "Web-first retail POS for casualwear and uniform stores.",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { getAdminSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
@@ -6,6 +7,11 @@ import { LoginForm } from "@/components/auth/login-form";
 // rendering to block phishing-style content injection in app-branded
 // banners on the auth-surface home page.
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
+
+export const metadata: Metadata = {
+  title: { absolute: "BUPOS — Web-first retail POS for uniform & workwear stores" },
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage({
   searchParams,

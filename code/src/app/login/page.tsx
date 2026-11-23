@@ -11,6 +11,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Sign In",
   description: "Sign in to your BasicUniformPOS account to manage your store.",
+  alternates: { canonical: "/login" },
 };
 
 export default async function LoginPage() {

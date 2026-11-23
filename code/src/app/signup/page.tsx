@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Create Your Store",
   description: "Set up your BasicUniformPOS store in minutes. Manage inventory, sales, employees, and customers from one place.",
+  alternates: { canonical: "/signup" },
 };
 
 export default async function SignupPage() {
