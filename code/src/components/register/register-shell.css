@@ -1,0 +1,218 @@
+/*
+ * Register shell chrome (WEB-4, card t_6c73cab6) — 800x600-first floors.
+ *
+ * Plain CSS on the bupos theme tokens on purpose: the shell is chrome, not a
+ * composed screen, and keeping it stylex-free leaves it usable in Storybook
+ * (no stylex compile in the sb build — WEB-3 note) and in plain markup
+ * probes. Tokens: --color-* / --radius-* from buposTheme via the Astryx
+ * Theme provider; --bp-* extras from theme/register-tokens.css.
+ *
+ * Floors: the shell is usable with ZERO horizontal scroll at 800x600 —
+ * header and keycap strip wrap instead of overflowing; the content column
+ * is the only scroll container (vertical, natural-flow per parity row 18).
+ */
+
+.bp-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: 0;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+}
+
+/* ── Header ──────────────────────────────────────────────────────────── */
+
+.bp-shell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap; /* 800x600 floor: wrap, never overflow */
+  min-height: 56px;
+  padding: 8px 16px;
+  background: var(--color-background-card);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bp-shell__identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bp-shell__brand {
+  font-size: var(--text-label-size); /* 18px */
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.bp-shell__context {
+  font-size: var(--text-supporting-size); /* 16px */
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bp-shell__header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* Clock — parity row 20: right-aligned, clips last, never wraps. */
+.bp-shell__clock {
+  font-family: var(--font-family-code);
+  font-size: var(--text-label-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Status pill */
+.bp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-muted);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.bp-status-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+}
+
+.bp-status-pill--ok .bp-status-pill__dot {
+  background: var(--color-success);
+}
+
+.bp-status-pill--warn {
+  border-color: var(--color-warning);
+  background: var(--color-warning-muted);
+}
+
+.bp-status-pill--warn .bp-status-pill__dot {
+  background: var(--color-warning);
+}
+
+.bp-status-pill--down .bp-status-pill__dot {
+  background: var(--color-error);
+}
+
+/* ── Storage degraded banner ─────────────────────────────────────────── */
+
+.bp-storage-banner {
+  margin: 8px 16px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-container);
+  background: var(--color-warning-muted);
+  color: var(--color-warning);
+}
+
+.bp-storage-banner__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bp-storage-banner__title {
+  font-weight: 700;
+  font-size: var(--text-supporting-size);
+}
+
+.bp-storage-banner__sub {
+  font-size: 14px;
+  color: var(--color-text-primary);
+}
+
+.bp-storage-banner__list {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+/* ── Content slot ────────────────────────────────────────────────────── */
+
+.bp-shell__content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* The page content owns vertical scrolling; the shell never scrolls
+     horizontally (800x600 floor — verified by the E2E scrollWidth probe). */
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+/* ── Keycap strip (parity row 16: bottom, full width) ────────────────── */
+
+.bp-shell__footer {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-background-card);
+  padding: 6px 16px;
+}
+
+.bp-shell__keycaps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap; /* 800x600 floor */
+  gap: 6px;
+}
+
+.bp-shell__keycap {
+  font-size: 12px;
+}
+
+/* ── Login slot (logged-out content) ─────────────────────────────────── */
+
+.register-login-slot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.register-login-card {
+  width: 100%;
+  max-width: 40rem;
+  background: var(--color-background-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  padding: 32px;
+}
+
+.register-login-note {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-size: var(--text-supporting-size);
+}
+
+.register-login-note--ok {
+  background: var(--color-background-teal);
+}
+
+.register-login-note--err {
+  background: var(--color-warning-muted);
+  color: var(--color-warning);
+}

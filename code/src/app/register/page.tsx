@@ -1,8 +1,8 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { AppNav } from "@/components/layout/app-nav";
-import { PosSidebar } from "@/components/layout/pos-sidebar";
-import { RegisterConsole } from "@/components/register/register-console";
+import RegisterShell from "@/components/register/register-shell";
+import { RoleLanding } from "@/components/register/role-landing";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
@@ -13,6 +13,11 @@ import type { RoleKey } from "@/lib/domain/types";
 import { safeErr } from "@/lib/logging/safe-err";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
 export const metadata: Metadata = { title: "Register | BasicUniformPOS" };
+
+// The register session cookies, newest + legacy name (session.ts). Presence
+// with no resolvable session = the session was lost or expired — the login
+// screen says so instead of rendering a bare PIN pad (WEB-4).
+const REGISTER_COOKIE_NAMES = ["bupos_r", "basicuniformpos_register_session"] as const;
 
 interface RosterStore {
   id: string;
@@ -96,8 +101,21 @@ export default async function RegisterPage({
     console.error("[register/page] getRegisterSession failed:", safeErr(e));
   }
 
-  // Lightweight: only load full store when logged in (RegisterConsole needs it).
-  // Unauthenticated: just grab the active location name + id — single cheap query.
+  // WEB-4: a register cookie that no longer resolves is a lost/expired
+  // session — the PIN screen must say so, never render silently (and the
+  // route's error.tsx stays for genuinely broken renders, not this path).
+  let sessionEnded = false;
+  if (!session) {
+    try {
+      const jar = await cookies();
+      sessionEnded = REGISTER_COOKIE_NAMES.some((name) => Boolean(jar.get(name)));
+    } catch {
+      // Cookie jar unavailable (static render?) — default to no notice.
+    }
+  }
+
+  // Lightweight: only load full store when logged in. Unauthenticated: just
+  // the roster path below.
   let store: LocalStoreData | null = null;
   if (session) {
     try {
@@ -129,65 +147,44 @@ export default async function RegisterPage({
   const stores: RosterStore[] = session || !tokenOrgId ? [] : await getStoresWithRoster(tokenOrgId);
   const validStoreToken = tokenOrgId ? storeToken : "";
 
-  const sidebarProps = session
-    ? {
-        employeeName: `${session.employee.firstName} ${session.employee.lastName}`,
-        isClockedIn: true,
-      }
-    : {};
-
-  // Compute session info for the header bar
-  const headerSession = session && store && session.activeShift
-    ? {
-        employeeName: `${session.employee.firstName} ${session.employee.lastName}`,
-        locationName: session.location.name,
-        shiftOpenedAt: session.activeShift.openedAt,
-        timezone: store.organization?.timezone || "UTC",
-        openingFloat: session.activeShift.openingFloat,
-        payInTotal: store.payInOuts.filter((p: { direction: string }) => p.direction === "pay_in").reduce((s: number, p: { amount: number }) => s + p.amount, 0),
-        payOutTotal: store.payInOuts.filter((p: { direction: string }) => p.direction === "pay_out").reduce((s: number, p: { amount: number }) => s + p.amount, 0),
-      }
-    : undefined;
-
   // R44-FE2: sanitize URL-param content — see lib/utils/sanitize-notice.
   const notice = sanitizeNotice(params.notice) ?? undefined;
   const error = sanitizeNotice(params.error) ?? undefined;
 
   const orgTz = store?.organization?.timezone || "UTC";
   const { runWithTimeZone } = await import("@/lib/format");
+
+  const contextLine = session
+    ? `${session.employee.firstName} ${session.employee.lastName} · ${session.employee.roleKey} · ${session.location.name}`
+    : undefined;
+
   return runWithTimeZone(orgTz, () => (
-    <div className="pos-shell flex flex-col min-h-screen">
+    <RegisterShell sessionKey={session?.session.id} contextLine={contextLine}>
       {/*
         Sets the CLIENT default timezone to the org's value DURING render so
         the very first client render (hydration) formats dates the same way
-        the server did inside runWithTimeZone(orgTz). Must sit above AppNav /
-        RegisterConsole — both format the shift-opened time via
-        formatDateTime, and without this the client fell back to the
-        hardcoded LA default (format.ts `_clientTz`), causing a React #418
-        hydration mismatch on /register?notice=Clocked+in whenever the org
-        TZ ≠ America/Los_Angeles. The admin console already does this
-        (admin-console.tsx); the register tree was missing it.
+        the server did inside runWithTimeZone(orgTz). Must sit above the
+        clock/landing — without this the client fell back to the hardcoded
+        LA default (format.ts `_clientTz`), causing a React #418 hydration
+        mismatch when the org TZ ≠ America/Los_Angeles.
       */}
       <TimezoneBootstrap timezone={orgTz} />
-      <AppNav session={headerSession} />
-      <div className="flex flex-1 min-h-0">
-        <PosSidebar {...sidebarProps} />
-        <main className="flex-1 min-w-0 overflow-hidden">
-          {session && store ? (
-            <RegisterConsole store={store} context={session} notice={notice} error={error} />
-          ) : (
-            <div className="h-full flex items-center justify-center p-6">
-              <div className="w-full max-w-2xl">
-                <section className="card px-8 py-8">
-                  <StoreClockIn stores={stores} storeToken={validStoreToken} />
-                  {notice ? <p className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p> : null}
-                  {error ? <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-                </section>
-              </div>
-            </div>
-          )}
-        </main>
-      </div>
-    </div>
+      {session ? (
+        <RoleLanding context={session} tz={orgTz} />
+      ) : (
+        <div className="register-login-slot">
+          <section className="register-login-card">
+            <StoreClockIn stores={stores} storeToken={validStoreToken} />
+            {sessionEnded ? (
+              <p className="register-login-note" role="status" data-testid="session-ended-notice">
+                Your register session ended. Enter your name to sign in again.
+              </p>
+            ) : null}
+            {notice ? <p className="register-login-note register-login-note--ok" data-testid="param-notice">{notice}</p> : null}
+            {error ? <p className="register-login-note register-login-note--err" data-testid="param-error">{error}</p> : null}
+          </section>
+        </div>
+      )}
+    </RegisterShell>
   ));
 }
