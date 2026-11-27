@@ -1,5 +1,22 @@
 import type { NextConfig } from "next";
 
+import stylexPluginTurbopack from "@stylexswc/nextjs-plugin/turbopack";
+
+// WEB-2 (card t_cfadb264): consumer-side StyleX authoring (stylex.create in
+// app code, e.g. the register lab screen) needs a StyleX compiler. Astryx
+// ships pre-compiled and needs none; this wraps ONLY the app's own source —
+// the turbopack loader no-ops on any module without a stylex import, and the
+// webpack-side node_modules allowlist never includes @astryxdesign (rule from
+// `astryx docs styling/tokens-and-setup`). Turbopack variant because Next 16
+// builds on Turbopack by default; SWC path keeps next/font alive (no .babelrc).
+const withStylex = stylexPluginTurbopack({
+  rsOptions: {
+    aliases: { "@/*": ["./src/*"] },
+    unstable_moduleResolution: { type: "commonJS" },
+  },
+});
+
+
 // R24-H-1: prime the Cloudflare context in dev so the first
 // `getCloudflareContext({async: true})` call inside a route handler
 // doesn't pay the full miniflare-bootstrap cost on the hot path.
@@ -56,4 +73,4 @@ const nextConfig: NextConfig = {
   // to avoid conflicting headers.
 };
 
-export default nextConfig;
+export default withStylex(nextConfig);

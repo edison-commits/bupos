@@ -32,6 +32,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    // Storybook build output (WEB-2, t_cfadb264) — minified bundles, not source
+    "storybook-static/**",
     "next-env.d.ts",
     // Build artifacts from prior deploys / OpenNext
     ".next-old-*/**",

@@ -1,0 +1,35 @@
+/*
+ * BUPOS register-scoped raw tokens — the --bp-* extras with no Astryx theme
+ * slot: hub band, tile hover/pressed, and the D2 focus-ring pair, plus the
+ * remaining raw tokens the spike's composition consumed.
+ *
+ * Values are the buposRawTokens literals from ./buposTheme.ts (single source:
+ * bupos-clean src/BuposClean.Shell/Theme/Palette.xaml @ main f346b488), kept
+ * in sync by hand — WEB-2, card t_cfadb264. Scoped to .bp-register-scope,
+ * which ONLY the register route-group layout (src/app/register/layout.tsx)
+ * puts on its root, so no non-register route ever sees these names.
+ *
+ * The `@stylex;` at-rule is where the PostCSS stylex plugin
+ * (@stylexswc/postcss-plugin, Turbopack CSS extraction) emits the compiled
+ * app-side StyleX output — register-scoped delivery, per the plugin's
+ * findStyleXAtRule contract.
+ */
+@stylex;
+
+.bp-register-scope {
+  /* Brand primary (SurfaceBrandPrimaryBrush) — hover/pressed tints land in
+     WEB-3's BpButton; the base token ships now so the scope is complete. */
+  --bp-brand: #0f766e;
+  /* Hub band (SurfaceHubBandBrush — Ready chip). */
+  --bp-hubband: #c8e2de;
+  /* Tile hover / pressed (SurfaceTileHoverBrush / SurfaceTilePressedBrush). */
+  --bp-tilehover: #d8eee9;
+  --bp-tilepressed: #afd3cd;
+  /* Focus-ring pair (D2): on-surface vs on-brand. */
+  --bp-focus-onsurface: #0f766e;
+  --bp-focus-onbrand: #ffffff;
+  /* Remaining raw tokens used by the spike composition. */
+  --bp-success: #107c10; /* SuccessTextBrush */
+  --bp-shortcut: #605e5c; /* ShortcutHintTextBrush */
+  --bp-radius-card: 8px; /* CardCornerRadius */
+}

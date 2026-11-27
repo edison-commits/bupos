@@ -18,6 +18,9 @@
 /.next/
 /out/
 
+# storybook build output (WEB-2: project storybook, composed-screens-only)
+/storybook-static/
+
 # production
 /build
 
