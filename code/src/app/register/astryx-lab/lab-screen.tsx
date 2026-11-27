@@ -14,8 +14,10 @@
  * `astryx docs styling/tokens-and-setup`: var() strings and the register-scoped
  * --bp-* raw tokens from src/theme/register-tokens.css.
  */
-import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
+
+import { BpButton } from '@/components/register/bp-button';
+
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useState } from 'react';
 
@@ -46,7 +48,7 @@ const styles = stylex.create({
     fontSize: 'var(--text-supporting-size)',
   },
   accentTap: {
-    minHeight: 64, // senior touch floor (Palette TouchTargetMin); 72px primary lands in WEB-3
+    minHeight: 64, // senior touch floor (Palette TouchTargetMin); also enforced by BpButton (WEB-3)
     backgroundColor: 'var(--bp-brand)',
   },
 });
@@ -77,10 +79,9 @@ export default function LabScreen() {
       <span {...stylex.props(styles.chip)} data-testid="lab-chip">
         hub band token --bp-hubband
       </span>
-      <Button
+      <BpButton
         label={`Tapped ${taps}x`}
         variant="primary"
-        size="lg"
         xstyle={styles.accentTap}
         clickAction={() => setTaps((t) => t + 1)}
       />

@@ -27,6 +27,42 @@ const eslintConfig = defineConfig([
       "local/pg-helpers-require-org": "error",
     },
   },
+  // WEB-3 (t_4a763c60) house rule: register UI imports buttons/inputs ONLY via
+  // the Bp* wrapper layer — the 64/72px touch floors and the D1 hover/pressed
+  // tints live in src/components/register/bp-button.tsx / bp-touch-input.tsx,
+  // so importing the Astryx primitives directly bypasses the register's
+  // geometry + state contract. Enforced below; the bp-* wrappers themselves
+  // are the sanctioned import point (exemption object right after).
+  {
+    files: ["src/app/register/**", "src/components/register/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^@astryxdesign/core/(Button|TextInput)$",
+              message:
+                "Register buttons/inputs go through the Bp* wrappers (src/components/register/bp-button / bp-touch-input) — WEB-3 house rule, see docs/evidence/t_4a763c60.md.",
+            },
+            {
+              regex: "^@astryxdesign/core$",
+              importNames: ["Button", "TextInput"],
+              message:
+                "Register buttons/inputs go through the Bp* wrappers (src/components/register/bp-button / bp-touch-input) — WEB-3 house rule, see docs/evidence/t_4a763c60.md.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // The Bp* wrapper files ARE the import point for the primitives.
+  {
+    files: ["src/components/register/bp-*.tsx"],
+    rules: {
+      "no-restricted-imports": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".next/**",

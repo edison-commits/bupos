@@ -1,0 +1,79 @@
+/*
+ * BUPOS register touch-scale control layer (WEB-3, card t_4a763c60).
+ *
+ * Plain CSS by decision (recorded in docs/evidence/t_4a763c60.md): the Bp*
+ * wrappers need pseudo-class hover/pressed rules that beat Astryx's
+ * stylex-generated rules, and one plain stylesheet behaves identically in both
+ * consumers (Next app router + Vite/Storybook) with zero toolchain coupling —
+ * the app-side stylex chain stays untouched.
+ *
+ * Specificity, the measured war (WEB-3 probe): Astryx stylex rules carry the
+ * `:not(#\#):not(#\#):not(#\#)` id-bump — (3,1,0) for base rules — which beats
+ * any class-only selector no matter how many classes/pseudos pile up. Every
+ * rule below therefore mirrors the same bump (class count + pseudos put us at
+ * (3,3..4,0), above every single-bump stylex rule incl. their :hover/:active
+ * overlays) instead of starting a !important arms race. `:not(#\#)` matches
+ * any element without id="#" — i.e. everything — so the bump only buys
+ * specificity, never changes matching.
+ *
+ * Values are WPF truth, bupos-clean src/BuposClean.Shell/Theme/Palette.xaml:
+ * geometry floors TouchTargetMin=64 / TouchPrimaryAction=72 (SellView.xaml
+ * TouchButton / PrimaryButton; spike SellScreen.tsx tap / tapPrimary), hover
+ * pairs SurfaceBrandHover/Pressed and SurfaceTileHover/Pressed. Rest states
+ * are NOT re-painted — the spike proved those exact via theme tokens; Astryx's
+ * synthesized hover/pressed overlays (background-image gradients) keep stacking
+ * on top of these colors, which is the intended composition.
+ * Custom-property lookups prefer the register-scope vars from
+ * src/theme/register-tokens.css; the fallback literals are the same Palette
+ * values, so the rules hold even outside .bp-register-scope.
+ */
+
+/* ── BpButton ──────────────────────────────────────────────────────────── */
+
+/* Min-width floor: the narrowest touch target the spike geometry gave any
+   button (numpad Clear, spike SellScreen.tsx). Instances widen via
+   style/xstyle — the spike cart row used 120–180px. */
+.bp-button {
+  min-width: 72px;
+}
+
+/* D5 size floors: touch = 64px, primary = 72px min-height. */
+.bp-button.bp-button--touch:not(#\#):not(#\#):not(#\#) {
+  min-height: 64px;
+}
+
+.bp-button.bp-button--primary:not(#\#):not(#\#):not(#\#) {
+  min-height: 72px;
+  /* WPF PrimaryButton dress: TypeScaleHeading + bold. */
+  font-size: var(--text-large-size, 26px);
+  font-weight: 700;
+}
+
+/* D1 hover/pressed tints — the override point (parity row 21).
+   Brand (accent) buttons: SurfaceBrandHoverBrush / SurfaceBrandPressedBrush. */
+.bp-button.bp-button--accent:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-color: var(--bp-brandhover, #115e59);
+}
+
+.bp-button.bp-button--accent:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-color: var(--bp-brandpressed, #134e4a);
+}
+
+/* Every non-brand variant: SurfaceTileHoverBrush / SurfaceTilePressedBrush
+   (#D8EEE9 / #AFD3CD) — the pair the spike ledger names in row 21. */
+.bp-button.bp-button--tile:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-color: var(--bp-tilehover, #d8eee9);
+}
+
+.bp-button.bp-button--tile:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-color: var(--bp-tilepressed, #afd3cd);
+}
+
+/* ── BpTouchInput ──────────────────────────────────────────────────────── */
+
+/* D6 control floor: the input control is a 64px touch surface (Palette
+   TouchTargetMin). Bumped like the rest so a stylex control min-height (if a
+   future size adds one) loses to the house floor. */
+.bp-input-control.bp-input-control:not(#\#):not(#\#):not(#\#) {
+  min-height: 64px;
+}
