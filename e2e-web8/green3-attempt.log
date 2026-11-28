@@ -1,0 +1,35 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+
+(node:2988382) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/integration/web8-money-desk.test.ts (13 tests | 1 failed) 916ms
+     × transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards 17ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards
+AssertionError: expected '25P02' to be '42501' // Object.is equality
+
+Expected: "42501"
+Received: "25P02"
+
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:408:25
+    406|         err = e as { code?: string };
+    407|       }
+    408|       expect(err?.code).toBe("42501");
+       |                         ^
+    409|     } finally {
+    410|       await rollbackRelease(c);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 12 passed (13)
+   Start at  01:14:38
+   Duration  1.24s (transform 631ms, setup 0ms, import 86ms, tests 916ms, environment 0ms)
+

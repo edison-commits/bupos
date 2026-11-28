@@ -103,11 +103,18 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     openReturnDesk,
     closeReturnDesk,
     handleReturnCommitted,
+    // WEB-8 G2: committed-sale void
+    voiding,
+    voidedNotice,
+    clearVoidedNotice,
+    startVoidSale,
     location,
   } = pos;
 
   // ── View state (presentation only — the cart machine above owns the data) ─
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  // WEB-8 G2: reason capture for a committed-sale void (live receipt stub).
+  const [voidSaleOpen, setVoidSaleOpen] = useState(false);
   const [pickerItem, setPickerItem] = useState<ProductGridItem | null>(null);
   const [scanText, setScanText] = useState("");
   const [filterText, setFilterText] = useState("");
@@ -628,6 +635,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           locationName={location.name}
           storeName={storeName}
           onNewSale={handleNewSale}
+          onVoid={() => setVoidSaleOpen(true)}
+          voiding={voiding}
         />
       )}
 
@@ -641,6 +650,26 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           cartExchangeable={cartExchangeable}
           onCommitted={handleReturnCommitted}
         />
+      )}
+
+      {/* WEB-8 G2: void reason capture (receipt stub) */}
+      {voidSaleOpen && (
+        <VoidReasonModal
+          target="sale"
+          onConfirm={(reasonCode, note) => {
+            setVoidSaleOpen(false);
+            startVoidSale(note ? `${reasonCode}: ${note}` : reasonCode);
+          }}
+          onCancel={() => setVoidSaleOpen(false)}
+        />
+      )}
+
+      {/* WEB-8 G2: void outcome notice (who/whether a card refund is pending) */}
+      {voidedNotice && (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-lg">
+          {voidedNotice}
+          <button type="button" onClick={clearVoidedNotice} className="ml-3 underline">Dismiss</button>
+        </div>
       )}
     </div>
   );

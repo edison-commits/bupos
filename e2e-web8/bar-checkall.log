@@ -1,0 +1,36 @@
+npm notice run basicuniformpos@0.1.0 check:all
+npm notice run npm run lint && npm run typecheck && npm run check:schema && npm run check:rls && npm run check:pool && npm run check:pool-org-filter && npm run check:logs && npm run check:ci-wiring && npm run check:selftest-coverage && npm run check:eslint-guard && npm run check:prod-drift
+npm notice run basicuniformpos@0.1.0 lint
+npm notice run eslint
+npm notice run basicuniformpos@0.1.0 typecheck
+npm notice run tsc --noEmit
+npm notice run basicuniformpos@0.1.0 check:schema
+npm notice run node scripts/check-schema-drift-selftest.mjs && node scripts/check-schema-drift-ci.mjs
+✓ check-schema-drift detector self-test passed (clean + drift fixtures)
+✓ Schema drift check passed (293 columns across 62 tables, 30 functions, 527 source files)
+npm notice run basicuniformpos@0.1.0 check:rls
+npm notice run node scripts/check-rls-force-matching-selftest.mjs && node scripts/check-rls-force-matching.mjs
+✓ check-rls-force detector self-test passed (clean + missing-FORCE fixtures)
+✓ RLS force-matching check passed (62 tables enabled, all also forced; 55 with policies)
+npm notice run basicuniformpos@0.1.0 check:pool
+npm notice run node scripts/check-no-raw-pool-query.mjs
+✓ No-raw-pool-query check passed (26 files allowlisted)
+npm notice run basicuniformpos@0.1.0 check:pool-org-filter
+npm notice run node scripts/check-pool-query-org-filter.mjs
+✓ all 116 scanned files have org filters or SECDEF scoping
+npm notice run basicuniformpos@0.1.0 check:logs
+npm notice run node scripts/check-no-raw-err-log.mjs
+✓ no raw-err log sites (self-test + scan)
+npm notice run basicuniformpos@0.1.0 check:ci-wiring
+npm notice run node scripts/check-ci-wiring.mjs
+✓ all 9 check:* scripts wired into CI
+npm notice run basicuniformpos@0.1.0 check:selftest-coverage
+npm notice run node scripts/check-selftest-coverage.mjs
+✓ all check-* guardrails have a self-test
+npm notice run basicuniformpos@0.1.0 check:eslint-guard
+npm notice run node scripts/check-eslint-config-guard.mjs
+✓ ESLint-config guardrail passed (3 custom rules pinned at "error")
+npm notice run basicuniformpos@0.1.0 check:prod-drift
+npm notice run node scripts/check-prod-drift.mjs
+✓ check-prod-drift self-test passed (detects missing columns + missing tables, clean is clean)
+→ check-prod-drift: skipped (no PROD_DATABASE_URL) — self-test only.

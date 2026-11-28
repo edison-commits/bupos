@@ -1,0 +1,394 @@
+{
+  "card": "t_ab10a320",
+  "base": "e850a64",
+  "branch": "web-register/web8-hardening",
+  "server": "next start (prod build) :54332",
+  "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
+  "runStart": "2026-11-28 09:55:18.424957+00",
+  "legs": [
+    {
+      "name": "00 volatile-state-reset",
+      "ok": true,
+      "details": {
+        "reset": "shifts closed, register sessions ended, sessions expired",
+        "giftCard": "GC-WEB6-TEST seeded ($20.00)",
+        "stock": "E2E SKUs floored at 100",
+        "runStart": "2026-11-28 09:55:18.424957+00"
+      }
+    },
+    {
+      "name": "01 cashier-login-sell-screen",
+      "ok": true,
+      "details": {
+        "role": "cashier (Casey, tap-through)",
+        "tiles": 5,
+        "url": "http://localhost:54332/register?notice=Clocked+in"
+      }
+    },
+    {
+      "name": "02 payment-pad-open-geometry",
+      "ok": true,
+      "details": {
+        "due": "$27.18",
+        "duePx": "44px",
+        "numpadKey": [
+          145,
+          64
+        ],
+        "confirmH": 72,
+        "backH": 64,
+        "amountH": 64,
+        "pad": [
+          776,
+          548,
+          26
+        ]
+      }
+    },
+    {
+      "name": "03 cash-sale-commit-receipt",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1d86b581-09b9-4fbe-8cf9-f9a85ebdbe38",
+        "transactionId": "a4209e9b-762c-494c-953d-6007c18df904",
+        "status": "completed",
+        "grandTotal": "27.18",
+        "tenderRows": "1",
+        "tenderSum": "27.18",
+        "changeDue": "0.00",
+        "receipt": {
+          "sale": "#A4209E9B",
+          "total": "$27.18",
+          "change": "$0.00",
+          "tenders": [
+            "CASH$27.18"
+          ]
+        },
+        "txBefore": 1,
+        "txAfter": 2
+      }
+    },
+    {
+      "name": "04 double-submit-once-only",
+      "ok": true,
+      "details": {
+        "clicks": 2,
+        "commitPosts": 1,
+        "txBefore": 2,
+        "txAfter": 3,
+        "tenderRowsBefore": 2,
+        "tenderRowsAfter": 3,
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:426daa8b-bbbe-440f-984c-e0dbc074c19a",
+        "transactionId": "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+        "receipt": {
+          "sale": "#0EAEAE4C",
+          "total": "$32.61",
+          "change": "$0.00",
+          "tenders": [
+            "CASH$32.61"
+          ]
+        }
+      }
+    },
+    {
+      "name": "05 split-tender-cash-first",
+      "ok": true,
+      "details": {
+        "total": "$54.35",
+        "cash": 40,
+        "credit": 14.35,
+        "receipt": {
+          "sale": "#5DA67CA9",
+          "total": "$54.35",
+          "change": "$0.00",
+          "tenders": [
+            "CREDIT$14.35",
+            "CASH$40.00"
+          ]
+        },
+        "tenders": {
+          "card": 14.35,
+          "cash": 40
+        },
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:87436066-0f64-4187-922c-be6bfb10da92",
+        "transactionId": "5da67ca9-bef6-44ba-9379-7c71efa17a6d",
+        "txBefore": 3,
+        "txAfter": 4
+      }
+    },
+    {
+      "name": "06 split-tender-credit-first",
+      "ok": true,
+      "details": {
+        "chips": [
+          "CREDIT $14.35"
+        ],
+        "receipt": {
+          "sale": "#AA1C5411",
+          "total": "$54.35",
+          "change": "$0.00",
+          "tenders": [
+            "CREDIT$14.35",
+            "CASH$40.00"
+          ]
+        },
+        "tenders": {
+          "card": 14.35,
+          "cash": 40
+        },
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:23deb690-00d8-41f0-a14b-e59bb3e47425",
+        "transactionId": "aa1c5411-9fa8-4faf-b867-6415a8d63682",
+        "txBefore": 4,
+        "txAfter": 5
+      }
+    },
+    {
+      "name": "07 cash-overpay-change",
+      "ok": true,
+      "details": {
+        "total": "$59.79",
+        "cashGiven": 60,
+        "padChange": "$0.21",
+        "receiptChange": "$0.21",
+        "storedChangeDue": "0.00",
+        "tenderMetadataChange": "0.21",
+        "amountTendered": "60.00",
+        "tenderSum": "59.79",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:00288e40-1421-4cce-b76d-79c46537ddf4",
+        "transactionId": "d01eb049-a17a-45b5-91ed-4c8a4243bfc0"
+      }
+    },
+    {
+      "name": "07b gift-card-tender",
+      "ok": true,
+      "details": {
+        "code": "GC-WEB6-TEST",
+        "giftBalance": "Balance $20.00",
+        "afterGiftBalance": "$7.18",
+        "chips": [
+          "GIFT CARD $20.00"
+        ],
+        "tenders": {
+          "cash": 7.18,
+          "gift_card": 20
+        },
+        "receipt": {
+          "sale": "#633E97BF",
+          "total": "$27.18",
+          "change": "$0.00",
+          "tenders": [
+            "GIFT CARD$20.00",
+            "CASH$7.18"
+          ]
+        },
+        "giftCardAfter": [
+          "0.00",
+          "depleted"
+        ],
+        "ledger": [
+          [
+            "redemption",
+            "-20.00"
+          ]
+        ],
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:3f28329b-1a2e-457c-a511-bf5cea67da18",
+        "transactionId": "633e97bf-d332-4ecb-999b-ad3aea15c5b0"
+      }
+    },
+    {
+      "name": "08 credit-over-balance-refused",
+      "ok": true,
+      "details": {
+        "clientError": "Credit cannot exceed the balance due ($27.18).",
+        "chipsAfterClient": [],
+        "confirmDisabled": true,
+        "serverRedirect": "/register?error=Non-cash+tenders+exceed+sale+total;push",
+        "txBefore": 7,
+        "txAfter": 7
+      }
+    },
+    {
+      "name": "09 approval-valid-pin-commits-consumed",
+      "ok": true,
+      "details": {
+        "pin": "135790 (manager)",
+        "discount": "−$15.00",
+        "total": "$48.93",
+        "receipt": {
+          "sale": "#876E01B4",
+          "total": "$48.93",
+          "change": "$0.00",
+          "tenders": [
+            "CASH$48.93"
+          ]
+        },
+        "transactionId": "876e01b4-d730-4a3e-9e9a-ff47b17e6978",
+        "discountTotal": "15.00",
+        "exception": {
+          "id": "0e29d652-c7b6-404f-a80e-3c3dd9e168b9",
+          "status": "consumed"
+        },
+        "txBefore": 7,
+        "txAfter": 8
+      }
+    },
+    {
+      "name": "10 approval-forged-client-claim-refused",
+      "ok": true,
+      "details": {
+        "injected": {
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
+          "cartId": "33977d55-e4bc-4f6d-9f66-1836b3a74e49",
+          "approved": [
+            "discount_threshold"
+          ]
+        },
+        "discount": "−$15.00",
+        "message": "Discount exceeds threshold or approved amount Dismiss",
+        "txBefore": 8,
+        "txAfter": 8,
+        "clientClaim": [
+          "discount_threshold"
+        ]
+      }
+    },
+    {
+      "name": "11 approval-absent-refused",
+      "ok": true,
+      "details": {
+        "injected": {
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
+          "cartId": "633f272e-7e5a-4018-9edc-6b82639dc2cd",
+          "approved": []
+        },
+        "discount": "−$15.00",
+        "message": "Discount exceeds threshold or approved amount Dismiss",
+        "txBefore": 8,
+        "txAfter": 8,
+        "clientClaim": []
+      }
+    },
+    {
+      "name": "12 approval-reused-refused",
+      "ok": true,
+      "details": {
+        "injected": {
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
+          "cartId": "5ccd9f59-c103-4443-818e-654281692606",
+          "approved": [
+            "discount_threshold"
+          ]
+        },
+        "discount": "−$15.00",
+        "message": "Discount exceeds threshold or approved amount Dismiss",
+        "txBefore": 8,
+        "txAfter": 8,
+        "reusedExceptionId": "0e29d652-c7b6-404f-a80e-3c3dd9e168b9",
+        "consumedStatus": "consumed",
+        "exceptionCounts": [
+          [
+            "consumed",
+            "1"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "13 replay-retry-same-key",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:426daa8b-bbbe-440f-984c-e0dbc074c19a",
+        "winner": "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+        "replayTransactionIds": [
+          "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+          "0eaeae4c-6ed0-4080-910e-d1a01b9145e8"
+        ],
+        "duplicate": [
+          true,
+          true
+        ],
+        "httpStatus": [
+          200,
+          200
+        ],
+        "txBefore": 8,
+        "txAfter": 8,
+        "tenderRowsBefore": 11,
+        "tenderRowsAfter": 11
+      }
+    },
+    {
+      "name": "14 money-invariant-sql",
+      "ok": true,
+      "details": {
+        "runStart": "2026-11-28 09:55:18.424957+00",
+        "e2eTransactions": 7,
+        "tenderRows": 10,
+        "totalMoney": "304.39",
+        "invariantFailures": [],
+        "foreignOrgRows": 0,
+        "perTx": [
+          [
+            "a4209e9b-762c-494c-953d-6007c18df904",
+            "completed",
+            "27.18",
+            "1",
+            "27.18",
+            "true"
+          ],
+          [
+            "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+            "completed",
+            "32.61",
+            "1",
+            "32.61",
+            "true"
+          ],
+          [
+            "5da67ca9-bef6-44ba-9379-7c71efa17a6d",
+            "completed",
+            "54.35",
+            "2",
+            "54.35",
+            "true"
+          ],
+          [
+            "aa1c5411-9fa8-4faf-b867-6415a8d63682",
+            "completed",
+            "54.35",
+            "2",
+            "54.35",
+            "true"
+          ],
+          [
+            "d01eb049-a17a-45b5-91ed-4c8a4243bfc0",
+            "completed",
+            "59.79",
+            "1",
+            "59.79",
+            "true"
+          ],
+          [
+            "633e97bf-d332-4ecb-999b-ad3aea15c5b0",
+            "completed",
+            "27.18",
+            "2",
+            "27.18",
+            "true"
+          ],
+          [
+            "876e01b4-d730-4a3e-9e9a-ff47b17e6978",
+            "completed",
+            "48.93",
+            "1",
+            "48.93",
+            "true"
+          ]
+        ]
+      }
+    }
+  ],
+  "passed": 16,
+  "total": 16,
+  "consoleErrors": []
+}

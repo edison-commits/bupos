@@ -1,0 +1,11 @@
+PASS 00 volatile-state-reset :: {"reset":"shifts/sessions reset; E2E SKUs floored 100","runStart":"2026-11-28T09:53:58.679Z"}
+PASS 01 cashier-sale-committed :: {"saleNumber":"#0519FDAD","transactionId":"0519fdad-4563-444f-bbb2-5058c03400f3","grand":65.24,"receiptTotal":"$65.24"}
+PASS 02 void-via-approval-pad :: {"transactionId":"0519fdad-4563-444f-bbb2-5058c03400f3","status":"voided","voidRows":1,"void":{"reason":"customer_changed_mind","cardRefundPending":"false","frozenGrand":"65.24"},"auditRows":1,"exception":["transaction_void","consumed"],"notice":"Sale voided; stock and balances restoredDismiss","capturedAction":{"url":"http://localhost:54332/register?notice=Clocked+in","hasException":true}}
+PASS 03 void-once-replay-and-refusal :: {"sameIntentDuplicate":true,"secondIntentRefused":"already voided","approvalRolledBack":"pending","voidRowsAfter":1,"status":"voided"}
+PASS 04 voided-sale-gone-from-returns-desk :: {"saleNumber":"0519FDAD","refusal":"No completed sale matches that number. Dismiss"}
+PASS 05 no-sale-ledger-and-audit :: {"noSaleId":"6b757e30-310d-e730-9628-cb03223749fd","rows":"0->1","auditRows":1,"moneyRows":0}
+PASS 06 drop-without-approval-refused :: {"http":403,"error":"Manager approval required for a drawer drop.","dropRows":0}
+FAIL 07 drop-with-approval-lands :: {"error":"Error: approved drop refused: {\"status\":429,\"json\":{\"error\":\"Too many requests\"}}"}
+FAIL 08 drawer-math-and-invariants :: {"error":"Error: console errors: [\"Failed to load resource: the server responded with a status of 429 (Too Many Requests)\"]"}
+
+7/9 WEB-8 legs passed; results -> e2e-web8/results-web8.json

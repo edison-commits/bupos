@@ -137,6 +137,15 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
     );
     const payInTotal = Number(payInOuts.rows.find((r: Record<string, unknown>) => r.direction === "pay_in")?.total ?? 0);
     const payOutTotal = Number(payInOuts.rows.find((r: Record<string, unknown>) => r.direction === "pay_out")?.total ?? 0);
+    // WEB-8 G3: drops are cash OUT of the drawer (a third pay_in_outs direction).
+    const dropTotal = Number(payInOuts.rows.find((r: Record<string, unknown>) => r.direction === "drop")?.total ?? 0);
+    const noSalesRes = await orgQuery(
+      orgId,
+      `SELECT COUNT(*)::int AS count FROM shift_no_sales
+       WHERE location_id = $1 AND created_at >= $2 AND created_at < $3 AND organization_id = $4`,
+      [locationId, fromTs, toTs, orgId],
+    );
+    const noSalesCount = Number(noSalesRes.rows[0]?.count ?? 0);
 
     // Item count from cart snapshots
     let totalItemsSold = 0;
@@ -244,7 +253,7 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
     const cashTendered = Number(tenderBreakdown.find((t: Record<string, unknown>) => t.tender_type === "cash")?.total ?? 0);
     const totalOpeningFloat = shifts.rows.reduce((s: number, sh: Record<string, unknown>) => s + Number(sh.opening_float ?? 0), 0);
     const totalChangeDue = completed.reduce((s: number, t: Record<string, unknown>) => s + Number(t.change_due), 0);
-    const expectedCashInDrawer = totalOpeningFloat + cashTendered - totalChangeDue + payInTotal - payOutTotal;
+    const expectedCashInDrawer = totalOpeningFloat + cashTendered - totalChangeDue + payInTotal - payOutTotal - dropTotal;
 
     const totalVariance = shifts.rows
       .filter((s: Record<string, unknown>) => s.status === "closed")
@@ -264,6 +273,9 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
         netSales: Number(netSales.toFixed(2)),
         transactionCount: completed.length,
         voidCount: voided.length,
+        // WPF X/Z "VOIDS n $x" (c6e50e1): dollars voided in the window.
+        voidTotal: Number(voided.reduce((sum: number, t: Record<string, unknown>) => sum + Number(t.grand_total), 0).toFixed(2)),
+        noSalesCount,
         refundCount: refunded.length,
         totalItemsSold,
         averageTicket: completed.length > 0 ? Number((grossSales / completed.length).toFixed(2)) : 0,
@@ -274,6 +286,7 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
         changeDue: Number(totalChangeDue.toFixed(2)),
         payIns: Number(payInTotal.toFixed(2)),
         payOuts: Number(payOutTotal.toFixed(2)),
+        drops: Number(dropTotal.toFixed(2)),
         expectedInDrawer: Number(expectedCashInDrawer.toFixed(2)),
         totalVariance: Number(totalVariance.toFixed(2)),
       },
@@ -388,7 +401,10 @@ export const POST = withAdminAuth("register.open", async (req, ctx) => {
         const cashIn = Number(txns.rows[0]?.cash_in ?? 0);
         const totalChange = Number(changeDue.rows[0]?.total_change ?? 0);
         const payIn = Number(payInOuts.rows.find((r: Record<string, unknown>) => r.direction === "pay_in")?.total ?? 0);
-        const payOut = Number(payInOuts.rows.find((r: Record<string, unknown>) => r.direction === "pay_out")?.total ?? 0);
+        // WEB-8 G3: pay_out AND drop both leave the drawer.
+        const payOut = payInOuts.rows
+          .filter((r: Record<string, unknown>) => r.direction !== "pay_in")
+          .reduce((sum: number, r: Record<string, unknown>) => sum + Number(r.total), 0);
         const expectedCash = Number(s.opening_float) + cashIn - totalChange + payIn - payOut;
         const declared = blindClose ? expectedCash : (declaredCash ?? expectedCash);
         const variance = Number((declared - expectedCash).toFixed(2));

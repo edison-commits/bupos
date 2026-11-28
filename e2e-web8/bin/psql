@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Host lacks psql: proxy into the docker PG container. DB name comes from the
+# URL arg; host file args stream via stdin (`-f -`); in-container trust auth.
+W=/srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+db=bupos_test
+file=""
+args=()
+for a in "$@"; do
+  case "$a" in
+    postgresql://*) db="${a##*/}" ;;
+    "$W"/*) file="$a"; args+=("-") ;;
+    *) args+=("$a") ;;
+  esac
+done
+if [ -n "$file" ]; then
+  exec docker exec -i code-postgres-1 psql -U postgres -d "$db" "${args[@]}" < "$file"
+fi
+exec docker exec -i code-postgres-1 psql -U postgres -d "$db" "${args[@]}"

@@ -6,6 +6,8 @@ import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
 import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, lineDiscountAmount } from "@/lib/cart/cart";
 import { checkoutAction } from "@/app/register/checkout-action";
+import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
+import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, type CartDraft } from "@/lib/offline/idb-store";
 import { buildCartDraftKey, isRestorableCartDraft, shouldAutosaveCartDraft } from "./cart-autosave";
@@ -178,6 +180,10 @@ export function usePOSTerminal({
   const [screen, setScreen] = useState<Screen>("selling");
   const [processing, setProcessing] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  // WEB-8 (t_ab10a320) G2: committed-sale void state.
+  const pendingVoidReasonRef = useRef<string | null>(null);
+  const [voiding, setVoiding] = useState(false);
+  const [voidedNotice, setVoidedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [autosaveStatus, setAutosaveStatus] = useState<"idle" | "saved" | "error">("idle");
   const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
@@ -200,7 +206,7 @@ export function usePOSTerminal({
   // `handleCheckout` raises, wrong for a line discount / price override raised
   // while selling (the cashier is mid-cart, not tendering). Tracked in a ref so
   // the decision does not depend on a stale closure in handleApprovalResult.
-  const approvalOriginRef = useRef<"checkout" | "inline" | null>(null);
+  const approvalOriginRef = useRef<"checkout" | "inline" | "void" | null>(null);
 
   // Audio: play approval-needed chime when approval is requested
   useEffect(() => {
@@ -988,6 +994,66 @@ export function usePOSTerminal({
     setError(null);
   }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit]);
 
+  // WEB-8 G2: the void commit — approval pad path resumes here with the
+  // exception id; the manager/owner path calls it directly. The store
+  // enforces once-per-sale regardless (transaction_voids UNIQUE).
+  const commitVoidSale = useCallback(async (reason: string, approvalExceptionId: string | null) => {
+    if (!receipt) return;
+    setVoiding(true);
+    setError(null);
+    try {
+      const res = await voidCommittedSaleAction({
+        transactionId: receipt.transactionId,
+        reason,
+        intentId: `void:${receipt.transactionId}`,
+        approvalExceptionId,
+      });
+      if (res.ok) {
+        playVoid();
+        setVoidedNotice(
+          res.cardRefundPending
+            ? "Sale voided — CARD REFUND PENDING at the terminal"
+            : "Sale voided; stock and balances restored",
+        );
+        setReceipt(null);
+        setScreen("selling");
+      } else {
+        setError(res.error);
+      }
+    } catch {
+      setError("Void failed — nothing changed. Retry.");
+    } finally {
+      setVoiding(false);
+    }
+  }, [receipt]);
+
+  const startVoidSale = useCallback((reason: string) => {
+    if (!receipt || voiding) return;
+    // §5.1 matrix: below the void threshold a cashier may void without a
+    // manager; at or above it the approval pad raises. The server re-derives
+    // the same threshold + reads the books' grand_total — this is UX only.
+    const voidThreshold = registerConfig.approvalThresholds?.transactionVoidOver ?? 50;
+    const needsApproval =
+      !hasPermission(employee.roleKey, "approval.void_transaction") &&
+      receipt.totals.grandTotal >= voidThreshold;
+    if (!needsApproval) {
+      void commitVoidSale(reason, null);
+      return;
+    }
+    pendingVoidReasonRef.current = reason;
+    approvalOriginRef.current = "void";
+    setApprovalRequest({
+      actionType: "transaction_void",
+      triggerAmount: receipt.totals.grandTotal,
+      thresholdAmount: voidThreshold,
+      cashierEmployeeId: employee.id,
+      locationId: location.id,
+      organizationId: employee.organizationId,
+      details: `Void sale ${receipt.transactionId.slice(0, 8)}`,
+    });
+    playApprovalNeeded();
+  }, [receipt, voiding, commitVoidSale, employee, location, registerConfig]);
+
   const handleApprovalResult = useCallback((result: ApprovalResult) => {
     const origin = approvalOriginRef.current;
     approvalOriginRef.current = null;
@@ -995,6 +1061,16 @@ export function usePOSTerminal({
       setApprovedExceptions((prev) => [...prev, approvalRequest?.actionType ?? ""]);
     }
     setApprovalRequest(null);
+    // WEB-8: a void approval resumes the pending void. Never flips the screen
+    // (that is the checkout seam's job) — the void commit navigates on success.
+    if (origin === "void") {
+      const pendingReason = pendingVoidReasonRef.current;
+      pendingVoidReasonRef.current = null;
+      if (result.approved && result.exceptionId && pendingReason) {
+        void commitVoidSale(pendingReason, result.exceptionId);
+      }
+      return;
+    }
     // WEB-6 seam pin: only a CHECKOUT-time approval moves the cashier into the
     // tender pad. An inline line-discount / price-override approval returns to
     // selling (the caller reapplies the pending change); jumping to tender here
@@ -1010,10 +1086,11 @@ export function usePOSTerminal({
       exchangeCredit: exchangeCredit?.creditAmount ?? null,
     });
     setScreen("tender");
-  }, [approvalRequest, cart, totals.grandTotal, logEvent, appliedPromo, exchangeCredit]);
+  }, [approvalRequest, cart, totals.grandTotal, logEvent, appliedPromo, exchangeCredit, commitVoidSale]);
 
   const handleApprovalDenied = useCallback(() => {
     approvalOriginRef.current = null;
+    pendingVoidReasonRef.current = null;
     setApprovalRequest(null);
     pendingTendersRef.current = null;
   }, []);
@@ -1338,6 +1415,11 @@ export function usePOSTerminal({
     handleTenderConfirm,
     handleNewSale,
     handlePrint,
+    // WEB-8 G2: committed-sale void
+    voiding,
+    voidedNotice,
+    clearVoidedNotice: () => setVoidedNotice(null),
+    startVoidSale,
     // WEB-7 returns / exchanges desk
     returnDeskOpen,
     openReturnDesk,

@@ -1,0 +1,11 @@
+PASS 00 volatile-state-reset :: {"reset":"shifts/sessions reset; E2E SKUs floored 100","runStart":"2026-11-28T09:54:55.183Z"}
+PASS 01 cashier-sale-committed :: {"saleNumber":"#A919AC03","transactionId":"a919ac03-8a3c-4863-9dd9-5ddd5d81854c","grand":65.24,"receiptTotal":"$65.24"}
+PASS 02 void-via-approval-pad :: {"transactionId":"a919ac03-8a3c-4863-9dd9-5ddd5d81854c","status":"voided","voidRows":1,"void":{"reason":"customer_changed_mind","cardRefundPending":"false","frozenGrand":"65.24"},"auditRows":1,"exception":["transaction_void","consumed"],"notice":"Sale voided; stock and balances restoredDismiss","capturedAction":{"url":"http://localhost:54332/register?notice=Clocked+in","hasException":true}}
+PASS 03 void-once-replay-and-refusal :: {"sameIntentDuplicate":true,"secondIntentRefused":"already voided","approvalRolledBack":"pending","voidRowsAfter":1,"status":"voided"}
+PASS 04 voided-sale-gone-from-returns-desk :: {"saleNumber":"A919AC03","refusal":"No completed sale matches that number. Dismiss"}
+PASS 05 no-sale-ledger-and-audit :: {"noSaleId":"68c6c4ae-7ea2-328b-0044-bbdcf9bc9f6b","rows":"0->1","auditRows":1,"moneyRows":0}
+PASS 06 drop-with-approval-lands :: {"dropId":"ec881791-0487-f209-02cf-7cce1f4be1b5","direction":"drop","amount":40,"auditRows":1,"exception":"consumed"}
+PASS 07 drop-without-approval-refused :: {"http":403,"error":"Manager approval required for a drawer drop.","dropRowsBefore":1,"dropRowsAfter":1}
+PASS 08 drawer-math-and-invariants :: {"openingFloat":0,"cashTendered":0,"changeGiven":0,"payIn":0,"payOut":40,"expectedCash":-40,"voidedExcludedBothSides":true,"windowTxRows":1,"invariantFailures":[],"foreignOrgRows":0}
+
+9/9 WEB-8 legs passed; results -> e2e-web8/results-web8.json

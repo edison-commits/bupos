@@ -1,0 +1,99 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+
+(node:2976592) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/integration/web8-money-desk.test.ts (13 tests | 5 failed) 338ms
+     × audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive) 14ms
+     × G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables) 5ms
+     × transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards 3ms
+     × void unwinds the books in-tx and lands the audit row (checks 18/30/56) 41ms
+     × drop lands a pay_in_outs row (direction widened) + cash_drop audit; cashier needs the approval, manager does not 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive)
+error: audit_events is append-only (no content UPDATE; only FK ON DELETE SET NULL passes)
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:336:23
+    334|       expect(noop.rowCount).toBe(1);
+    335|       // FK ON DELETE SET NULL shape (only-nulling) → passes
+    336|       const nulling = await c.query(
+       |                       ^
+    337|         `UPDATE audit_events SET actor_employee_id = NULL WHERE id = $…
+    338|         [id],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables)
+error: column "actor_employee_id" does not exist
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:359:22
+    357|         [EMPLOYEE_FOR_DELETE, ORG],
+    358|       );
+    359|       const before = await c.query(
+       |                      ^
+    360|         `SELECT
+    361|            count(*) FILTER (WHERE actor_employee_id = $1) AS owned_aud…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards
+TypeError: Cannot read properties of undefined (reading 'id')
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:386:25
+    384|         `SELECT id FROM transactions WHERE organization_id = $1 LIMIT …
+    385|       );
+    386|       txId = tx.rows[0].id as string;
+       |                         ^
+    387|       const ins = await c.query(
+    388|         `INSERT INTO transaction_events (id, transaction_id, actor_emp…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void > void unwinds the books in-tx and lands the audit row (checks 18/30/56)
+AssertionError: expected 50 to be 48 // Object.is equality
+
+- Expected
++ Received
+
+- 48
++ 50
+
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:571:39
+    569|       const beforeMap = new Map(onHandBefore.rows.map((r) => [r.produc…
+    570|       const afterMap = new Map(onHandAfter.rows.map((r) => [r.product_…
+    571|       expect(afterMap.get(VARIANT_A)).toBe(beforeMap.get(VARIANT_A));
+       |                                       ^
+    572|       expect(afterMap.get(VARIANT_B)).toBe(beforeMap.get(VARIANT_B));
+    573|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G3: cash desk ledger > drop lands a pay_in_outs row (direction widened) + cash_drop audit; cashier needs the approval, manager does not
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:829:30
+    827|         approvalExceptionId: exc.rows[0].id as string,
+    828|       });
+    829|       expect(cashierDrop.ok).toBe(true);
+       |                              ^
+    830|       const burned = await c.query(`SELECT status FROM register_sessio…
+    831|       expect(burned.rows[0].status).toBe("consumed");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 8 passed (13)
+   Start at  01:10:03
+   Duration  1.17s (transform 601ms, setup 0ms, import 605ms, tests 338ms, environment 0ms)
+

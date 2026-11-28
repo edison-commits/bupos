@@ -1,0 +1,283 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+
+(node:3011658) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/integration/cross-tenant.test.ts (15 tests | 9 failed) 180200ms
+     × products: same-org INSERT succeeds (control) 6ms
+     × products: Org A cannot INSERT a product claiming Org B 1ms
+     × inventory_levels: same-org INSERT succeeds (control) 9ms
+     × inventory_levels: Org A cannot INSERT a row for Org B's variant/location 1ms
+     × customers: Org A cannot INSERT a customer claiming Org B 30001ms
+     × Org A CAN read its own products 30029ms
+     × Org A CANNOT see Org B's products via SELECT 30030ms
+     × legacy tables have FORCE RLS 30031ms
+     × no SECURITY DEFINER function in public.* lacks search_path 30031ms
+ ❯ src/__tests__/integration/race-fuzz.test.ts (5 tests | 3 failed) 75ms
+     × N=8 concurrent inserts with same SKU → exactly 1 succeeds, 7 × 23505 17ms
+     × same SKU, DEACTIVATED variant does NOT block a new active variant 11ms
+     × N=6 concurrent creds for same email → exactly 1 succeeds 8ms
+ ❯ src/__tests__/integration/admin-product-creation.test.ts (3 tests | 3 failed) 15ms
+     × 3-step sequence (post-R23-H-2 fix) succeeds: null default → variant → update product 13ms
+     × REGRESSION: single-INSERT with default_variant_id pointing at not-yet-existent variant fails with 23503 1ms
+     × REGRESSION: the FK constraint is still attached (meta-check) 1ms
+ ❯ src/__tests__/integration/r25-perf1-stocktake-batching.test.ts (2 tests | 2 failed) 15ms
+     × batch UPDATE via CTE + unnest applies per-line counted_qty correctly 13ms
+     × empty lines array is a no-op (guards against 0-length unnest SQL error) 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts [ src/__tests__/integration/cross-tenant.test.ts ]
+Error: Hook timed out in 30000ms.
+If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:72:1
+     70| });
+     71|
+     72| afterAll(async () => {
+       | ^
+     73|   await pool.end();
+     74| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 17 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/admin-product-creation.test.ts > admin product creation (R23-H-2 regression) > 3-step sequence (post-R23-H-2 fix) succeeds: null default → variant → update product
+error: insert or update on table "products" violates foreign key constraint "products_organization_id_fkey"
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/admin-product-creation.test.ts:65:26
+     63|       // Step 1: product with null default_variant_id — FK dormant bec…
+     64|       // default_variant_id is NULL.
+     65|       const prodInsert = await c.query(
+       |                          ^
+     66|         `INSERT INTO products
+     67|            (id, organization_id, category_id, name, slug, is_active, i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  src/__tests__/integration/admin-product-creation.test.ts > admin product creation (R23-H-2 regression) > REGRESSION: single-INSERT with default_variant_id pointing at not-yet-existent variant fails with 23503
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/admin-product-creation.test.ts:113:7
+    111|     const c = await pool.connect();
+    112|     try {
+    113|       await c.query("BEGIN");
+       |       ^
+    114|       let err: { code?: string; message?: string } | null = null;
+    115|       try {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  src/__tests__/integration/admin-product-creation.test.ts > admin product creation (R23-H-2 regression) > REGRESSION: the FK constraint is still attached (meta-check)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg-pool/index.js:45:11
+ ❯ src/__tests__/integration/admin-product-creation.test.ts:137:22
+    135|     // If this changes, the earlier tests' assumptions break and we wa…
+    136|     // to know about it.
+    137|     const { rows } = await pool.query(
+       |                      ^
+    138|       `SELECT conname, condeferrable, condeferred
+    139|          FROM pg_constraint
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > cross-tenant INSERT is blocked by WITH CHECK > products: same-org INSERT succeeds (control)
+error: insert or update on table "products" violates foreign key constraint "products_organization_id_fkey"
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/cross-tenant.test.ts:240:19
+    238|     const c = await orgTx(ORG_A);
+    239|     try {
+    240|       const res = await c.query(
+       |                   ^
+    241|         `INSERT INTO products (id, organization_id, category_id, name,…
+    242|          VALUES (gen_random_uuid(), $1, $2, 'ctrl', 'ctrl-${Date.now()…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > cross-tenant INSERT is blocked by WITH CHECK > products: Org A cannot INSERT a product claiming Org B
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ orgTx src/__tests__/integration/cross-tenant.test.ts:88:3
+     86| async function orgTx(orgId: string) {
+     87|   const client = await pool.connect();
+     88|   await client.query("BEGIN");
+       |   ^
+     89|   await client.query("SET LOCAL ROLE app_user");
+     90|   await client.query(`SELECT set_config('app.current_org_id', $1, true…
+ ❯ src/__tests__/integration/cross-tenant.test.ts:254:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > cross-tenant INSERT is blocked by WITH CHECK > inventory_levels: same-org INSERT succeeds (control)
+error: insert or update on table "product_variants" violates foreign key constraint "product_variants_organization_id_fkey"
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/cross-tenant.test.ts:275:18
+    273|     const c = await orgTx(ORG_A);
+    274|     try {
+    275|       const vr = await c.query(
+       |                  ^
+    276|         `INSERT INTO product_variants (organization_id, product_id, sk…
+    277|          VALUES ($1, $2, 'CTRL-${Date.now()}', 'ctrl', 1, true)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > cross-tenant INSERT is blocked by WITH CHECK > inventory_levels: Org A cannot INSERT a row for Org B's variant/location
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ orgTx src/__tests__/integration/cross-tenant.test.ts:88:3
+     86| async function orgTx(orgId: string) {
+     87|   const client = await pool.connect();
+     88|   await client.query("BEGIN");
+       |   ^
+     89|   await client.query("SET LOCAL ROLE app_user");
+     90|   await client.query(`SELECT set_config('app.current_org_id', $1, true…
+ ❯ src/__tests__/integration/cross-tenant.test.ts:296:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > cross-tenant INSERT is blocked by WITH CHECK > customers: Org A cannot INSERT a customer claiming Org B
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:312:3
+    310|   });
+    311|
+    312|   it("customers: Org A cannot INSERT a customer claiming Org B", async…
+       |   ^
+    313|     const c = await orgTx(ORG_A);
+    314|     try {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > same-tenant baseline (control) > Org A CAN read its own products
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:331:3
+    329|
+    330| describe("same-tenant baseline (control)", () => {
+    331|   it("Org A CAN read its own products", async () => {
+       |   ^
+    332|     const c = await orgTx(ORG_A);
+    333|     try {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > same-tenant baseline (control) > Org A CANNOT see Org B's products via SELECT
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:342:3
+    340|   });
+    341|
+    342|   it("Org A CANNOT see Org B's products via SELECT", async () => {
+       |   ^
+    343|     const c = await orgTx(ORG_A);
+    344|     try {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > FORCE RLS is on (regression for R14-C-1) > legacy tables have FORCE RLS
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:367:3
+    365|   ] as const;
+    366|
+    367|   it("legacy tables have FORCE RLS", async () => {
+       |   ^
+    368|     const { rows } = await pool.query(
+    369|       `SELECT relname, relforcerowsecurity
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  src/__tests__/integration/cross-tenant.test.ts > R21-H-3: SECURITY DEFINER functions have SET search_path > no SECURITY DEFINER function in public.* lacks search_path
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/integration/cross-tenant.test.ts:393:3
+    391|   // drift that might slip past the migration (e.g. a function created
+    392|   // at runtime via a backfill script).
+    393|   it("no SECURITY DEFINER function in public.* lacks search_path", asy…
+       |   ^
+    394|     const { rows } = await pool.query(
+    395|       `SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  src/__tests__/integration/r25-perf1-stocktake-batching.test.ts > R25-perf-1 regression: stocktake batch SQL shape > batch UPDATE via CTE + unnest applies per-line counted_qty correctly
+error: insert or update on table "product_variants" violates foreign key constraint "product_variants_organization_id_fkey"
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/r25-perf1-stocktake-batching.test.ts:50:19
+     48|       const inventoryIds: string[] = [];
+     49|       for (let i = 0; i < 3; i++) {
+     50|         const v = await c.query(
+       |                   ^
+     51|           `INSERT INTO product_variants (organization_id, product_id, …
+     52|            VALUES ($1, $2, $3, 'test', 1, true) RETURNING id`,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  src/__tests__/integration/r25-perf1-stocktake-batching.test.ts > R25-perf-1 regression: stocktake batch SQL shape > empty lines array is a no-op (guards against 0-length unnest SQL error)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/r25-perf1-stocktake-batching.test.ts:124:7
+    122|     const c = await pool.connect();
+    123|     try {
+    124|       await c.query("BEGIN");
+       |       ^
+    125|       // Should not throw — the action's guard `if (updateIds.length >…
+    126|       // prevents sending an empty array. Test that path.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  src/__tests__/integration/race-fuzz.test.ts > race fuzz: product_variants concurrent insert with same SKU > N=8 concurrent inserts with same SKU → exactly 1 succeeds, 7 × 23505
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ src/__tests__/integration/race-fuzz.test.ts:141:16
+    139|       );
+    140|     });
+    141|     expect(ok).toBe(1);
+       |                ^
+    142|     const nonUnique = errors.filter((c) => c !== "23505");
+    143|     expect(nonUnique, `expected only 23505, got ${nonUnique.join(",")}…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  src/__tests__/integration/race-fuzz.test.ts > race fuzz: product_variants concurrent insert with same SKU > same SKU, DEACTIVATED variant does NOT block a new active variant
+error: insert or update on table "product_variants" violates foreign key constraint "product_variants_organization_id_fkey"
+ ❯ node_modules/pg-pool/index.js:45:11
+ ❯ src/__tests__/integration/race-fuzz.test.ts:158:5
+    156|     const sku = `RACE-RES-${Date.now()}-${Math.random()}`;
+    157|     // First, create a deactivated variant holding the SKU.
+    158|     await pool.query(
+       |     ^
+    159|       `INSERT INTO product_variants
+    160|          (organization_id, product_id, sku, name, price, is_active)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  src/__tests__/integration/race-fuzz.test.ts > race fuzz: auth_credentials concurrent insert with same email > N=6 concurrent creds for same email → exactly 1 succeeds
+error: insert or update on table "employees" violates foreign key constraint "employees_organization_id_fkey"
+ ❯ node_modules/pg-pool/index.js:45:11
+ ❯ src/__tests__/integration/race-fuzz.test.ts:195:24
+    193|     const employeeIds: string[] = [];
+    194|     for (let i = 0; i < 6; i++) {
+    195|       const { rows } = await pool.query(
+       |                        ^
+    196|         `INSERT INTO employees
+    197|            (organization_id, role_key, first_name, last_name, display_…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+
+ Test Files  4 failed | 1 passed (5)
+      Tests  17 failed | 21 passed (38)
+   Start at  01:22:19
+   Duration  181.05s (transform 76ms, setup 0ms, import 128ms, tests 180.49s, environment 0ms)
+

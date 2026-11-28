@@ -1,0 +1,8 @@
+npm notice run basicuniformpos@0.1.0 lint
+npm notice run eslint
+
+/srv/hermes/repos/bupos/.worktrees/t_ab10a320/code/src/lib/register/void-service.ts
+  113:9  warning  'approverEmployeeId' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+✖ 1 problem (0 errors, 1 warning)
+

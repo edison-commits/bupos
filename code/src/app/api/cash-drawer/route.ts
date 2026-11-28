@@ -11,6 +11,7 @@ import { hasPermission } from '@/lib/domain/permissions';
 import { invalidateStoreCache } from '@/lib/persistence/postgres-read-store';
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { recordNoSaleCore, recordDrawerDropCore } from "@/lib/register/cash-desk-service";
 /**
  * GET /api/cash-drawer?action=status|history
  *
@@ -86,6 +87,17 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
         return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
       }
       return handlePayOut(orgId, locationId, actorEmployeeId, employee.roleKey, body);
+    } else if (action === 'no_sale') {
+      // WEB-8 G3: the drawer opened, no money moved — ledger row + audit.
+      return handleNoSale(orgId, locationId, actorEmployeeId, body);
+    } else if (action === 'drop') {
+      // WEB-8 G3: cash to the safe (mid-shift). Same cash-extraction risk
+      // as a pay-out — rate-limited and approval-gated like one.
+      const rl = checkRateLimit(`drop:${actorEmployeeId}`);
+      if (!rl.allowed) {
+        return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+      }
+      return handleDrop(orgId, locationId, actorEmployeeId, employee.roleKey, callerRegisterSessionId, body);
     } else {
       return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     }
@@ -109,7 +121,7 @@ async function handleGetStatus(orgId: string, locationId: string) {
     `SELECT s.id, s.employee_id, s.opened_at, s.opening_float, s.status,
             e.display_name AS employee_name,
             COALESCE((SELECT SUM(amount) FROM pay_in_outs WHERE shift_id = s.id AND direction = 'pay_in'), 0)::numeric AS pay_ins,
-            COALESCE((SELECT SUM(amount) FROM pay_in_outs WHERE shift_id = s.id AND direction = 'pay_out'), 0)::numeric AS pay_outs
+            COALESCE((SELECT SUM(amount) FROM pay_in_outs WHERE shift_id = s.id AND direction IN ('pay_out', 'drop')), 0)::numeric AS pay_outs
      FROM shifts s
      LEFT JOIN employees e ON e.id = s.employee_id AND e.organization_id = $2
      WHERE s.location_id = $1 AND s.status = 'open' AND s.organization_id = $2
@@ -827,7 +839,7 @@ async function calculateExpectedCash(orgId: string, shiftId: string): Promise<nu
     `SELECT
        s.opening_float,
        COALESCE((SELECT SUM(p.amount) FROM pay_in_outs p WHERE p.shift_id = s.id AND p.direction = 'pay_in'), 0)::numeric AS pay_ins,
-       COALESCE((SELECT SUM(p.amount) FROM pay_in_outs p WHERE p.shift_id = s.id AND p.direction = 'pay_out'), 0)::numeric AS pay_outs,
+       COALESCE((SELECT SUM(p.amount) FROM pay_in_outs p WHERE p.shift_id = s.id AND p.direction IN ('pay_out', 'drop')), 0)::numeric AS pay_outs,
        COALESCE((
          SELECT SUM(tt.amount) FROM transaction_tenders tt
          JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
@@ -864,4 +876,117 @@ async function calculateExpectedCash(orgId: string, shiftId: string): Promise<nu
   return Number(
     (Number(row.opening_float) + Number(row.cash_net) - Number(row.cash_change) + Number(row.pay_ins) - Number(row.pay_outs)).toFixed(2)
   );
+}
+
+/**
+ * WEB-8 G3: no-sale — the drawer was opened without a transaction. Amount-less
+ * by nature (a card count belongs in a drop); one ledger row + `shift_no_sale`
+ * audit, in-tx, serialized against shift-close via FOR UPDATE.
+ */
+async function handleNoSale(
+  orgId: string,
+  locationId: string,
+  actorEmployeeId: string,
+  body: Record<string, unknown>,
+) {
+  const shiftId = typeof body.shift_id === 'string' ? body.shift_id : null;
+  if (!shiftId) {
+    return NextResponse.json({ error: 'Missing required field: shift_id' }, { status: 400 });
+  }
+  const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : null;
+  const client = await orgTx(orgId);
+  try {
+    const lock = await client.query(
+      `SELECT id FROM shifts
+       WHERE id = $1 AND location_id = $2 AND organization_id = $3 AND status = 'open'
+       FOR UPDATE`,
+      [shiftId, locationId, orgId],
+    );
+    if (lock.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Shift not found, not open, or not at this location' }, { status: 400 });
+    }
+    const res = await recordNoSaleCore(client, {
+      organizationId: orgId, actorEmployeeId, shiftId, locationId, reason,
+    });
+    if (!res.ok) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: res.error }, { status: 400 });
+    }
+    await client.query('COMMIT');
+    invalidateStoreCache(orgId);
+    return NextResponse.json({ noSaleId: res.id, shiftId }, { status: 200 });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * WEB-8 G3: drawer drop — cash moved to the safe mid-shift. A `pay_in_outs`
+ * direction `drop` row + `cash_drop` audit. Manager/owner act on their own
+ * permission; a cashier burns a `cash_payout` approval bound to >= amount
+ * (ADR-0001 §5.1, R38-A-F2 shape). Same serialization + bounds as pay-out.
+ */
+async function handleDrop(
+  orgId: string,
+  locationId: string,
+  actorEmployeeId: string,
+  actorRoleKey: import("@/lib/domain/types").RoleKey,
+  callerRegisterSessionId: string | undefined,
+  body: Record<string, unknown>,
+) {
+  const { shift_id, amount, reason, note, approval_id } = body;
+  if (!shift_id || !amount || !reason) {
+    return NextResponse.json(
+      { error: 'Missing required fields: shift_id, amount, reason' },
+      { status: 400 },
+    );
+  }
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return NextResponse.json({ error: 'Amount must be positive' }, { status: 400 });
+  }
+  if (numericAmount > 10_000) {
+    return NextResponse.json({ error: 'Amount exceeds maximum allowed' }, { status: 400 });
+  }
+  const client = await orgTx(orgId);
+  try {
+    const lock = await client.query(
+      `SELECT id FROM shifts
+       WHERE id = $1 AND location_id = $2 AND organization_id = $3 AND status = 'open'
+       FOR UPDATE`,
+      [String(shift_id), locationId, orgId],
+    );
+    if (lock.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Shift not found, not open, or not at this location' }, { status: 400 });
+    }
+    const res = await recordDrawerDropCore(client, {
+      organizationId: orgId,
+      actor: { employeeId: actorEmployeeId, roleKey: actorRoleKey },
+      registerSessionId: callerRegisterSessionId ?? null,
+      shiftId: String(shift_id),
+      locationId,
+      amount: numericAmount,
+      reason: String(reason),
+      note: typeof note === 'string' ? note : null,
+      approvalExceptionId: typeof approval_id === 'string' ? approval_id : null,
+    });
+    if (!res.ok) {
+      await client.query('ROLLBACK');
+      const status = /approval/i.test(res.error) ? 403 : 400;
+      return NextResponse.json({ error: res.error }, { status });
+    }
+    await client.query('COMMIT');
+    invalidateStoreCache(orgId);
+    return NextResponse.json({ dropId: res.id, shiftId: String(shift_id) }, { status: 200 });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }

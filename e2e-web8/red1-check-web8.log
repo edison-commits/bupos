@@ -1,0 +1,105 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+
+(node:2875474) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/integration/web8-money-desk.test.ts (13 tests | 4 failed | 7 skipped) 103ms
+     × audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive) 10ms
+     × G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables) 3ms
+     × transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards 3ms
+     × every legal transition passes; every illegal one refuses with the named error 10ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void
+Error: Cannot find package '@/lib/register/void-service' imported from /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code/src/__tests__/integration/web8-money-desk.test.ts
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:489:19
+    487| describe("WEB-8 G2: committed-sale void", () => {
+    488|   beforeAll(async () => {
+    489|     voidService = await import("@/lib/register/void-service");
+       |                   ^
+    490|     voidTransactionCore = voidService.voidTransactionCore;
+    491|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G3: cash desk ledger
+Error: Cannot find package '@/lib/register/cash-desk-service' imported from /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code/src/__tests__/integration/web8-money-desk.test.ts
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:755:23
+    753| describe("WEB-8 G3: cash desk ledger", () => {
+    754|   beforeAll(async () => {
+    755|     cashDeskService = await import("@/lib/register/cash-desk-service");
+       |                       ^
+    756|     recordNoSaleCore = cashDeskService.recordNoSaleCore;
+    757|     recordDrawerDropCore = cashDeskService.recordDrawerDropCore;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:331:20
+    329|       expect(msg).toContain("append-only");
+    330|       // pure no-op → passes
+    331|       const noop = await c.query(`UPDATE audit_events SET payload=payl…
+       |                    ^
+    332|       expect(noop.rowCount).toBe(1);
+    333|       // FK ON DELETE SET NULL shape (only-nulling) → passes
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:348:7
+    346|     const c = await pool.connect();
+    347|     try {
+    348|       await c.query("BEGIN");
+       |       ^
+    349|       // seed one transaction_events row owned by the doomed employee
+    350|       await c.query(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards
+TypeError: Cannot read properties of undefined (reading 'id')
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:383:25
+    381|         `SELECT id FROM transactions WHERE organization_id = $1 LIMIT …
+    382|       );
+    383|       txId = tx.rows[0].id as string;
+       |                         ^
+    384|       const ins = await c.query(
+    385|         `INSERT INTO transaction_events (id, transaction_id, actor_emp…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G6: status transition matrix > every legal transition passes; every illegal one refuses with the named error
+AssertionError: pending->refunded must refuse: expected '' to contain 'illegal transaction status transition'
+
+- Expected
++ Received
+
+- illegal transaction status transition
+
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:469:13
+    467|             msg,
+    468|             `${step.from}->${step.to} must refuse`,
+    469|           ).toContain("illegal transaction status transition");
+       |             ^
+    470|           refused += 1;
+    471|         }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 2 passed | 7 skipped (13)
+   Start at  00:48:52
+   Duration  769ms (transform 54ms, setup 0ms, import 76ms, tests 103ms, environment 0ms)
+

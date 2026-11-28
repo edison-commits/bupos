@@ -1,0 +1,148 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_ab10a320/code
+
+(node:2961180) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/integration/web8-money-desk.test.ts (13 tests | 9 failed) 273ms
+     × audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive) 8ms
+     × G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables) 2ms
+     × transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards 8ms
+     × void unwinds the books in-tx and lands the audit row (checks 18/30/56) 30ms
+     × void restores gift card / store credit / loyalty with floors (checks 19-22 analogue) 15ms
+     × once-rule: dup-void refused, second intent refused, idempotent replay returns the ONE void (33-46) 9ms
+     × void-after-close refused; return-on-void refused and void-on-returned refused (42-46) 6ms
+     × drop lands a pay_in_outs row (direction widened) + cash_drop audit; cashier needs the approval, manager does not 20ms
+     × drawer expected-cash math scopes voided sales out on BOTH sides (checks 20-28, 52-55) 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > audit_events: owner path — content UPDATE aborts by trigger; no-op and FK-SET-NULL shapes pass (039 alive)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:331:20
+    329|       expect(msg).toContain("append-only");
+    330|       // pure no-op → passes
+    331|       const noop = await c.query(`UPDATE audit_events SET payload=payl…
+       |                    ^
+    332|       expect(noop.rowCount).toBe(1);
+    333|       // FK ON DELETE SET NULL shape (only-nulling) → passes
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > G1 x 039: a hard employee delete survives the trail (SET NULL cascade reaches both event tables)
+error: current transaction is aborted, commands ignored until end of transaction block
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:348:7
+    346|     const c = await pool.connect();
+    347|     try {
+    348|       await c.query("BEGIN");
+       |       ^
+    349|       // seed one transaction_events row owned by the doomed employee
+    350|       await c.query(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G1: audit tables are append-only > transaction_events: same treatment — INSERT/SELECT ok, UPDATE/DELETE refuse, owner trigger guards
+TypeError: Cannot read properties of undefined (reading 'id')
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:383:25
+    381|         `SELECT id FROM transactions WHERE organization_id = $1 LIMIT …
+    382|       );
+    383|       txId = tx.rows[0].id as string;
+       |                         ^
+    384|       const ins = await c.query(
+    385|         `INSERT INTO transaction_events (id, transaction_id, actor_emp…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void > void unwinds the books in-tx and lands the audit row (checks 18/30/56)
+error: operator does not exist: uuid = text
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ voidTransactionCore src/lib/register/void-service.ts:169:24
+    167|     // (register returns = child transactions referencing the original;
+    168|   // admin returns = returns/return_lines rows). Mirrors WEB-7's two-s…
+    169|   const priorReturns = await client.query(
+       |                        ^
+    170|     `SELECT
+    171|        (SELECT count(*) FROM transactions
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:524:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void > void restores gift card / store credit / loyalty with floors (checks 19-22 analogue)
+error: operator does not exist: uuid = text
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ voidTransactionCore src/lib/register/void-service.ts:169:24
+    167|     // (register returns = child transactions referencing the original;
+    168|   // admin returns = returns/return_lines rows). Mirrors WEB-7's two-s…
+    169|   const priorReturns = await client.query(
+       |                        ^
+    170|     `SELECT
+    171|        (SELECT count(*) FROM transactions
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:603:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void > once-rule: dup-void refused, second intent refused, idempotent replay returns the ONE void (33-46)
+error: operator does not exist: uuid = text
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ voidTransactionCore src/lib/register/void-service.ts:169:24
+    167|     // (register returns = child transactions referencing the original;
+    168|   // admin returns = returns/return_lines rows). Mirrors WEB-7's two-s…
+    169|   const priorReturns = await client.query(
+       |                        ^
+    170|     `SELECT
+    171|        (SELECT count(*) FROM transactions
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:658:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G2: committed-sale void > void-after-close refused; return-on-void refused and void-on-returned refused (42-46)
+error: could not determine data type of parameter $6
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:701:7
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G3: cash desk ledger > drop lands a pay_in_outs row (direction widened) + cash_drop audit; cashier needs the approval, manager does not
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:826:30
+    824|         approvalExceptionId: exc.rows[0].id as string,
+    825|       });
+    826|       expect(cashierDrop.ok).toBe(true);
+       |                              ^
+    827|       const burned = await c.query(`SELECT status FROM register_sessio…
+    828|       expect(burned.rows[0].status).toBe("consumed");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  src/__tests__/integration/web8-money-desk.test.ts > WEB-8 G3: cash desk ledger > drawer expected-cash math scopes voided sales out on BOTH sides (checks 20-28, 52-55)
+error: operator does not exist: uuid = text
+ ❯ node_modules/pg/lib/client.js:631:17
+ ❯ voidTransactionCore src/lib/register/void-service.ts:169:24
+    167|     // (register returns = child transactions referencing the original;
+    168|   // admin returns = returns/return_lines rows). Mirrors WEB-7's two-s…
+    169|   const priorReturns = await client.query(
+       |                        ^
+    170|     `SELECT
+    171|        (SELECT count(*) FROM transactions
+ ❯ src/__tests__/integration/web8-money-desk.test.ts:843:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  9 failed | 4 passed (13)
+   Start at  01:03:58
+   Duration  1.02s (transform 524ms, setup 0ms, import 529ms, tests 273ms, environment 0ms)
+

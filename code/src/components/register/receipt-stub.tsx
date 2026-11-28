@@ -22,6 +22,9 @@ export interface ReceiptStubProps {
   locationName: string;
   storeName?: string;
   onNewSale: () => void;
+  /** WEB-8 G2: void the committed sale (approval-gated; store once-guard). */
+  onVoid?: () => void;
+  voiding?: boolean;
 }
 
 function tenderLabel(type: string): string {
@@ -35,7 +38,7 @@ function tenderLabel(type: string): string {
   }
 }
 
-export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale }: ReceiptStubProps) {
+export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale, onVoid, voiding }: ReceiptStubProps) {
   const saleNumber = receipt.transactionId.replace(/-/g, "").slice(0, 8).toUpperCase();
   const t = receipt.totals;
   // WEB-7 (t_77b2cd65): the RETURN marker mirrors the WPF COPY-mark convention —
@@ -103,6 +106,20 @@ export function ReceiptStub({ receipt, employeeName, locationName, storeName, on
             </div>
           )}
         </div>
+
+        {/* WEB-8 G2: void the committed sale (once, store-enforced). Only a
+            sale stub offers it — a return stub is already a correction. */}
+        {!isReturn && onVoid && (
+          <button
+            type="button"
+            onClick={onVoid}
+            disabled={voiding}
+            data-testid="void-sale"
+            style={{ width: "100%", marginBottom: 8, borderRadius: 4, border: "1px solid #fca5a5", background: "#fff", color: "#b91c1c", padding: "10px 12px", fontWeight: 700, fontSize: 14, cursor: voiding ? "default" : "pointer", opacity: voiding ? 0.5 : 1 }}
+          >
+            {voiding ? "VOIDING…" : "VOID SALE"}
+          </button>
+        )}
 
         <BpButton
           label="Start the next sale"

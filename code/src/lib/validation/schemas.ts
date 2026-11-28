@@ -504,13 +504,14 @@ export const shiftCloseSchema = z.object({
 // ---------------------------------------------------------------------------
 
 export const cashDrawerSchema = z.object({
-  action: z.enum(["open_shift", "close_shift", "pay_in", "pay_out"]),
+  action: z.enum(["open_shift", "close_shift", "pay_in", "pay_out", "no_sale", "drop"]),
   opening_float: nonnegativeNumber.optional(),
   shift_id: uuid.optional(),
   declared_cash: nonnegativeNumber.optional(),
   amount: nonnegativeNumber.optional(),
   reason: optionalString,
   note: optionalString,
+  approval_id: uuid.optional(),
   blind_close: z.boolean().optional(),
 });
 

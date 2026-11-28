@@ -1,0 +1,11 @@
+PASS 00 volatile-state-reset :: {"reset":"shifts/sessions reset; E2E SKUs floored 100","runStart":"2026-11-28T09:34:38.052Z"}
+PASS 01 cashier-sale-committed :: {"saleNumber":"#2470C06B","transactionId":"2470c06b-5502-42d5-9c04-5454faf22741","grand":27.18,"receiptTotal":"$27.18"}
+FAIL 02 void-via-approval-pad :: {"error":"locator.click: Timeout 30000ms exceeded."}
+FAIL 03 void-once-replay-and-refusal :: {"error":"Error: no captured void POST"}
+FAIL 04 voided-sale-gone-from-returns-desk :: {"error":"Error: desk resolved a voided sale (no refusal shown)"}
+PASS 05 no-sale-ledger-and-audit :: {"noSaleId":"c7088781-0f49-109b-a5b0-6c5f11a645eb","rows":"0->1","auditRows":1,"moneyRows":0}
+PASS 06 drop-without-approval-refused :: {"http":403,"error":"Manager approval required for a drawer drop.","dropRows":0}
+FAIL 07 drop-with-approval-lands :: {"error":"Error: approved drop refused: {\"status\":400,\"json\":{\"error\":\"approval_id: Invalid UUID\"}}"}
+FAIL 08 drawer-math-and-invariants :: {"error":"Error: voided sale still counted as completed"}
+
+4/9 WEB-8 legs passed; results -> e2e-web8/results-web8.json

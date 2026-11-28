@@ -170,3 +170,33 @@ Footnotes: inventory_clerk and support cannot open a register (`permissions.ts:4
 ## Verdict
 
 No structural blocker: the web already holds the hard parts (server-side approval with bound amounts and terminal consumption, DB-enforced tender/total invariants, forced RLS, idempotent commit, offline re-validation). Parity for the phase-1 gate reduces to: land G1 (append-only) + G2 (committed-sale void, the one real build) + G3 (drawer ledger) with G6's status matrix settled first, record G4's delta, and fold G5/G7 into the back-office card — all pre-coded in the phase plan (`PHASE-PLAN-web-register-trial.md`, cards WEB-8/WEB-10). Register UI work may start once Atlas accepts this ADR set; none of it before.
+
+## 6. WEB-8 implementation record — the settled matrices (t_ab10a320, branch `web-register/web8-hardening`)
+
+Amendments recorded on the branch that implements G1/G2/G3/G6 — never silent.
+
+### 6.1 G6 — `transactions.status` transition matrix (enforced in ONE place)
+
+The only status-writing sites are the sale/return commits and the WEB-8 void commit. The matrix now lives in `095_web8_g6_status_transition_matrix.sql` as a BEFORE UPDATE trigger (`transactions_status_transition_guard()`); illegal moves raise `illegal transaction status transition` regardless of role. Legal moves:
+
+| from \ to | pending | completed | voided | refunded | partial_refund |
+| --- | --- | --- | --- | --- | --- |
+| **pending** | no-op | ✅ commit | ✅ pre-commit correction | ⛔ | ⛔ |
+| **completed** | ⛔ | ✅ no-op | ✅ **G2 void, once** | ✅ full-return settlement (reserved) | ✅ partial-return settlement (reserved) |
+| **voided** | ⛔ | ⛔ terminal | ✅ no-op | ⛔ corrected once | ⛔ corrected once |
+| **refunded** | ⛔ | ⛔ terminal | ⛔ corrected once | ✅ no-op | ✅ partial-return settlement |
+| **partial_refund** | ⛔ | ⛔ | ⛔ corrected once | ⛔ | ✅ no-op |
+
+Red-green proof: `web8-money-desk.test.ts` G6 leg — 6 legal / 9 refused, scripted table, named refusals (receipt §2).
+
+### 6.2 G2 — void: store-enforced once, approval per §5.1
+
+`transaction_voids.transaction_id` UNIQUE is the once-guard; the void row freezes `receipt_body` from the BOOKS at void time; `card_refund_pending` flags the card debt; the sale row's money columns never change and `status` flips once through 6.1's guard. Voided sales vanish from the WEB-7 return lookup (`status='completed'`-scoped), and a sale is corrected once — prior returns block a void and a prior void refuses a return. Approval row (amends §5.1's "Committed-sale void (G2, to build)"): the actor needs `approval.void_transaction` (manager/owner) **or** the books' `grand_total` must sit strictly below `approvalThresholds.transactionVoidOver` ($20 default) — a cashier self-voids below it; at/above, the pad PIN path is required. The server re-derives the threshold and re-reads the amount from `transactions` (client claims never trusted). Approval consumption is a guarded UPDATE in the same transaction as the void; a refused void rolls the burn back (E2E leg 03).
+
+### 6.3 G3 — cash desk: the third movement, `drop`
+
+`pay_in_outs.direction` widened to `('pay_in','pay_out','drop')`; drops are cash OUT of the drawer in every expected-cash formula (`shift-close`, `shift-report` cash section + window report, `cash-drawer` status/history sums). No-sale is amount-less by design → its own `shift_no_sales` ledger + `shift_no_sale` audit. Both write `cash_drop`/`shift_no_sale` audit rows in-tx. G7 residual from P4: drop was added on the existing `cash-drawer` route with per-employee rate limiting (3/5 min, shared bucket with pay-out), `FOR UPDATE` shift serialization, and the `cash_payout` approval exception for non-managers (bound to ≥ amount, burned in-tx).
+
+### 6.4 G1 deviation (recorded, not silent)
+
+061's trigger aborted **every** UPDATE, which made 039's `ON DELETE SET NULL` RI action unreachable (a hard employee delete aborted inside the cascade). 094 replaces the body with a **content-immutable** guard: pure no-op updates and updates whose changed columns all land NULL (exactly the RI SET-NULL shape) pass; every other UPDATE raises `… is append-only (no content UPDATE; only FK ON DELETE SET NULL passes)` (42501); DELETE/TRUNCATE stay strict aborts. Policies for both event tables are split to SELECT/INSERT (`audit_select`/`audit_insert`, `tevents_select`/`tevents_insert`), and `app_user` loses UPDATE/DELETE grants (client-context verbs refuse with permission-denied, never silent zero-row). The maintenance escape stays 061's auditable DDL path: `ALTER TABLE … DISABLE TRIGGER USER` inside the maintenance transaction. `scripts/docker-migrate.sh` re-asserts the REVOKE after its blanket grant so a dev re-run cannot re-widen the tables.

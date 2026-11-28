@@ -88,6 +88,11 @@ psql "$DB_URL" -c "
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app_user;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
+  -- WEB-8 (t_ab10a320) G1: the blanket grant above must NOT re-widen the
+  -- append-only tables. Mig 094 narrows audit_events/transaction_events to
+  -- SELECT/INSERT for app_user — a client-context UPDATE/DELETE must refuse
+  -- (permission denied) rather than silently match zero rows.
+  REVOKE UPDATE, DELETE ON audit_events, transaction_events FROM app_user;
 " >/dev/null
 
 echo "✓ Docker DB ready at $DB_URL"
