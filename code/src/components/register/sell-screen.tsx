@@ -35,6 +35,7 @@ import { VoidReasonModal } from "./void-reason-modal";
 import { ApprovalModal } from "./approval-modal";
 import { PaymentPad } from "./payment-pad";
 import { ReceiptStub } from "./receipt-stub";
+import { ReturnDesk } from "./return-desk";
 import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
@@ -97,6 +98,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     handleCheckout,
     handleTenderConfirm,
     handleNewSale,
+    registerSession,
+    returnDeskOpen,
+    openReturnDesk,
+    closeReturnDesk,
+    handleReturnCommitted,
     location,
   } = pos;
 
@@ -257,6 +263,14 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   );
 
   const taxPct = ((location.taxRate ?? 0) * 100).toFixed(2);
+
+  // WEB-7 (t_77b2cd65): the exchange leg is a plain re-priced sale — line
+  // discounts / promos / cart discounts don't ride along in v1, so the desk's
+  // exchange toggle lights only for a clean cart.
+  const cartExchangeable = useMemo(
+    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0,
+    [cart.items, totals.discountTotal],
+  );
 
   const qtyMinus = (lineId: string, qty: number) => {
     if (qty <= 1) return;
@@ -437,6 +451,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             Discount line
           </BpButton>
           {renderActionsDisabled("Discount sale", "(WEB-6 pad)")}
+          <BpButton
+            label="Returns and exchanges"
+            variant="secondary"
+            onClick={openReturnDesk}
+            style={{ minWidth: 170 }}
+            data-testid="open-returns"
+          >
+            <span>
+              Returns / Exch <span className="bp-actionhint">(desk)</span>
+            </span>
+          </BpButton>
           <BpButton label="Clear cart" variant="secondary" isDisabled={cart.items.length === 0} onClick={handleVoidCart} style={{ minWidth: 120 }}>
             Clear cart
           </BpButton>
@@ -603,6 +628,18 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           locationName={location.name}
           storeName={storeName}
           onNewSale={handleNewSale}
+        />
+      )}
+
+      {returnDeskOpen && (
+        <ReturnDesk
+          open
+          onClose={closeReturnDesk}
+          scopeKey={`${registerSession.id}:${employee.id}`}
+          cartItems={cart.items}
+          cartTotals={totals}
+          cartExchangeable={cartExchangeable}
+          onCommitted={handleReturnCommitted}
         />
       )}
     </div>

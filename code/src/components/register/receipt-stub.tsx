@@ -38,12 +38,16 @@ function tenderLabel(type: string): string {
 export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale }: ReceiptStubProps) {
   const saleNumber = receipt.transactionId.replace(/-/g, "").slice(0, 8).toUpperCase();
   const t = receipt.totals;
+  // WEB-7 (t_77b2cd65): the RETURN marker mirrors the WPF COPY-mark convention —
+  // a return stub is visually distinct from a sale stub at a glance, and names
+  // the sale it refunds (plus the exchange's sale leg, when paired).
+  const isReturn = receipt.variant === "return";
 
   return (
-    <div className="rs-backdrop" role="dialog" aria-modal="true" aria-label="Sale receipt" data-testid="receipt-stub">
+    <div className="rs-backdrop" role="dialog" aria-modal="true" aria-label={isReturn ? "Return receipt" : "Sale receipt"} data-testid="receipt-stub">
       <div className="rs-panel">
         <div className="rs-head">
-          <span className="rs-title">SALE COMPLETE</span>
+          <span className="rs-title">{isReturn ? "RETURN COMPLETE" : "SALE COMPLETE"}</span>
           <span className="rs-salenum" data-testid="receipt-sale-number">#{saleNumber}</span>
         </div>
         <div className="rs-meta">
@@ -52,6 +56,11 @@ export function ReceiptStub({ receipt, employeeName, locationName, storeName, on
           <span>{employeeName}</span>
           <span>{new Date(receipt.timestamp).toLocaleString()}</span>
         </div>
+        {isReturn && (
+          <div className="rs-returnref" data-testid="receipt-return-marker">
+            RETURN — against sale #{receipt.referenceSaleNumber ?? "?????????"}
+          </div>
+        )}
 
         <div className="rs-body">
           <div className="rs-row">
@@ -69,22 +78,30 @@ export function ReceiptStub({ receipt, employeeName, locationName, storeName, on
             <span className="rs-money">{formatCurrency(t.taxTotal)}</span>
           </div>
           <div className="rs-totalrow">
-            <span className="rs-totallabel">TOTAL</span>
+            <span className="rs-totallabel">{isReturn ? "REFUND TOTAL" : "TOTAL"}</span>
             <span className="rs-total" data-testid="receipt-total">{formatCurrency(t.grandTotal)}</span>
           </div>
 
           <div className="rs-tenders" data-testid="receipt-tenders">
             {receipt.tenders.map((tender, i) => (
               <div className="rs-row rs-tenderrow" key={`${tender.type}-${i}`} data-testid="receipt-tender-row">
-                <span>{tenderLabel(tender.type)}</span>
+                <span>{isReturn ? `REFUND · ${tenderLabel(tender.type)}` : tenderLabel(tender.type)}</span>
                 <span className="rs-money">{formatCurrency(tender.amount)}</span>
               </div>
             ))}
           </div>
-          <div className="rs-row rs-changerow">
-            <span>Change due</span>
-            <span className="rs-change" data-testid="receipt-change">{formatCurrency(receipt.changeDue)}</span>
-          </div>
+          {isReturn && receipt.exchangeSaleNumber && (
+            <div className="rs-row" data-testid="receipt-exchange-row">
+              <span>EXCHANGE SALE #{receipt.exchangeSaleNumber}</span>
+              <span className="rs-money">{formatCurrency(receipt.exchangeTotal ?? 0)}</span>
+            </div>
+          )}
+          {!isReturn && (
+            <div className="rs-row rs-changerow">
+              <span>Change due</span>
+              <span className="rs-change" data-testid="receipt-change">{formatCurrency(receipt.changeDue)}</span>
+            </div>
+          )}
         </div>
 
         <BpButton

@@ -854,9 +854,15 @@ export async function checkoutAction(
       const tenderIds = includedIdx.map(() => randomUUID());
       const tenderTypes = includedIdx.map((i) => tenders[i].type);
       const tenderAmounts = includedIdx.map((i) => tenderApplied[i]);
-      const tenderMetas = includedIdx.map((i) =>
-        JSON.stringify(i === lastCashIdx ? { change_due: changeDue.toFixed(2) } : {}),
-      );
+      const tenderMetas = includedIdx.map((i) => {
+        // Persist the tender's own attestations (gift_card_id for gift debits —
+        // the returns desk credits per-original-tender from THIS row; card
+        // terminal refs, etc). change_due stays authoritative on the last cash
+        // row (WEB-6 rule) and wins over any client-supplied key.
+        const base = { ...(tenders[i].metadata ?? {}) } as Record<string, string>;
+        if (i === lastCashIdx) base.change_due = changeDue.toFixed(2);
+        return JSON.stringify(base);
+      });
       await client.query(
         `INSERT INTO transaction_tenders (id, transaction_id, tender_type, amount, metadata)
          SELECT unnest($1::uuid[]), $2, unnest($3::text[]), unnest($4::numeric[]), unnest($5::jsonb[])`,

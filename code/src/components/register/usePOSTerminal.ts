@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
-import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord } from "@/lib/domain/types";
+import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
 import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, lineDiscountAmount } from "@/lib/cart/cart";
@@ -15,6 +15,7 @@ import type { TenderEntry } from "./tender-panel";
 import type { VoidTarget } from "./void-reason-modal";
 // keyboard shortcuts moved to pos-terminal.tsx component
 import { processReturnAction } from "@/app/register/return-action";
+import type { ReturnCommitResult } from "@/app/register/return-commit-action";
 import { createLayawayAction } from "@/app/register/layaway-action";
 import type { ApprovalRequest, ApprovalResult } from "@/app/register/approval-action";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
@@ -112,6 +113,15 @@ export interface ReceiptData {
   timestamp: string;
   loyaltyPointsEarned: number;
   loyaltyPointsRedeemed: number;
+  /**
+   * WEB-7 (t_77b2cd65): a return commit renders through the same stub with
+   * `variant: "return"` — negative totals, REFUND-prefixed tender rows, the
+   * original sale reference, and (exchanges) the paired sale leg.
+   */
+  variant?: "sale" | "return";
+  referenceSaleNumber?: string;
+  exchangeSaleNumber?: string;
+  exchangeTotal?: number;
 }
 
 export interface VoidState {
@@ -1167,6 +1177,60 @@ export function usePOSTerminal({
     window.print();
   }, []);
 
+  // ── WEB-7 (t_77b2cd65): returns / exchanges desk ──────────────────────────
+  // The desk component owns lookup + per-line quantity selection and calls the
+  // once-guarded commit action itself; the hook only renders the outcome: the
+  // RETURN receipt (negative totals, REFUND-prefixed tenders, original-sale
+  // reference) and, for exchanges, clearing the cart that became the sale leg.
+  // Idempotent replays land here too — a duplicate result renders the same
+  // receipt shape, so a double-confirm can never look like two returns.
+  const [returnDeskOpen, setReturnDeskOpen] = useState(false);
+  const openReturnDesk = useCallback(() => {
+    setError(null);
+    setReturnDeskOpen(true);
+  }, []);
+  const closeReturnDesk = useCallback(() => setReturnDeskOpen(false), []);
+  const handleReturnCommitted = useCallback(
+    (result: Extract<ReturnCommitResult, { ok: true }>, exchanged: boolean) => {
+      setReceipt({
+        transactionId: result.returnTransactionId,
+        cart: freshCart(),
+        totals: {
+          subtotal: -result.refundSubtotal,
+          modifiersTotal: 0,
+          discountTotal: 0,
+          taxTotal: -result.refundTax,
+          grandTotal: -result.refundTotal,
+          itemCount: 0,
+        },
+        tenders: result.refundTenders.map((t) => ({ type: t.type as TenderType, amount: t.amount })),
+        changeDue: 0,
+        timestamp: new Date().toISOString(),
+        loyaltyPointsEarned: 0,
+        loyaltyPointsRedeemed: 0,
+        variant: "return",
+        referenceSaleNumber: result.originalSaleNumber,
+        ...(result.exchange
+          ? { exchangeSaleNumber: result.exchange.saleNumber, exchangeTotal: result.exchange.saleTotal }
+          : {}),
+      });
+      if (exchanged) {
+        // The cart became the exchange's sale leg — clear it exactly like a
+        // committed checkout so the sold items can't be sold twice.
+        broadcastCustomerDisplay({ type: "cart_clear" });
+        setCart(freshCart());
+        clearCurrentDraft();
+        setApprovedExceptions([]);
+        setExchangeCredit(null);
+        setAppliedPromo(null);
+      }
+      setReturnDeskOpen(false);
+      setScreen("receipt");
+      playCheckoutComplete();
+    },
+    [freshCart, clearCurrentDraft],
+  );
+
   // ─── Render ─────────────────────────────────────────
 
 
@@ -1274,5 +1338,10 @@ export function usePOSTerminal({
     handleTenderConfirm,
     handleNewSale,
     handlePrint,
+    // WEB-7 returns / exchanges desk
+    returnDeskOpen,
+    openReturnDesk,
+    closeReturnDesk,
+    handleReturnCommitted,
   };
 }

@@ -52,6 +52,16 @@
   color: var(--color-text-secondary, #605e5c);
 }
 
+/* WEB-7 (t_77b2cd65): the RETURN marker line — distinct hue so a return stub
+ * reads as a return at arm's length (WPF COPY-mark parity). */
+.rs-returnref {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--color-accent, #0f766e);
+  text-transform: uppercase;
+}
+
 .rs-body {
   display: flex;
   flex-direction: column;
