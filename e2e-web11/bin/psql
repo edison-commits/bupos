@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# WEB-11 (t_43dd7c3b) psql shim — host has no psql; proxy into the docker PG
+# container (lane pattern from e2e-web8/bin/psql, worktree path re-pinned).
+# DB name comes from the URL arg; host file args stream via stdin (`-f -`).
+W=/srv/hermes/repos/bupos/.worktrees/t_43dd7c3b/code
+db=bupos_test
+file=""
+args=()
+for a in "$@"; do
+  case "$a" in
+    postgresql://*) db="${a##*/}" ;;
+    "$W"/*) file="$a"; args+=("-") ;;
+    *) args+=("$a") ;;
+  esac
+done
+if [ -n "$file" ]; then
+  exec docker exec -i code-postgres-1 psql -U postgres -d "$db" "${args[@]}" < "$file"
+fi
+exec docker exec -i code-postgres-1 psql -U postgres -d "$db" "${args[@]}"

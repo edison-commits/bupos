@@ -1,0 +1,115 @@
+[driver 2026-11-28T18:29:35.433Z] spawned next start : 54333
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 60ms
+✓ Running next.config.ts took 23ms
+(node:776769) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T18:30:54.450Z] killing server pid 776769
+[driver 2026-11-28T18:38:26.787Z] spawned next start : 54333
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 61ms
+✓ Running next.config.ts took 24ms
+(node:800453) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T18:38:57.716Z] killing server pid 800453
+[driver 2026-11-28T18:39:02.674Z] spawned next start : 54333
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 63ms
+✓ Running next.config.ts took 26ms
+(node:803005) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T18:39:48.706Z] killing server pid 803005
+[driver 2026-11-28T18:47:54.277Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:48:24.615Z] killing server pid 826802
+[driver 2026-11-28T18:48:29.551Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:49:04.192Z] killing server pid 829360
+[driver 2026-11-28T18:51:30.685Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:52:01.234Z] killing server pid 837229
+[driver 2026-11-28T18:52:06.194Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:52:40.781Z] killing server pid 840471
+[driver 2026-11-28T18:54:28.977Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:54:59.420Z] killing server pid 893294
+[driver 2026-11-28T18:55:04.354Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:55:17.711Z] killing server pid 895866
+[driver 2026-11-28T18:56:24.064Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:56:54.214Z] killing server pid 899753
+[driver 2026-11-28T18:56:59.143Z] spawned next start : 54333
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-11-28T18:57:05.058Z] killing server pid 902389

@@ -1,0 +1,60 @@
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 64ms
+✓ Running next.config.ts took 28ms
+[driver 2026-11-28T19:04:09.122Z] server ready
+(node:930384) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:04:19.262Z] next start exited rc=null
+[driver 2026-11-28T19:04:19.264Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 60ms
+✓ Running next.config.ts took 26ms
+[driver 2026-11-28T19:04:21.228Z] server ready
+(node:931130) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:04:35.158Z] next start exited rc=null
+[driver 2026-11-28T19:04:35.161Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 63ms
+✓ Running next.config.ts took 26ms
+[driver 2026-11-28T19:04:37.073Z] server ready
+(node:932072) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:04:38.033Z] next start exited rc=null
+[driver 2026-11-28T19:04:38.036Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 63ms
+✓ Running next.config.ts took 27ms
+[driver 2026-11-28T19:04:39.368Z] server ready
+(node:932170) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:04:58.544Z] next start exited rc=null
+[driver 2026-11-28T19:04:58.546Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 70ms
+✓ Running next.config.ts took 29ms
+[driver 2026-11-28T19:05:02.139Z] server ready
+(node:933334) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:05:14.668Z] next start exited rc=null
+[driver 2026-11-28T19:05:14.670Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 66ms
+✓ Running next.config.ts took 26ms
+[driver 2026-11-28T19:05:21.785Z] server ready
+(node:934367) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-11-28T19:05:26.532Z] next start exited rc=null
+[driver 2026-11-28T19:05:26.534Z] server stopped (SIGKILL)

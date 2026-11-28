@@ -1,0 +1,165 @@
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 25ms
+- Experiments (use with caution):
+  · optimizePackageImports
+
+  Creating an optimized production build ...
+(node:712985) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:712997) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+WARN [StyleX] stylex_evaluator::evaluate > Unsupported type of expression: UpdateExpression. For additional details, please recompile using debug mode.
+✓ Compiled successfully in 11.3s
+  Running TypeScript ...
+  Finished TypeScript in 16.6s ...
+  Collecting page data using 19 workers ...
+  Generating static pages using 19 workers (0/134) ...
+  Generating static pages using 19 workers (33/134) 
+  Generating static pages using 19 workers (66/134) 
+  Generating static pages using 19 workers (100/134) 
+✓ Generating static pages using 19 workers (134/134) in 187ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin
+├ ƒ /admin/audit
+├ ƒ /admin/cash-drawer
+├ ƒ /admin/clock-in
+├ ƒ /admin/customers
+├ ƒ /admin/customers/segments
+├ ƒ /admin/dashboard
+├ ƒ /admin/employees
+├ ƒ /admin/gift-cards
+├ ƒ /admin/help
+├ ƒ /admin/inventory
+├ ƒ /admin/inventory/adjustments
+├ ƒ /admin/inventory/ledger
+├ ƒ /admin/labels
+├ ƒ /admin/layaways
+├ ƒ /admin/loyalty
+├ ƒ /admin/online-selling
+├ ƒ /admin/online-selling/reconciliation
+├ ƒ /admin/products
+├ ƒ /admin/promos
+├ ƒ /admin/purchase-orders
+├ ƒ /admin/purchase-orders/supplier-performance
+├ ƒ /admin/receiving
+├ ƒ /admin/reports
+├ ƒ /admin/reports/ledger
+├ ƒ /admin/returns
+├ ƒ /admin/roles
+├ ƒ /admin/settings
+├ ƒ /admin/shift-close
+├ ƒ /admin/shifts
+├ ƒ /admin/special-orders
+├ ƒ /admin/stocktakes
+├ ƒ /admin/supplier-returns
+├ ƒ /admin/suppliers
+├ ƒ /admin/transactions
+├ ƒ /admin/transfers
+├ ƒ /api/admin/diagnostics
+├ ƒ /api/admin/diagnostics/fix
+├ ƒ /api/admin/health
+├ ƒ /api/audit
+├ ƒ /api/auth/login
+├ ƒ /api/auth/password-change
+├ ƒ /api/auth/password-reset-confirm
+├ ƒ /api/auth/password-reset-initiate
+├ ƒ /api/auth/register-login
+├ ƒ /api/auth/revoke-all-sessions
+├ ƒ /api/auth/verify
+├ ƒ /api/barcode-lookup
+├ ƒ /api/bundles
+├ ƒ /api/bundles/availability
+├ ƒ /api/cash-drawer
+├ ƒ /api/channels/shopify/config
+├ ƒ /api/channels/shopify/orders
+├ ƒ /api/channels/shopify/publish
+├ ƒ /api/channels/shopify/publishable
+├ ƒ /api/channels/shopify/reconciliation
+├ ƒ /api/channels/shopify/sync-inventory
+├ ƒ /api/channels/shopify/test-connection
+├ ƒ /api/channels/shopify/webhook
+├ ƒ /api/clock-in-data
+├ ƒ /api/customer-display
+├ ƒ /api/customer-self-signup
+├ ƒ /api/customers
+├ ƒ /api/customers/preferences
+├ ƒ /api/customers/segments
+├ ƒ /api/dashboard
+├ ƒ /api/email-receipt
+├ ƒ /api/employees
+├ ƒ /api/eod-report
+├ ƒ /api/expenses
+├ ƒ /api/export
+├ ƒ /api/gift-cards
+├ ƒ /api/health
+├ ƒ /api/internal/reconcile-channels
+├ ƒ /api/internal/run-cleanup
+├ ƒ /api/internal/send-sales-digest
+├ ƒ /api/inventory
+├ ƒ /api/inventory/adjustments
+├ ƒ /api/inventory/forecast
+├ ƒ /api/inventory/ledger
+├ ƒ /api/locations
+├ ƒ /api/loyalty
+├ ƒ /api/offline-sync
+├ ƒ /api/products
+├ ƒ /api/promo-codes
+├ ƒ /api/purchase-orders
+├ ƒ /api/purchase-orders/from-forecast
+├ ƒ /api/purchase-orders/supplier-performance
+├ ƒ /api/receiving
+├ ƒ /api/register-terminal-link
+├ ƒ /api/reorder-suggestions
+├ ƒ /api/reports
+├ ƒ /api/reports/sales-by-store
+├ ƒ /api/returns
+├ ƒ /api/returns/process
+├ ƒ /api/returns/search
+├ ƒ /api/roles/review
+├ ƒ /api/sales-digest
+├ ƒ /api/settings
+├ ƒ /api/shift-close
+├ ƒ /api/shift-report
+├ ƒ /api/shifts
+├ ƒ /api/special-orders
+├ ƒ /api/store-credit
+├ ƒ /api/supplier-returns
+├ ƒ /api/suppliers
+├ ƒ /api/tax-config
+├ ƒ /api/transactions
+├ ƒ /api/transactions/by-id/[id]
+├ ƒ /api/transfers
+├ ƒ /customer-display
+├ ƒ /customer-signup
+├ ƒ /dashboard
+├ ƒ /demo
+├ ƒ /demo/features
+├ ○ /icon.svg
+├ ƒ /login
+├ ○ /manifest.webmanifest
+├ ƒ /pos
+├ ƒ /preview/admin
+├ ƒ /privacy
+├ ƒ /products
+├ ƒ /register
+├ ƒ /register/astryx-lab
+├ ƒ /register/customer-display
+├ ƒ /register/storage-lab
+├ ○ /robots.txt
+├ ƒ /sales
+├ ƒ /settings
+├ ƒ /signup
+├ ○ /sitemap.xml
+├ ƒ /support
+└ ƒ /terms
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

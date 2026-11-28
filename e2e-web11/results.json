@@ -1,0 +1,161 @@
+{
+  "card": "t_43dd7c3b",
+  "base": "af6d484",
+  "branch": "web-register/web11-cash-trial-rehearsal",
+  "server": "next start (prod build) :54333",
+  "db": "docker code-postgres-1 / bupos_test (fresh: drop → 98 migrations → integration seed → sandbox seed)",
+  "runStart": "2026-11-28T18:56:23.769Z",
+  "legs": [
+    {
+      "name": "00 clean-slate-reset-and-census",
+      "ok": true,
+      "details": {
+        "transactions": 0,
+        "openShifts": 0,
+        "employees": 3,
+        "variants": 20,
+        "migrations": 98,
+        "server": "next start :54333"
+      }
+    },
+    {
+      "name": "A cashier-cash-exact-sale",
+      "ok": true,
+      "details": {
+        "id": "8ad75988-78e6-49b9-b59c-f67aa9d0414d",
+        "saleNumber": "8AD75988",
+        "total": "$125.03",
+        "grand": 125.03,
+        "tenders": "cash exact"
+      }
+    },
+    {
+      "name": "B cash-overpay-change",
+      "ok": true,
+      "details": {
+        "total": 125.03,
+        "cashGiven": 126.03,
+        "padChange": "$1.00",
+        "receiptChange": "$1.00",
+        "storedChangeDue": "0.00",
+        "tenderMetadataChange": "1.00"
+      }
+    },
+    {
+      "name": "C split-cash-40-card-rest",
+      "ok": true,
+      "details": {
+        "total": 54.35,
+        "card": 14.35,
+        "cash": 40,
+        "receiptTotal": "$54.35"
+      }
+    },
+    {
+      "name": "D return-one-line-cash-refund",
+      "ok": true,
+      "details": {
+        "refundTx": "130f018a-88d2-433f-94c3-c5ead53812db",
+        "refundAmount": -27.18,
+        "refundTender": "cash",
+        "stock": "96->97",
+        "saleA": "8AD75988"
+      }
+    },
+    {
+      "name": "E over-return-exact-remaining-refusal",
+      "ok": true,
+      "details": {
+        "attempted": "2x returned line (0 remaining)",
+        "refusal": "Only 0 of Classic Crew Tee remain available",
+        "refundTxsSaleA": 1
+      }
+    },
+    {
+      "name": "F manager-void-once-returns-desk",
+      "ok": true,
+      "details": {
+        "sale": "64E69FD5",
+        "grand": 32.61,
+        "approvalPad": "135790",
+        "status": "voided",
+        "voidRows": 1,
+        "returnsDeskRefusal": "No completed sale matches that number. Dismiss"
+      }
+    },
+    {
+      "name": "F2 second-void-refused",
+      "ok": true,
+      "details": {
+        "secondVoidRefusal": "already voided (once-guard)",
+        "voidRows": 1,
+        "approvalNotBurnedOnRefusal": "pending"
+      }
+    },
+    {
+      "name": "G no-sale-and-drop-with-approval",
+      "ok": true,
+      "details": {
+        "noSale": "0->1",
+        "noSaleAudit": 1,
+        "drop": "$20.00",
+        "dropRows": "0->1",
+        "approval": "cash_payout exception consumed",
+        "burned": "consumed"
+      }
+    },
+    {
+      "name": "H offline-cut-queue-revive-commit",
+      "ok": true,
+      "details": {
+        "cut": "server killed + context offline",
+        "queued": 1,
+        "revived": "auto-replay, single commit",
+        "transactionId": "1c32092f-9b4d-443c-a1e4-32f038d32a82",
+        "completedDelta": "4->5"
+      }
+    },
+    {
+      "name": "Z drawer-Z-close-variance-zero",
+      "ok": true,
+      "details": {
+        "shiftId": "c8bffb01-3641-4fde-abaa-8f7feda4be6e",
+        "expected": 290.06,
+        "declared": 290.06,
+        "variance": 0,
+        "pageVariance": "Perfect match!",
+        "reAuth": "password step-up (R53)"
+      }
+    },
+    {
+      "name": "I owner-ledger-day-ties",
+      "ok": true,
+      "details": {
+        "headline": "SALES 4 $331.59 · RETURNS 1 $27.18 · VOIDS 1 $32.61 · NO SALE 1",
+        "sqlTruth": {
+          "sales": "4/331.59",
+          "returns": "1/27.18",
+          "voids": "1/32.61",
+          "noSales": "1"
+        },
+        "csvRow": "2026-11-28,4,304.91,26.68,331.59,1,27.18",
+        "drawer": "290.06 variance 0.00"
+      }
+    }
+  ],
+  "passed": 12,
+  "total": 12,
+  "day": {
+    "salesCount": 4,
+    "salesGross": 331.59,
+    "returnsCount": 1,
+    "returnsTotal": 27.18,
+    "voidsCount": 1,
+    "voidsTotal": 32.61,
+    "noSales": 1,
+    "drawerExpected": 290.06,
+    "drawerDeclared": 290.06,
+    "drawerVariance": 0
+  },
+  "consoleErrors": []
+}

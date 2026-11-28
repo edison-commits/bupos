@@ -4,7 +4,7 @@
   "branch": "web-register/web8-hardening",
   "server": "next start (prod build) :54332",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-11-28 09:55:18.424957+00",
+  "runStart": "2026-11-28 19:02:38.719811+00",
   "legs": [
     {
       "name": "00 volatile-state-reset",
@@ -13,7 +13,7 @@
         "reset": "shifts closed, register sessions ended, sessions expired",
         "giftCard": "GC-WEB6-TEST seeded ($20.00)",
         "stock": "E2E SKUs floored at 100",
-        "runStart": "2026-11-28 09:55:18.424957+00"
+        "runStart": "2026-11-28 19:02:38.719811+00"
       }
     },
     {
@@ -49,23 +49,23 @@
       "name": "03 cash-sale-commit-receipt",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1d86b581-09b9-4fbe-8cf9-f9a85ebdbe38",
-        "transactionId": "a4209e9b-762c-494c-953d-6007c18df904",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:6aa46123-8013-4968-a68f-248dfcc8c5ed",
+        "transactionId": "9834734b-b216-4b3c-b8df-272ead6cda21",
         "status": "completed",
         "grandTotal": "27.18",
         "tenderRows": "1",
         "tenderSum": "27.18",
         "changeDue": "0.00",
         "receipt": {
-          "sale": "#A4209E9B",
+          "sale": "#9834734B",
           "total": "$27.18",
           "change": "$0.00",
           "tenders": [
             "CASH$27.18"
           ]
         },
-        "txBefore": 1,
-        "txAfter": 2
+        "txBefore": 0,
+        "txAfter": 1
       }
     },
     {
@@ -74,14 +74,14 @@
       "details": {
         "clicks": 2,
         "commitPosts": 1,
-        "txBefore": 2,
-        "txAfter": 3,
-        "tenderRowsBefore": 2,
-        "tenderRowsAfter": 3,
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:426daa8b-bbbe-440f-984c-e0dbc074c19a",
-        "transactionId": "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+        "txBefore": 1,
+        "txAfter": 2,
+        "tenderRowsBefore": 1,
+        "tenderRowsAfter": 2,
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:aedd7879-ff10-405d-b1b8-4bb845058156",
+        "transactionId": "37b266c0-1f75-4212-8e0c-4c75222d6528",
         "receipt": {
-          "sale": "#0EAEAE4C",
+          "sale": "#37B266C0",
           "total": "$32.61",
           "change": "$0.00",
           "tenders": [
@@ -98,7 +98,7 @@
         "cash": 40,
         "credit": 14.35,
         "receipt": {
-          "sale": "#5DA67CA9",
+          "sale": "#D2BD5FEF",
           "total": "$54.35",
           "change": "$0.00",
           "tenders": [
@@ -110,10 +110,10 @@
           "card": 14.35,
           "cash": 40
         },
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:87436066-0f64-4187-922c-be6bfb10da92",
-        "transactionId": "5da67ca9-bef6-44ba-9379-7c71efa17a6d",
-        "txBefore": 3,
-        "txAfter": 4
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:2b2e9556-b63b-4002-808b-954d8d97d8db",
+        "transactionId": "d2bd5fef-0414-44fc-9e29-87be7ca226f5",
+        "txBefore": 2,
+        "txAfter": 3
       }
     },
     {
@@ -124,7 +124,7 @@
           "CREDIT $14.35"
         ],
         "receipt": {
-          "sale": "#AA1C5411",
+          "sale": "#EE4F2E3C",
           "total": "$54.35",
           "change": "$0.00",
           "tenders": [
@@ -136,10 +136,10 @@
           "card": 14.35,
           "cash": 40
         },
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:23deb690-00d8-41f0-a14b-e59bb3e47425",
-        "transactionId": "aa1c5411-9fa8-4faf-b867-6415a8d63682",
-        "txBefore": 4,
-        "txAfter": 5
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:7c7244bc-d87a-46bd-9d1c-c24454e125a3",
+        "transactionId": "ee4f2e3c-9b16-4599-bda0-8e33c1ae45b2",
+        "txBefore": 3,
+        "txAfter": 4
       }
     },
     {
@@ -154,8 +154,8 @@
         "tenderMetadataChange": "0.21",
         "amountTendered": "60.00",
         "tenderSum": "59.79",
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:00288e40-1421-4cce-b76d-79c46537ddf4",
-        "transactionId": "d01eb049-a17a-45b5-91ed-4c8a4243bfc0"
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:d48e7899-345d-4244-810c-d963d4a1e57f",
+        "transactionId": "529aac38-32e6-4d77-a196-6e721d050d6b"
       }
     },
     {
@@ -173,7 +173,7 @@
           "gift_card": 20
         },
         "receipt": {
-          "sale": "#633E97BF",
+          "sale": "#D213AE09",
           "total": "$27.18",
           "change": "$0.00",
           "tenders": [
@@ -191,8 +191,8 @@
             "-20.00"
           ]
         ],
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:3f28329b-1a2e-457c-a511-bf5cea67da18",
-        "transactionId": "633e97bf-d332-4ecb-999b-ad3aea15c5b0"
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:ba6c4010-8b37-47ca-b060-6097fae48da5",
+        "transactionId": "d213ae09-8c80-46ec-8c7d-b5cb98b08481"
       }
     },
     {
@@ -203,8 +203,8 @@
         "chipsAfterClient": [],
         "confirmDisabled": true,
         "serverRedirect": "/register?error=Non-cash+tenders+exceed+sale+total;push",
-        "txBefore": 7,
-        "txAfter": 7
+        "txBefore": 6,
+        "txAfter": 6
       }
     },
     {
@@ -215,21 +215,21 @@
         "discount": "−$15.00",
         "total": "$48.93",
         "receipt": {
-          "sale": "#876E01B4",
+          "sale": "#B1305A84",
           "total": "$48.93",
           "change": "$0.00",
           "tenders": [
             "CASH$48.93"
           ]
         },
-        "transactionId": "876e01b4-d730-4a3e-9e9a-ff47b17e6978",
+        "transactionId": "b1305a84-b333-431c-b200-7a8ba5b8134c",
         "discountTotal": "15.00",
         "exception": {
-          "id": "0e29d652-c7b6-404f-a80e-3c3dd9e168b9",
+          "id": "85626f2b-7264-4797-91d6-17d1a9adeb7d",
           "status": "consumed"
         },
-        "txBefore": 7,
-        "txAfter": 8
+        "txBefore": 6,
+        "txAfter": 7
       }
     },
     {
@@ -237,16 +237,16 @@
       "ok": true,
       "details": {
         "injected": {
-          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
-          "cartId": "33977d55-e4bc-4f6d-9f66-1836b3a74e49",
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:a20c5360-b9a6-44a7-b703-c689239a1a0f:5a1b0000-0000-4000-8000-000000000005:a235b756-b6af-4678-8c03-96b32ffd4ca5",
+          "cartId": "2fc9a66b-6ae2-43dd-ad60-8e688e735159",
           "approved": [
             "discount_threshold"
           ]
         },
         "discount": "−$15.00",
         "message": "Discount exceeds threshold or approved amount Dismiss",
-        "txBefore": 8,
-        "txAfter": 8,
+        "txBefore": 7,
+        "txAfter": 7,
         "clientClaim": [
           "discount_threshold"
         ]
@@ -257,14 +257,14 @@
       "ok": true,
       "details": {
         "injected": {
-          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
-          "cartId": "633f272e-7e5a-4018-9edc-6b82639dc2cd",
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:a20c5360-b9a6-44a7-b703-c689239a1a0f:5a1b0000-0000-4000-8000-000000000005:a235b756-b6af-4678-8c03-96b32ffd4ca5",
+          "cartId": "6a3a018d-ca92-4f0e-92a6-77df878acffc",
           "approved": []
         },
         "discount": "−$15.00",
         "message": "Discount exceeds threshold or approved amount Dismiss",
-        "txBefore": 8,
-        "txAfter": 8,
+        "txBefore": 7,
+        "txAfter": 7,
         "clientClaim": []
       }
     },
@@ -273,17 +273,17 @@
       "ok": true,
       "details": {
         "injected": {
-          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:23de780d-e7fd-4022-bb8b-0b275c37335b:5a1b0000-0000-4000-8000-000000000005:d303c32a-deb9-472f-b64a-0dc028bf40a8",
-          "cartId": "5ccd9f59-c103-4443-818e-654281692606",
+          "key": "cart-draft:5a1b0000-0000-4000-8000-000000000002:a20c5360-b9a6-44a7-b703-c689239a1a0f:5a1b0000-0000-4000-8000-000000000005:a235b756-b6af-4678-8c03-96b32ffd4ca5",
+          "cartId": "99aae559-76ca-43c1-b388-1cd61373ee9d",
           "approved": [
             "discount_threshold"
           ]
         },
         "discount": "−$15.00",
         "message": "Discount exceeds threshold or approved amount Dismiss",
-        "txBefore": 8,
-        "txAfter": 8,
-        "reusedExceptionId": "0e29d652-c7b6-404f-a80e-3c3dd9e168b9",
+        "txBefore": 7,
+        "txAfter": 7,
+        "reusedExceptionId": "85626f2b-7264-4797-91d6-17d1a9adeb7d",
         "consumedStatus": "consumed",
         "exceptionCounts": [
           [
@@ -297,11 +297,11 @@
       "name": "13 replay-retry-same-key",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:426daa8b-bbbe-440f-984c-e0dbc074c19a",
-        "winner": "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:aedd7879-ff10-405d-b1b8-4bb845058156",
+        "winner": "37b266c0-1f75-4212-8e0c-4c75222d6528",
         "replayTransactionIds": [
-          "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
-          "0eaeae4c-6ed0-4080-910e-d1a01b9145e8"
+          "37b266c0-1f75-4212-8e0c-4c75222d6528",
+          "37b266c0-1f75-4212-8e0c-4c75222d6528"
         ],
         "duplicate": [
           true,
@@ -311,17 +311,17 @@
           200,
           200
         ],
-        "txBefore": 8,
-        "txAfter": 8,
-        "tenderRowsBefore": 11,
-        "tenderRowsAfter": 11
+        "txBefore": 7,
+        "txAfter": 7,
+        "tenderRowsBefore": 10,
+        "tenderRowsAfter": 10
       }
     },
     {
       "name": "14 money-invariant-sql",
       "ok": true,
       "details": {
-        "runStart": "2026-11-28 09:55:18.424957+00",
+        "runStart": "2026-11-28 19:02:38.719811+00",
         "e2eTransactions": 7,
         "tenderRows": 10,
         "totalMoney": "304.39",
@@ -329,7 +329,7 @@
         "foreignOrgRows": 0,
         "perTx": [
           [
-            "a4209e9b-762c-494c-953d-6007c18df904",
+            "9834734b-b216-4b3c-b8df-272ead6cda21",
             "completed",
             "27.18",
             "1",
@@ -337,7 +337,7 @@
             "true"
           ],
           [
-            "0eaeae4c-6ed0-4080-910e-d1a01b9145e8",
+            "37b266c0-1f75-4212-8e0c-4c75222d6528",
             "completed",
             "32.61",
             "1",
@@ -345,7 +345,7 @@
             "true"
           ],
           [
-            "5da67ca9-bef6-44ba-9379-7c71efa17a6d",
+            "d2bd5fef-0414-44fc-9e29-87be7ca226f5",
             "completed",
             "54.35",
             "2",
@@ -353,7 +353,7 @@
             "true"
           ],
           [
-            "aa1c5411-9fa8-4faf-b867-6415a8d63682",
+            "ee4f2e3c-9b16-4599-bda0-8e33c1ae45b2",
             "completed",
             "54.35",
             "2",
@@ -361,7 +361,7 @@
             "true"
           ],
           [
-            "d01eb049-a17a-45b5-91ed-4c8a4243bfc0",
+            "529aac38-32e6-4d77-a196-6e721d050d6b",
             "completed",
             "59.79",
             "1",
@@ -369,7 +369,7 @@
             "true"
           ],
           [
-            "633e97bf-d332-4ecb-999b-ad3aea15c5b0",
+            "d213ae09-8c80-46ec-8c7d-b5cb98b08481",
             "completed",
             "27.18",
             "2",
@@ -377,7 +377,7 @@
             "true"
           ],
           [
-            "876e01b4-d730-4a3e-9e9a-ff47b17e6978",
+            "b1305a84-b333-431c-b200-7a8ba5b8134c",
             "completed",
             "48.93",
             "1",
