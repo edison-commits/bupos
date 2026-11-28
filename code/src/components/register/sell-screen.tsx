@@ -1,0 +1,588 @@
+"use client";
+
+/**
+ * WEB-5 sell screen (card t_2283264c) — the spike SellScreen composition
+ * (bupos-web-astryx-spike @240b7b6, src/SellScreen.tsx + sellScreen.css) on
+ * LIVE sandbox catalog/cart data, driven entirely by the EXISTING
+ * `usePOSTerminal` cart state machine (add / qty / remove via the void-reason
+ * modal / line discount / threshold approval). No new cart state, no cart
+ * schema changes, no checkout path — the commit pad lands WEB-6, so TAKE
+ * PAYMENT and the tender strip render as disabled skeletons and the
+ * sale-discount / reprint actions stay inert (dispositioned in the receipt).
+ *
+ * Shell chrome (clock / status pill / keycap strip) is WEB-4's RegisterShell —
+ * this component renders the content slot only (parity rows 16/20 live there).
+ * Customer attach is OUT of this card (cash-only trial): the customer strip is
+ * a static display, not a control.
+ *
+ * Approval seam (ADR-0001 §5.1): the threshold watch below mirrors
+ * usePOSTerminal.handleLineDiscountConfirm's client gate — crossing
+ `registerConfig.approvalThresholds.discountOver` with no registered exception
+ * raises the existing ApprovalModal (server-side PBKDF2 verify + bounded
+ * exception row via approval-action, already live). On approval the pending
+ * discount is reconfirmed through the same hook action (the exception is
+ * registered, so it applies); the commit-side consumption check stays WEB-6.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
+import { BpButton } from "./bp-button";
+import { BpTouchInput } from "./bp-touch-input";
+import { LineDiscountModal } from "./line-discount-modal";
+import { VoidReasonModal } from "./void-reason-modal";
+import { ApprovalModal } from "./approval-modal";
+import type { ProductGridItem } from "./product-grid";
+import type { Product, ProductVariant } from "@/lib/domain/types";
+import type { LineDiscount } from "@/lib/cart/types";
+import { lineDiscountAmount } from "@/lib/cart/cart";
+import { formatCurrency } from "@/lib/format";
+
+import "./sell-screen.css";
+
+/** A pending line discount that raised the approval pad, waiting to reapply. */
+interface PendingLineDiscount {
+  lineItemId: string;
+  discount: LineDiscount;
+}
+
+export function SellScreen(props: POSTerminalProps) {
+  const pos = usePOSTerminal(props);
+  const {
+    cart,
+    totals,
+    gridItems,
+    products,
+    variants,
+    error,
+    setError,
+    restorableDraft,
+    approvalRequest,
+    approvedExceptions,
+    approvalThresholds,
+    voidState,
+    setVoidState,
+    lineDiscountLineId,
+    setLineDiscountLineId,
+    handleAddItem,
+    handleUpdateQuantity,
+    handleRemoveItem,
+    handleRemoveItemConfirmed,
+    handleVoidCart,
+    handleVoidCartConfirmed,
+    handleLineDiscountRequest,
+    handleLineDiscountConfirm,
+    handleLineDiscountClear,
+    handleApprovalResult,
+    handleApprovalDenied,
+    handleRestoreDraft,
+    handleDiscardDraft,
+    location,
+  } = pos;
+
+  // ── View state (presentation only — the cart machine above owns the data) ─
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [pickerItem, setPickerItem] = useState<ProductGridItem | null>(null);
+  const [scanText, setScanText] = useState("");
+  const [filterText, setFilterText] = useState("");
+  const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
+
+  // Keep the selection valid as lines come and go; default to the first row
+  // (the spike's items state renders row 1 selected).
+  useEffect(() => {
+    if (cart.items.length === 0) {
+      if (selectedLineId !== null) setSelectedLineId(null);
+      return;
+    }
+    if (selectedLineId && cart.items.some((i) => i.id === selectedLineId)) return;
+    setSelectedLineId(cart.items[0].id);
+  }, [cart.items, selectedLineId]);
+
+  // Esc dismisses the variant picker (same contract as the legacy grid, R82).
+  useEffect(() => {
+    if (!pickerItem) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickerItem(null);
+    };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [pickerItem]);
+
+  const selectedLine = useMemo(
+    () => cart.items.find((i) => i.id === selectedLineId) ?? null,
+    [cart.items, selectedLineId],
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return gridItems;
+    return gridItems.filter(
+      (i) =>
+        i.product.name.toLowerCase().includes(q) ||
+        i.variants.some(
+          (v) => v.name.toLowerCase().includes(q) || v.sku.toLowerCase().includes(q) || v.barcode?.toLowerCase().includes(q),
+        ),
+    );
+  }, [gridItems, filterText]);
+
+  const stockByVariantId = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const item of gridItems) {
+      for (const inv of item.inventory) {
+        m.set(inv.productVariantId, (m.get(inv.productVariantId) ?? 0) + inv.onHand);
+      }
+    }
+    return m;
+  }, [gridItems]);
+
+  const tileFlags = useCallback(
+    (item: ProductGridItem) => {
+      const noPrice = item.variants.every((v) => !(v.price > 0));
+      const totalStock = item.inventory.reduce((s, inv) => s + inv.onHand, 0);
+      return { noPrice, outOfStock: totalStock <= 0, disabled: noPrice || totalStock <= 0 };
+    },
+    [],
+  );
+
+  const addFromTile = useCallback(
+    (item: ProductGridItem) => {
+      if (item.variants.length === 1) {
+        handleAddItem(item.variants[0], item.product);
+        return;
+      }
+      setPickerItem(item);
+    },
+    [handleAddItem],
+  );
+
+  const pickVariant = useCallback(
+    (variant: ProductVariant, product: Product) => {
+      handleAddItem(variant, product);
+      setPickerItem(null);
+    },
+    [handleAddItem],
+  );
+
+  // Scan box: exact SKU / barcode match adds straight to the cart (the
+  // hook's document-level listener covers unfocused hardware scanners; this
+  // is the keyed entry for the same path).
+  const scanEntries = useMemo(() => {
+    const m = new Map<string, { variant: ProductVariant; product: Product }>();
+    for (const v of variants) {
+      const product = products.find((p) => p.id === v.productId);
+      if (!product) continue;
+      if (v.sku) m.set(v.sku.toLowerCase(), { variant: v, product });
+      if (v.barcode) m.set(v.barcode.toLowerCase(), { variant: v, product });
+    }
+    return m;
+  }, [variants, products]);
+
+  const handleScanEnter = useCallback(() => {
+    const q = scanText.trim().toLowerCase();
+    if (!q) return;
+    const match = scanEntries.get(q);
+    if (!match) {
+      setError(`No product found for barcode/SKU: ${scanText.trim()}`);
+      return;
+    }
+    handleAddItem(match.variant, match.product);
+    setScanText("");
+  }, [scanText, scanEntries, handleAddItem, setError]);
+
+  // Line-discount confirm wrapper: mirror the hook's client-side threshold
+  // gate so the component knows whether the confirm raised the approval pad
+  // (the hook owns the actual raise — this only remembers the pending
+  // discount for the post-approval reapply).
+  const wrappedLineDiscountConfirm = useCallback(
+    (lineItemId: string, discount: LineDiscount) => {
+      const item = cart.items.find((i) => i.id === lineItemId);
+      if (!item) return;
+      const effectivePrice = item.overridePrice ?? item.unitPrice;
+      const lineSubtotal = effectivePrice * item.quantity;
+      const discountAmt =
+        discount.mode === "percent"
+          ? Number((lineSubtotal * Math.min(100, discount.value) / 100).toFixed(2))
+          : Math.min(discount.value, lineSubtotal);
+      const needsApproval =
+        discountAmt > approvalThresholds.discountOver && !approvedExceptions.includes("discount_threshold");
+      if (needsApproval) {
+        lastDiscountRef.current = { lineItemId, discount };
+      }
+      handleLineDiscountConfirm(lineItemId, discount);
+    },
+    [cart.items, approvalThresholds.discountOver, approvedExceptions, handleLineDiscountConfirm],
+  );
+
+  // Post-approval reapply: once the approval modal closes, reconfirm the
+  // pending discount — the exception is registered server-side by then, so
+  // the same hook action applies it (ADR-0001 §5.1 seam, see header note).
+  useEffect(() => {
+    if (approvalRequest === null && lastDiscountRef.current) {
+      const pending = lastDiscountRef.current;
+      lastDiscountRef.current = null;
+      handleLineDiscountConfirm(pending.lineItemId, pending.discount);
+    }
+  }, [approvalRequest, handleLineDiscountConfirm]);
+
+  const wrapApproval = useCallback(
+    (fn: () => void) => () => {
+      fn();
+      lastDiscountRef.current = null;
+    },
+    [],
+  );
+
+  const taxPct = ((location.taxRate ?? 0) * 100).toFixed(2);
+
+  const qtyMinus = (lineId: string, qty: number) => {
+    if (qty <= 1) return;
+    handleUpdateQuantity(lineId, qty - 1);
+  };
+
+  const renderActionsDisabled = (label: string, reason: string): ReactNode => (
+    <BpButton label={label} variant="secondary" isDisabled data-testid={`action-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+      <span>
+        {label} <span className="bp-actionhint">{reason}</span>
+      </span>
+    </BpButton>
+  );
+
+  return (
+    <div className="bp-root" data-testid="sell-root">
+      {/* ── Left: entry / products / cart ─────────────────────────────────── */}
+      <div className="bp-main">
+        {restorableDraft && (
+          <div className="bp-draftnote" role="status" data-testid="draft-restore">
+            <span>
+              Unsaved sale recovered from this register — saved {new Date(restorableDraft.savedAt).toLocaleString()}.
+            </span>
+            <span className="bp-draftnote__actions">
+              <BpButton label="Restore saved sale" onClick={handleRestoreDraft} data-testid="draft-restore-yes">
+                Restore sale
+              </BpButton>
+              <BpButton label="Discard saved sale" variant="secondary" onClick={handleDiscardDraft} data-testid="draft-restore-no">
+                Discard
+              </BpButton>
+            </span>
+          </div>
+        )}
+
+        <div className="bp-entry">
+          <div>
+            <div className="bp-label">Scan or type SKU</div>
+            <BpTouchInput
+              label="Scan or type SKU"
+              value={scanText}
+              onChange={setScanText}
+              onEnter={handleScanEnter}
+              placeholder=""
+              size="lg"
+              width="100%"
+              controlStyle={{ minHeight: 48 }}
+              controlClassName="bp-amountcontrol"
+              data-testid="scan-box"
+            />
+          </div>
+          <div>
+            <div className="bp-label">FILTER PRODUCTS — optional; Enter adds the top hit</div>
+            <BpTouchInput
+              label="Filter products"
+              value={filterText}
+              onChange={setFilterText}
+              placeholder=""
+              width="100%"
+              controlStyle={{ minHeight: 48 }}
+              controlClassName="bp-amountcontrol"
+              data-testid="filter-box"
+            />
+          </div>
+        </div>
+
+        <div className="bp-products" data-testid="products">
+          <div className="bp-label">PRODUCTS — tap to add to the sale</div>
+          <div className="bp-tilewrap">
+            {filteredItems.map((item) => {
+              const { noPrice, disabled } = tileFlags(item);
+              const defaultVariant =
+                item.variants.find((v) => v.id === item.product.defaultVariantId) ?? item.variants[0];
+              return (
+                <BpButton
+                  key={item.product.id}
+                  label={`Add ${item.product.name}`}
+                  variant="secondary"
+                  isDisabled={disabled}
+                  onClick={() => addFromTile(item)}
+                  className="bp-tilebtn"
+                  style={{
+                    width: 170, /* ProductTile 170x110 */
+                    height: 110,
+                    position: "relative",
+                    borderRadius: 8 /* CardCornerRadius */,
+                  }}
+                  data-testid={`tile-${item.product.slug}`}
+                >
+                  <span className="bp-tileinner">
+                    <span className="bp-tilename">{item.product.name}</span>
+                    <span className="bp-tileprice">{noPrice ? "—" : formatCurrency(defaultVariant?.price ?? 0)}</span>
+                  </span>
+                </BpButton>
+              );
+            })}
+            {filteredItems.length === 0 && <span className="bp-noproducts">No products match.</span>}
+          </div>
+        </div>
+
+        <div className="bp-cartbox" data-testid="cart-box">
+          <div className="bp-cartcols bp-carthead">
+            <span>QTY</span>
+            <span>SKU</span>
+            <span>DESCRIPTION</span>
+            <span style={{ textAlign: "right" }}>UNIT</span>
+            <span style={{ textAlign: "right" }}>DISC</span>
+            <span style={{ textAlign: "right" }}>TOTAL</span>
+          </div>
+          {cart.items.map((item) => {
+            const disc = lineDiscountAmount(item);
+            const effective = item.overridePrice ?? item.unitPrice;
+            const selected = item.id === selectedLineId;
+            return (
+              <div
+                key={item.id}
+                className="bp-cartrow"
+                data-selected={selected}
+                data-testid="cart-row"
+                onClick={() => setSelectedLineId(item.id)}
+              >
+                <span className="bp-cartaccent" />
+                <span className="bp-stepper">
+                  <BpButton
+                    label="Decrease quantity"
+                    variant="secondary"
+                    isDisabled={item.quantity <= 1}
+                    isIconOnly
+                    icon="−"
+                    onClick={() => qtyMinus(item.id, item.quantity)}
+                  />
+                  <span className="bp-qtybox" data-testid="qty-value">{String(item.quantity)}</span>
+                  <BpButton
+                    label="Increase quantity"
+                    variant="secondary"
+                    isIconOnly
+                    icon="+"
+                    onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
+                  />
+                </span>
+                <span className="bp-cartcell bp-money" data-testid="row-sku">{item.sku}</span>
+                <span className="bp-cartcell" >
+                  {item.productName} — {item.variantName}
+                </span>
+                <span className="bp-cartcell bp-money">{formatCurrency(effective)}</span>
+                <span className="bp-cartcell bp-money" data-testid="row-disc">{disc > 0 ? `−${formatCurrency(disc)}` : ""}</span>
+                <span className="bp-cartcell bp-money bp-money-strong">
+                  {formatCurrency(Number((effective * item.quantity - disc).toFixed(2)))}
+                </span>
+              </div>
+            );
+          })}
+          {cart.items.length === 0 && (
+            <div className="bp-empty" data-testid="cart-empty">
+              Cart is empty — tap a product above, scan a SKU, or filter and press Enter.
+            </div>
+          )}
+        </div>
+
+        <div className="bp-cartactions" data-testid="cart-actions">
+          <BpButton
+            label="Remove selected line"
+            variant="secondary"
+            isDisabled={!selectedLine}
+            onClick={() => selectedLine && handleRemoveItem(selectedLine.id)}
+            style={{ minWidth: 170 }}
+          >
+            <span>
+              Remove line <span className="bp-actionhint">(asks)</span>
+            </span>
+          </BpButton>
+          <BpButton
+            label="Discount the selected line"
+            variant="secondary"
+            isDisabled={!selectedLine}
+            onClick={() => selectedLine && handleLineDiscountRequest(selectedLine.id)}
+            style={{ minWidth: 150 }}
+          >
+            Discount line
+          </BpButton>
+          {renderActionsDisabled("Discount sale", "(WEB-6 pad)")}
+          <BpButton label="Clear cart" variant="secondary" isDisabled={cart.items.length === 0} onClick={handleVoidCart} style={{ minWidth: 120 }}>
+            Clear cart
+          </BpButton>
+          {renderActionsDisabled("Reprint receipt", "(WEB-6)")}
+        </div>
+      </div>
+
+      {/* ── Right: totals + tender strip skeleton ─────────────────────────── */}
+      <div className="bp-aside" data-testid="aside">
+        <div className="bp-totalbox">
+          <div className="bp-trow">
+            <span>Subtotal</span>
+            <span className="bp-tmoney" data-testid="subtotal">{formatCurrency(totals.subtotal + totals.modifiersTotal)}</span>
+          </div>
+          {totals.discountTotal > 0 && (
+            <div className="bp-trow">
+              <span>Discount</span>
+              <span className="bp-tmoney" data-testid="discount-total">−{formatCurrency(totals.discountTotal)}</span>
+            </div>
+          )}
+          <div className="bp-trow">
+            <span>Tax</span>
+            <span className="bp-tmoney" data-testid="tax">{formatCurrency(totals.taxTotal)}</span>
+          </div>
+          <div className="bp-totalrow">
+            <span className="bp-totallabel">TOTAL</span>
+            <span className="bp-totalamount" data-testid="total">
+              {formatCurrency(totals.grandTotal)}
+            </span>
+          </div>
+          <div className="bp-rate" data-testid="tax-rate">Sales tax {taxPct}%</div>
+          <BpButton
+            label="Take payment — the payment pad lands in WEB-6"
+            variant="primary"
+            isDisabled
+            className="bp-paybtn"
+            style={{ width: "100%", borderRadius: 4 }}
+            data-testid="take-payment"
+          >
+            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
+              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>TAKE PAYMENT</span>
+              <span style={{ fontSize: "var(--text-label-size)" }}>{"  — cash pad (WEB-6)"}</span>
+            </span>
+          </BpButton>
+        </div>
+
+        <div className="bp-tenderscroll" data-testid="tender-strip">
+          <div className="bp-label">CASH AMOUNT</div>
+          <div className="bp-amountrow">
+            <BpTouchInput
+              label="Cash tender amount"
+              value=""
+              isDisabled
+              size="lg"
+              containerStyle={{ flex: 1, width: "100%" }}
+              style={{ height: 64 }}
+              controlClassName="bp-amountcontrol"
+              data-testid="amount-box"
+            />
+            <BpButton label="Clear amount" variant="secondary" isDisabled style={{ minWidth: 72 }}>
+              Clear
+            </BpButton>
+          </div>
+          <BpButton label="Credit tender, external terminal — lands in WEB-6" variant="secondary" isDisabled className="bp-tenderbtn">
+            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
+              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>CREDIT</span>
+              <span style={{ fontSize: "var(--text-label-size)" }}>{"  — external terminal"}</span>
+            </span>
+          </BpButton>
+          <BpButton label="Gift card tender — lands in WEB-6" variant="secondary" isDisabled className="bp-tenderbtn">
+            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
+              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>GIFT CARD</span>
+              <span style={{ fontSize: "var(--text-label-size)" }}>{'  — redeem a card'}</span>
+            </span>
+          </BpButton>
+          <BpButton label="Remove last tender — lands in WEB-6" variant="secondary" isDisabled style={{ marginTop: 2, width: "100%", justifyContent: "flex-start" }}>
+            <span>
+              Undo last payment <span className="bp-actionhint">(WEB-6)</span>
+            </span>
+          </BpButton>
+        </div>
+      </div>
+
+      {/* ── Overlays: picker + the hook-driven modals ─────────────────────── */}
+      {pickerItem && (
+        <div role="dialog" aria-modal="true" aria-label="Pick variant" className="bp-pickerbackdrop" data-testid="variant-picker">
+          <div className="bp-picker">
+            <div className="bp-pickerhead">
+              <span className="bp-pickertitle">{pickerItem.product.name}</span>
+              <span className="bp-pickersub">Choose a variant</span>
+            </div>
+            <div className="bp-pickerrows">
+              {pickerItem.variants.map((v) => {
+                const stock = stockByVariantId.get(v.id) ?? 0;
+                return (
+                  <BpButton
+                    key={v.id}
+                    label={`Add ${v.name}`}
+                    variant="secondary"
+                    isDisabled={stock <= 0}
+                    onClick={() => pickVariant(v, pickerItem.product)}
+                    className="bp-variantrow"
+                    data-testid={`variant-${v.sku}`}
+                  >
+                    <span className="bp-variantname">{v.name}</span>
+                    <span className="bp-variantmeta">
+                      <span>{stock > 0 ? `${stock} in stock` : "Out"}</span>
+                      <span className="bp-variantprice">{formatCurrency(v.price)}</span>
+                    </span>
+                  </BpButton>
+                );
+              })}
+            </div>
+            <BpButton label="Close variant picker" variant="secondary" onClick={() => setPickerItem(null)} className="bp-pickerdone">
+              Done
+            </BpButton>
+          </div>
+        </div>
+      )}
+
+      {voidState && (
+        <VoidReasonModal
+          target={voidState.target}
+          itemName={voidState.itemName}
+          onConfirm={(reasonCode, note) => {
+            if (voidState.target === "cart") {
+              handleVoidCartConfirmed(reasonCode, note);
+            } else if (voidState.lineItemId) {
+              handleRemoveItemConfirmed(voidState.lineItemId, reasonCode, note);
+            }
+          }}
+          onCancel={() => setVoidState(null)}
+        />
+      )}
+
+      {lineDiscountLineId && !approvalRequest && (() => {
+        const item = cart.items.find((i) => i.id === lineDiscountLineId);
+        if (!item) return null;
+        const effectivePrice = item.overridePrice ?? item.unitPrice;
+        return (
+          <LineDiscountModal
+            lineItemId={item.id}
+            productName={item.productName}
+            variantName={item.variantName}
+            lineSubtotal={effectivePrice * item.quantity}
+            currentDiscount={item.lineDiscount}
+            onConfirm={wrappedLineDiscountConfirm}
+            onClear={handleLineDiscountClear}
+            onCancel={() => setLineDiscountLineId(null)}
+          />
+        );
+      })()}
+
+      {approvalRequest && (
+        <ApprovalModal
+          request={approvalRequest}
+          onApproved={handleApprovalResult}
+          onDenied={wrapApproval(handleApprovalDenied)}
+        />
+      )}
+
+      {error && (
+        <div className="bp-errtoast" role="alert">
+          {error}
+          <button type="button" className="bp-errtoast__x" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

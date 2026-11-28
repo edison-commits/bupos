@@ -3,11 +3,13 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import RegisterShell from "@/components/register/register-shell";
 import { RoleLanding } from "@/components/register/role-landing";
+import { SellScreen } from "@/components/register/sell-screen";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
 import { readStore } from "@/lib/persistence/store";
 import type { LocalStoreData } from "@/lib/persistence/types";
+import { hasPermission } from "@/lib/domain/permissions";
 import type { RoleKey } from "@/lib/domain/types";
 
 import { safeErr } from "@/lib/logging/safe-err";
@@ -170,7 +172,41 @@ export default async function RegisterPage({
       */}
       <TimezoneBootstrap timezone={orgTz} />
       {session ? (
-        <RoleLanding context={session} tz={orgTz} />
+        <RoleLanding
+          context={session}
+          tz={orgTz}
+          sell={
+            session && store && hasPermission(session.employee.roleKey, "register.open") ? (
+              /*
+               * WEB-5 (t_2283264c): the sell screen on live sandbox data —
+               * catalog grid / cart / totals from this org's store snapshot,
+               * every cart mutation through the existing usePOSTerminal
+               * machine. Commit pad + tender flow stay WEB-6 (disabled
+               * skeletons inside SellScreen).
+               */
+              <SellScreen
+                products={store.products}
+                variants={store.variants}
+                categories={store.categories}
+                inventory={store.inventory}
+                customers={store.customers}
+                bundles={store.bundles ?? []}
+                transactionEvents={store.transactionEventPlaceholders}
+                transactionTenders={store.transactionTenderPlaceholders}
+                employee={session.employee}
+                location={session.location}
+                registerSession={session.registerSession}
+                activeShift={session.activeShift}
+                registerConfig={store.registerConfiguration}
+                giftCards={store.giftCards}
+                promoCodes={store.promoCodes}
+                storeName={store.organization.name}
+                receiptHeader={store.organization.receiptHeader}
+                receiptFooter={store.organization.receiptFooter}
+              />
+            ) : undefined
+          }
+        />
       ) : (
         <div className="register-login-slot">
           <section className="register-login-card">

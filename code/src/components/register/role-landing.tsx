@@ -2,6 +2,7 @@ import { hasPermission } from '@/lib/domain/permissions';
 import { formatCurrency } from '@/lib/format';
 import { formatDateTime } from '@/lib/utils/date';
 
+import type { ReactNode } from 'react';
 import type { RegisterSessionContext } from '@/lib/persistence/types';
 
 import './role-landing.css';
@@ -74,7 +75,16 @@ const ROLE_LABEL: Record<string, string> = {
   cashier: 'Cashier',
 };
 
-export function RoleLanding({ context, tz }: { context: RegisterSessionContext; tz?: string }) {
+export function RoleLanding({
+  context,
+  tz,
+  sell,
+}: {
+  context: RegisterSessionContext;
+  tz?: string;
+  /** WEB-5: the live sell screen node; absent keeps the WEB-4 placeholder. */
+  sell?: ReactNode;
+}) {
   const role = context.employee.roleKey;
   const canOpenRegister = hasPermission(role, 'register.open');
   const isManagerUp = role === 'manager' || role === 'owner';
@@ -110,25 +120,31 @@ export function RoleLanding({ context, tz }: { context: RegisterSessionContext; 
       ) : null}
 
       <section className="bp-landing__panel bp-landing__panel--sell" data-testid="sell-panel">
-        <h2 className="bp-landing__panel-title">Sell</h2>
-        <p className="bp-landing__panel-sub">
-          The sell screen — catalog grid, cart, tender pad — lands in WEB-5 on this exact slot. Session, shift and
-          role state under it are live today.
-        </p>
-        <dl className="bp-landing__facts">
-          <div>
-            <dt>Register session</dt>
-            <dd>Active</dd>
-          </div>
-          <div>
-            <dt>Shift</dt>
-            <dd>{shift ? 'Open' : 'None (auto-opens at login)'}</dd>
-          </div>
-          <div>
-            <dt>Location</dt>
-            <dd>{context.location.name}</dd>
-          </div>
-        </dl>
+        {sell ? (
+          sell
+        ) : (
+          <>
+            <h2 className="bp-landing__panel-title">Sell</h2>
+            <p className="bp-landing__panel-sub">
+              The sell screen — catalog grid, cart, tender pad — lands in WEB-5 on this exact slot. Session, shift and
+              role state under it are live today.
+            </p>
+            <dl className="bp-landing__facts">
+              <div>
+                <dt>Register session</dt>
+                <dd>Active</dd>
+              </div>
+              <div>
+                <dt>Shift</dt>
+                <dd>{shift ? 'Open' : 'None (auto-opens at login)'}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>{context.location.name}</dd>
+              </div>
+            </dl>
+          </>
+        )}
       </section>
 
       {isManagerUp ? (
