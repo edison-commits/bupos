@@ -1,0 +1,114 @@
+/* WEB-6 minimal receipt stub styles (card t_406ef922) — plain CSS on the
+ * register theme tokens, storybook-safe like the rest of the lane. */
+
+.rs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(27, 26, 25, 0.45);
+}
+
+.rs-panel {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--color-background-card, var(--color-card, #ffffff));
+  border-radius: var(--radius-container, 10px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+
+.rs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rs-title {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-text-success, #107c10);
+}
+.rs-salenum {
+  font-family: var(--font-family-code, monospace);
+  font-size: var(--text-large-size, 26px);
+  font-weight: 700;
+}
+
+.rs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--text-label-size, 13px);
+  color: var(--color-text-secondary, #605e5c);
+}
+
+.rs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px dashed var(--color-muted, #d1cfcd);
+  border-bottom: 1px dashed var(--color-muted, #d1cfcd);
+  padding: 8px 0;
+}
+.rs-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-body-size, 15px);
+}
+.rs-money {
+  font-variant-numeric: tabular-nums;
+}
+.rs-totalrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1px solid var(--color-muted, #edebe9);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+.rs-totallabel {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.rs-total {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.rs-tenders {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.rs-tenderrow span:first-child {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.rs-changerow {
+  margin-top: 4px;
+}
+.rs-change {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-success, #107c10);
+}
+
+.rs-newbtn {
+  height: 72px;
+}

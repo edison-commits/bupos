@@ -1,0 +1,491 @@
+"use client";
+
+/**
+ * WEB-6 payment pad (card t_406ef922) — the tender surface that turns the
+ * WEB-5 sell screen into a till. Spike tender-strip grammar (row 27 /
+ * SellScreen.tsx :287-343) on Bp* primitives only:
+ *
+ *   CASH AMOUNT numpad + Clear · CREDIT (external terminal — fact-of-payment
+ *   capture only, no integration, no card data) · GIFT CARD (code lookup +
+ *   amount, debits the stored card) · applied-tender chips · balance due ·
+ *   undo last payment · TAKE PAYMENT 72px.
+ *
+ * Money rules enforced HERE (client) and re-checked server-side by
+ * checkout-action (defence in depth — the browser is never trusted):
+ *   - a CREDIT/GIFT amount may not exceed the balance still due;
+ *   - cash may overpay (the only tender that generates change; server
+ *     computes change from the cash portion);
+ *   - commit is refused while a balance remains or the tender mix is empty;
+ *   - cash is appended LAST so the server stamps change_due on it.
+ *
+ * The commit itself goes through the EXISTING checkoutAction server action
+ * with a per-cart idempotency key — see usePOSTerminal.handleTenderConfirm.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { BpButton } from "./bp-button";
+import { BpTouchInput } from "./bp-touch-input";
+import type { CartTotals, TenderLine } from "@/lib/cart/types";
+import { formatCurrency } from "@/lib/format";
+import { lookupGiftCardAction, type GiftCardLookup } from "@/app/register/gift-card-lookup-action";
+
+import "./payment-pad.css";
+
+type EntryMode = "cash" | "credit" | "gift";
+
+export interface PaymentPadProps {
+  totals: CartTotals;
+  processing: boolean;
+  /** Esc / Back — return to the sell screen without committing. */
+  onBack: () => void;
+  onConfirm: (tenders: TenderLine[]) => void;
+}
+
+const round2 = (n: number) => Number((Number.isFinite(n) ? n : 0).toFixed(2));
+const parseAmount = (text: string) => {
+  const n = Number(text);
+  return Number.isFinite(n) ? n : 0;
+};
+
+function sanitizeAmount(text: string): string {
+  // digits + at most one decimal point, max 9 chars — the same shape the
+  // spike's CASH AMOUNT control accepts.
+  const cleaned = text.replace(/[^0-9.]/g, "");
+  const firstDot = cleaned.indexOf(".");
+  const single = firstDot === -1 ? cleaned : cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
+  return single.slice(0, 9);
+}
+
+function tenderLabel(t: TenderLine): string {
+  switch (t.type) {
+    case "cash": return "CASH";
+    case "card": return "CREDIT";
+    case "gift_card": return "GIFT CARD";
+    case "store_credit": return "STORE CREDIT";
+    case "loyalty": return "LOYALTY";
+    default: return String(t.type).toUpperCase();
+  }
+}
+
+export function PaymentPad({ totals, processing, onBack, onConfirm }: PaymentPadProps) {
+  const due = round2(totals.grandTotal);
+
+  const [applied, setApplied] = useState<TenderLine[]>([]);
+  const [mode, setMode] = useState<EntryMode>("cash");
+  const [cashText, setCashText] = useState("");
+  const [creditText, setCreditText] = useState("");
+  const [giftText, setGiftText] = useState("");
+  const [giftCode, setGiftCode] = useState("");
+  const [giftLookup, setGiftLookup] = useState<GiftCardLookup | null>(null);
+  const [giftLooking, setGiftLooking] = useState(false);
+  const [giftError, setGiftError] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState<string | null>(null);
+
+  const recorded = useMemo(() => round2(applied.reduce((s, t) => s + t.amount, 0)), [applied]);
+  const cashEntered = round2(parseAmount(cashText));
+  const creditEntered = round2(parseAmount(creditText));
+  const giftEntered = round2(parseAmount(giftText));
+  const paid = round2(recorded + cashEntered);
+  const balance = round2(Math.max(0, due - paid));
+  const changeDue = round2(Math.max(0, paid - due));
+  // What a non-cash tender may take: the balance after everything already
+  // applied AND after the cash the cashier has typed (cash is committed with
+  // the sale, so a credit recorded on top of it must not push the non-cash
+  // total past the sale).
+  const nonCashCap = round2(Math.max(0, due - recorded - cashEntered));
+  const cashCap = round2(Math.max(0, due - recorded));
+
+  const giftCard = giftLookup;
+
+  const lookUpGiftCard = useCallback(async () => {
+    const code = giftCode.trim();
+    if (!code) {
+      setGiftError("Enter a gift card code.");
+      return;
+    }
+    setGiftLooking(true);
+    setGiftError(null);
+    try {
+      const found = await lookupGiftCardAction(code);
+      if (!found) {
+        setGiftLookup(null);
+        setGiftError("Card not found, inactive, or expired.");
+        return;
+      }
+      setGiftLookup(found);
+      const cap = round2(Math.max(0, due - recorded - cashEntered));
+      setGiftText(round2(Math.min(found.balance, cap)).toFixed(2));
+    } catch {
+      setGiftLookup(null);
+      setGiftError("Gift card lookup failed. Try again.");
+    } finally {
+      setGiftLooking(false);
+    }
+  }, [giftCode, due, recorded, cashEntered]);
+
+  const activeText = mode === "cash" ? cashText : mode === "credit" ? creditText : giftText;
+  const setActiveText = useCallback((next: string) => {
+    const clean = sanitizeAmount(next);
+    if (mode === "cash") setCashText(clean);
+    else if (mode === "credit") setCreditText(clean);
+    else setGiftText(clean);
+  }, [mode]);
+
+  const pressKey = useCallback((key: string) => {
+    setEntryError(null);
+    if (key === "backspace") {
+      setActiveText(activeText.slice(0, -1));
+      return;
+    }
+    if (key === ".") {
+      if (activeText.includes(".")) return;
+      setActiveText(activeText + ".");
+      return;
+    }
+    if (activeText.length >= 9) return;
+    setActiveText(activeText + key);
+  }, [activeText, setActiveText]);
+
+  const quickAmounts = useMemo(() => {
+    const out: number[] = [];
+    const exact = round2(cashCap);
+    if (exact > 0) out.push(exact);
+    for (const step of [1, 5, 10, 20]) {
+      const next = Number((Math.ceil(cashCap / step) * step).toFixed(2));
+      if (next > exact && !out.includes(next)) out.push(next);
+      if (out.length >= 4) break;
+    }
+    return out.slice(0, 4);
+  }, [cashCap]);
+
+  const switchMode = useCallback((next: EntryMode) => {
+    setEntryError(null);
+    setGiftError(null);
+    if (next === "credit") {
+      const cap = round2(Math.max(0, due - recorded - cashEntered));
+      if (cap <= 0) {
+        setEntryError("Nothing left to record — the balance is already covered.");
+        return;
+      }
+      setCreditText(cap.toFixed(2));
+    }
+    if (next === "gift") {
+      setGiftText("");
+      setGiftLookup(null);
+      setGiftCode("");
+    }
+    setMode(next);
+  }, [due, recorded, cashEntered]);
+
+  const recordCredit = useCallback(() => {
+    if (creditEntered <= 0) {
+      setEntryError("Enter the amount the terminal charged.");
+      return;
+    }
+    if (creditEntered > nonCashCap + 0.005) {
+      setEntryError(`Credit cannot exceed the balance due (${formatCurrency(nonCashCap)}).`);
+      return;
+    }
+    setApplied((prev) => [...prev, { type: "card", amount: round2(creditEntered) }]);
+    setCreditText("");
+    setMode("cash");
+    setEntryError(null);
+  }, [creditEntered, nonCashCap]);
+
+  const recordGiftCard = useCallback(() => {
+    if (!giftCard) {
+      setEntryError("Look up a gift card first.");
+      return;
+    }
+    if (giftEntered <= 0) {
+      setEntryError("Enter the amount to redeem.");
+      return;
+    }
+    if (giftEntered > giftCard.balance + 0.005) {
+      setEntryError(`Gift card balance is ${formatCurrency(giftCard.balance)}.`);
+      return;
+    }
+    if (giftEntered > nonCashCap + 0.005) {
+      setEntryError(`Gift card cannot exceed the balance due (${formatCurrency(nonCashCap)}).`);
+      return;
+    }
+    setApplied((prev) => [...prev, {
+      type: "gift_card",
+      amount: round2(giftEntered),
+      metadata: { gift_card_id: giftCard.id, gift_card_code: giftCard.code },
+    }]);
+    setGiftText("");
+    setGiftCode("");
+    setGiftLookup(null);
+    setMode("cash");
+    setEntryError(null);
+  }, [giftCard, giftEntered, nonCashCap]);
+
+  const undoLast = useCallback(() => {
+    if (applied.length > 0) {
+      setApplied((prev) => prev.slice(0, -1));
+      setEntryError(null);
+      return;
+    }
+    if (cashEntered > 0) {
+      setCashText("");
+      setEntryError(null);
+    }
+  }, [applied.length, cashEntered]);
+
+  const tenders = useMemo<TenderLine[]>(() => {
+    const list = [...applied];
+    if (cashEntered > 0) list.push({ type: "cash", amount: round2(cashEntered) });
+    return list;
+  }, [applied, cashEntered]);
+
+  const canConfirm = !processing
+    && tenders.length > 0
+    && balance <= 0.005
+    && paid >= due - 0.005
+    && recorded <= due + 0.005;
+
+  const confirm = useCallback(() => {
+    if (!canConfirm) return;
+    setEntryError(null);
+    onConfirm(tenders);
+  }, [canConfirm, onConfirm, tenders]);
+
+  // WPF keyboard skeleton (full pass is WEB-7): Enter commits, Esc backs out.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onBack();
+        return;
+      }
+      if (e.key === "Enter") {
+        const target = e.target as HTMLElement | null;
+        // Enter inside the gift-code field belongs to the lookup path, and a
+        // non-cash entry mode is mid-tender — commit only from the cash mode.
+        if (mode !== "cash") return;
+        if (target?.dataset?.padGiftCode === "true") return;
+        e.preventDefault();
+        confirm();
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [confirm, onBack, mode]);
+
+  const entryLabel = mode === "cash" ? "CASH AMOUNT" : mode === "credit" ? "CREDIT AMOUNT — what the terminal charged" : "GIFT CARD AMOUNT";
+  const keypadRows: string[][] = [["7", "8", "9"], ["4", "5", "6"], ["1", "2", "3"], ["0", ".", "backspace"]];
+
+  return (
+    <div className="pp-backdrop" data-testid="payment-pad" role="dialog" aria-modal="true" aria-label="Payment pad">
+      <div className="pp-pad">
+        <div className="pp-main">
+          <div className="pp-top">
+            <div className="pp-due">
+              <span className="pp-due-label">AMOUNT DUE</span>
+              <span className="pp-due-amount" data-testid="pad-due">{formatCurrency(due)}</span>
+            </div>
+            <BpButton label="Back to the sale" variant="secondary" onClick={onBack} isDisabled={processing} data-testid="pad-back">
+              ← Back
+            </BpButton>
+          </div>
+
+          <div className="pp-entrylabel">{entryLabel}</div>
+          <div className="pp-entryrow">
+            <BpTouchInput
+              label={entryLabel}
+              value={mode === "cash" ? cashText : mode === "credit" ? creditText : giftText}
+              onChange={setActiveText}
+              placeholder="0.00"
+              size="lg"
+              width="100%"
+              controlStyle={{ height: 64, fontSize: "var(--text-large-size)", textAlign: "right" }}
+              controlClassName="pp-amountcontrol"
+              data-testid="pad-amount-input"
+            />
+            <BpButton
+              label="Clear the amount"
+              variant="secondary"
+              onClick={() => setActiveText("")}
+              style={{ minWidth: 96 }}
+              data-testid="pad-clear"
+            >
+              Clear
+            </BpButton>
+          </div>
+
+          <div className="pp-keypad">
+            {keypadRows.map((row) => (
+              <div className="pp-keyrow" key={row.join("")}>
+                {row.map((key) => (
+                  <BpButton
+                    key={key}
+                    label={key === "backspace" ? "Backspace" : key === "." ? "Decimal point" : `Key ${key}`}
+                    variant="secondary"
+                    onClick={() => pressKey(key)}
+                    className="pp-key"
+                    data-testid={`pad-key-${key === "backspace" ? "back" : key === "." ? "dot" : key}`}
+                  >
+                    <span className="pp-keytext">{key === "backspace" ? "⌫" : key}</span>
+                  </BpButton>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          {mode === "cash" && quickAmounts.length > 0 && (
+            <div className="pp-quick">
+              {quickAmounts.map((amt, i) => (
+                <BpButton
+                  key={amt}
+                  label={`Cash ${formatCurrency(amt)}`}
+                  variant="secondary"
+                  onClick={() => { setMode("cash"); setCashText(amt.toFixed(2)); }}
+                  className="pp-quickbtn"
+                  data-testid={`pad-quick-${i}`}
+                >
+                  {formatCurrency(amt)}
+                </BpButton>
+              ))}
+            </div>
+          )}
+
+          {mode === "gift" && (
+            <div className="pp-gift">
+              <div className="pp-giftrow">
+                <BpTouchInput
+                  label="Gift card code"
+                  value={giftCode}
+                  onChange={(v) => { setGiftCode(v); setGiftError(null); }}
+                  placeholder="GC-…"
+                  width="100%"
+                  controlStyle={{ height: 56 }}
+                  data-testid="pad-gift-code"
+                  data-pad-gift-code="true"
+                />
+                <BpButton label="Look up gift card" variant="secondary" onClick={lookUpGiftCard} isDisabled={giftLooking} style={{ minWidth: 120 }} data-testid="pad-gift-lookup">
+                  {giftLooking ? "Looking…" : "Look up"}
+                </BpButton>
+              </div>
+              {giftCard && (
+                <div className="pp-giftbal" data-testid="pad-gift-balance">
+                  Balance {formatCurrency(giftCard.balance)}
+                </div>
+              )}
+              {giftError && <div className="pp-error" role="alert">{giftError}</div>}
+              <div className="pp-giftrow">
+                <BpButton label="Record gift card" variant="secondary" onClick={recordGiftCard} data-testid="pad-record-gift">
+                  Record gift card
+                </BpButton>
+                <BpButton label="Cancel gift card entry" variant="secondary" onClick={() => switchMode("cash")} data-testid="pad-gift-cancel">
+                  Cancel
+                </BpButton>
+              </div>
+            </div>
+          )}
+
+          {mode === "credit" && (
+            <div className="pp-creditrow">
+              <BpButton label="Record the terminal charge" variant="secondary" onClick={recordCredit} data-testid="pad-record-credit">
+                Record credit
+              </BpButton>
+              <BpButton label="Cancel credit entry" variant="secondary" onClick={() => switchMode("cash")} data-testid="pad-credit-cancel">
+                Cancel
+              </BpButton>
+            </div>
+          )}
+
+          {entryError && <div className="pp-error" role="alert" data-testid="pad-error">{entryError}</div>}
+        </div>
+
+        <div className="pp-side">
+          <div className="pp-chips" data-testid="pad-tender-chips">
+            {applied.map((t, i) => (
+              <div className="pp-chip" key={`${t.type}-${i}`} data-testid="pad-chip">
+                {`${tenderLabel(t)} ${formatCurrency(t.amount)}`}
+              </div>
+            ))}
+            {cashEntered > 0 && (
+              <div className="pp-chip pp-chip--cash" data-testid="pad-chip-cash">
+                {`CASH ${formatCurrency(cashEntered)}`}
+              </div>
+            )}
+            {applied.length === 0 && cashEntered <= 0 && (
+              <div className="pp-chip pp-chip--empty">No payments recorded yet</div>
+            )}
+          </div>
+
+          <div className="pp-balancerow">
+            <span>Balance due</span>
+            <span className="pp-balance" data-testid="pad-balance">{formatCurrency(balance)}</span>
+          </div>
+          <div className="pp-changerow" data-testid="pad-change-row">
+            <span>Change due</span>
+            <span className={changeDue > 0 ? "pp-change pp-change--due" : "pp-change"} data-testid="pad-change">
+              {formatCurrency(changeDue)}
+            </span>
+          </div>
+
+          <div className="pp-tenderbtns">
+            <BpButton
+              label="Credit tender, external terminal"
+              variant="secondary"
+              onClick={() => switchMode("credit")}
+              className="pp-tenderbtn"
+              isDisabled={mode === "credit" || nonCashCap <= 0 || processing}
+              data-testid="pad-credit-btn"
+            >
+              <span className="pp-tendertext">
+                <span className="pp-tenderlabel">CREDIT</span>
+                <span className="pp-tenderhint">external terminal</span>
+              </span>
+            </BpButton>
+            <BpButton
+              label="Gift card tender, redeem a card"
+              variant="secondary"
+              onClick={() => switchMode("gift")}
+              className="pp-tenderbtn"
+              isDisabled={mode === "gift" || nonCashCap <= 0 || processing}
+              data-testid="pad-gift-btn"
+            >
+              <span className="pp-tendertext">
+                <span className="pp-tenderlabel">GIFT CARD</span>
+                <span className="pp-tenderhint">redeem a card</span>
+              </span>
+            </BpButton>
+            <BpButton
+              label="Remove last payment"
+              variant="secondary"
+              onClick={undoLast}
+              isDisabled={applied.length === 0 && cashEntered <= 0}
+              style={{ width: "100%", justifyContent: "flex-start" }}
+              data-testid="pad-undo"
+            >
+              Undo last payment
+            </BpButton>
+          </div>
+
+          <div className="pp-footer">
+            <BpButton
+              label="Take payment and complete the sale"
+              size="primary"
+              onClick={confirm}
+              isDisabled={!canConfirm}
+              className="pp-paybtn"
+              style={{ width: "100%", borderRadius: 4 }}
+              data-testid="pad-confirm"
+            >
+              <span className="pp-paytext">
+                <span className="pp-paylabel">TAKE PAYMENT</span>
+                <span className="pp-payhint">
+                  {processing ? "committing…" : balance > 0.005 ? `${formatCurrency(balance)} still due` : changeDue > 0 ? `change ${formatCurrency(changeDue)}` : "ready to commit"}
+                </span>
+              </span>
+            </BpButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

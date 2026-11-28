@@ -203,6 +203,7 @@ export default async function RegisterPage({
                 storeName={store.organization.name}
                 receiptHeader={store.organization.receiptHeader}
                 receiptFooter={store.organization.receiptFooter}
+                commitNotice={error}
               />
             ) : undefined
           }

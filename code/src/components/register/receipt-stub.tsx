@@ -1,0 +1,103 @@
+"use client";
+
+/**
+ * WEB-6 minimal receipt stub (card t_406ef922).
+ *
+ * Scope is deliberately small: sale number + totals + tenders + change due.
+ * The full receipt surface (printing, mark sections, email, reprint) is
+ * out of this card; this view only proves the committed sale reads back to
+ * the cashier. Amounts come from the checkout result snapshot in
+ * usePOSTerminal (`receipt`), never from client arithmetic.
+ */
+
+import { BpButton } from "./bp-button";
+import type { ReceiptData } from "./usePOSTerminal";
+import { formatCurrency } from "@/lib/format";
+
+import "./receipt-stub.css";
+
+export interface ReceiptStubProps {
+  receipt: ReceiptData;
+  employeeName: string;
+  locationName: string;
+  storeName?: string;
+  onNewSale: () => void;
+}
+
+function tenderLabel(type: string): string {
+  switch (type) {
+    case "cash": return "CASH";
+    case "card": return "CREDIT";
+    case "gift_card": return "GIFT CARD";
+    case "store_credit": return "STORE CREDIT";
+    case "loyalty": return "LOYALTY";
+    default: return type.toUpperCase();
+  }
+}
+
+export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale }: ReceiptStubProps) {
+  const saleNumber = receipt.transactionId.replace(/-/g, "").slice(0, 8).toUpperCase();
+  const t = receipt.totals;
+
+  return (
+    <div className="rs-backdrop" role="dialog" aria-modal="true" aria-label="Sale receipt" data-testid="receipt-stub">
+      <div className="rs-panel">
+        <div className="rs-head">
+          <span className="rs-title">SALE COMPLETE</span>
+          <span className="rs-salenum" data-testid="receipt-sale-number">#{saleNumber}</span>
+        </div>
+        <div className="rs-meta">
+          {storeName ? <span>{storeName}</span> : null}
+          <span>{locationName}</span>
+          <span>{employeeName}</span>
+          <span>{new Date(receipt.timestamp).toLocaleString()}</span>
+        </div>
+
+        <div className="rs-body">
+          <div className="rs-row">
+            <span>Subtotal</span>
+            <span className="rs-money">{formatCurrency(t.subtotal + t.modifiersTotal)}</span>
+          </div>
+          {t.discountTotal > 0 && (
+            <div className="rs-row">
+              <span>Discount</span>
+              <span className="rs-money">−{formatCurrency(t.discountTotal)}</span>
+            </div>
+          )}
+          <div className="rs-row">
+            <span>Tax</span>
+            <span className="rs-money">{formatCurrency(t.taxTotal)}</span>
+          </div>
+          <div className="rs-totalrow">
+            <span className="rs-totallabel">TOTAL</span>
+            <span className="rs-total" data-testid="receipt-total">{formatCurrency(t.grandTotal)}</span>
+          </div>
+
+          <div className="rs-tenders" data-testid="receipt-tenders">
+            {receipt.tenders.map((tender, i) => (
+              <div className="rs-row rs-tenderrow" key={`${tender.type}-${i}`} data-testid="receipt-tender-row">
+                <span>{tenderLabel(tender.type)}</span>
+                <span className="rs-money">{formatCurrency(tender.amount)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rs-row rs-changerow">
+            <span>Change due</span>
+            <span className="rs-change" data-testid="receipt-change">{formatCurrency(receipt.changeDue)}</span>
+          </div>
+        </div>
+
+        <BpButton
+          label="Start the next sale"
+          size="primary"
+          onClick={onNewSale}
+          className="rs-newbtn"
+          style={{ width: "100%", borderRadius: 4 }}
+          data-testid="receipt-new-sale"
+        >
+          NEW SALE
+        </BpButton>
+      </div>
+    </div>
+  );
+}

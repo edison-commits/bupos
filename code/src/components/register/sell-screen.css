@@ -278,6 +278,12 @@
   height: 64px;
   justify-content: flex-start;
 }
+.bp-tenderhint {
+  margin: 0;
+  font-size: var(--text-label-size, 13px);
+  line-height: 1.4;
+  color: var(--color-supporting, #605e5c);
+}
 
 /* ── Variant picker (the cart entry path) ────────────────────────────────── */
 .bp-pickerbackdrop {

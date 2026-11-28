@@ -1,0 +1,289 @@
+/*
+ * WEB-6 payment-pad styles (card t_406ef922).
+ * Grammar + geometry from the spike tender strip (bupos-web-astryx-spike
+ * @240b7b6 sellScreen.css): 400px-class rail worth of controls compressed into
+ * a two-column pad overlay so the whole tender flow fits 800x600; 64px touch
+ * floors (D5) and the 72px TAKE PAYMENT primary. Plain CSS on the register
+ * theme tokens, like sell-screen.css — storybook-safe, no stylex.
+ */
+
+.pp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(27, 26, 25, 0.45);
+}
+
+.pp-pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 10px;
+  width: min(780px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  padding: 12px;
+  box-sizing: border-box;
+  background: var(--color-background-card, var(--color-card, #ffffff));
+  border-radius: var(--radius-container, 10px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+
+.pp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pp-title {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-text-primary, #1b1a19);
+}
+.pp-top {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.pp-top .pp-due {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-due {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-element, 6px);
+  background: var(--color-teal-muted, #e3f2ef);
+}
+.pp-due-label {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary, #605e5c);
+}
+.pp-due-amount {
+  font-size: 44px; /* TypeScaleAmount */
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-entrylabel {
+  font-size: var(--text-label-size, 13px);
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary, #605e5c);
+}
+.pp-entryrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pp-entryrow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* The typed-amount control is a 64px touch surface (D5); Astryx's inner input
+   defaults to a smaller line box, so pin it here like .bp-amountcontrol did for
+   the sell screen at 48. */
+.pp-amountcontrol input {
+  min-height: 64px;
+  height: 64px;
+}
+
+.pp-keypad {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-keyrow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.pp-key {
+  width: 100%;
+  justify-content: center;
+}
+.pp-keytext {
+  font-size: var(--text-large-size, 26px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.pp-quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.pp-quickbtn {
+  width: 100%;
+  justify-content: center;
+}
+
+.pp-gift {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-giftrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pp-giftrow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pp-giftbal {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 600;
+  color: var(--color-text-success, #107c10);
+}
+
+.pp-creditrow {
+  display: flex;
+  gap: 6px;
+}
+
+.pp-error {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 600;
+  color: var(--color-text-error, #a4262c);
+  background: var(--color-warning-muted, #fff4e0);
+  border-radius: var(--radius-element, 4px);
+  padding: 6px 8px;
+}
+
+/* ── Right column: tenders, balance, commit ────────────────────────────── */
+.pp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--color-muted, #edebe9);
+  padding-left: 10px;
+}
+
+.pp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+.pp-chip {
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--color-teal-muted, #e3f2ef);
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pp-chip--cash {
+  background: var(--color-background-muted, #faf9f8);
+  border: 1px solid var(--color-accent, #0f766e);
+}
+.pp-chip--empty {
+  background: transparent;
+  font-weight: 400;
+  color: var(--color-text-secondary, #605e5c);
+}
+
+.pp-balancerow,
+.pp-changerow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-body-size, 15px);
+}
+.pp-balance {
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pp-change {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary, #605e5c);
+}
+.pp-change--due {
+  color: var(--color-text-success, #107c10);
+  font-weight: 700;
+}
+
+.pp-tenderbtns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-tenderbtn {
+  width: 100%;
+  justify-content: flex-start;
+}
+.pp-tendertext {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.pp-tenderlabel {
+  font-size: var(--text-large-size, 26px);
+  font-weight: 700;
+}
+.pp-tenderhint {
+  font-size: var(--text-label-size, 13px);
+  color: var(--color-text-secondary, #605e5c);
+}
+
+.pp-footer {
+  margin-top: auto;
+}
+.pp-paybtn {
+  height: 72px;
+}
+.pp-paytext {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.pp-paylabel {
+  font-size: var(--text-large-size, 26px);
+  font-weight: 700;
+}
+.pp-payhint {
+  font-size: var(--text-supporting-size, 12px);
+  font-weight: 600;
+}
+
+/* 800x600 kiosk: keep two columns above 720px; stack below. */
+@media (max-width: 720px) {
+  .pp-pad {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .pp-side {
+    border-left: 0;
+    border-top: 1px solid var(--color-muted, #edebe9);
+    padding-left: 0;
+    padding-top: 8px;
+  }
+}

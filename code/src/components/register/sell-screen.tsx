@@ -33,6 +33,8 @@ import { BpTouchInput } from "./bp-touch-input";
 import { LineDiscountModal } from "./line-discount-modal";
 import { VoidReasonModal } from "./void-reason-modal";
 import { ApprovalModal } from "./approval-modal";
+import { PaymentPad } from "./payment-pad";
+import { ReceiptStub } from "./receipt-stub";
 import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
@@ -47,7 +49,14 @@ interface PendingLineDiscount {
   discount: LineDiscount;
 }
 
-export function SellScreen(props: POSTerminalProps) {
+/**
+ * WEB-6 (t_406ef922): the sell screen now owns the money path — TAKE PAYMENT
+ * opens the PaymentPad, which commits through the existing checkout action;
+ * the receipt stub renders the committed sale. `commitNotice` is the server
+ * action's refusal message (checkout redirects with ?error=…), surfaced here
+ * so a refused commit is visible instead of silently bouncing the page.
+ */
+export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) {
   const pos = usePOSTerminal(props);
   const {
     cart,
@@ -65,6 +74,13 @@ export function SellScreen(props: POSTerminalProps) {
     setVoidState,
     lineDiscountLineId,
     setLineDiscountLineId,
+    screen,
+    setScreen,
+    processing,
+    receipt,
+    activeShift,
+    employee,
+    storeName,
     handleAddItem,
     handleUpdateQuantity,
     handleRemoveItem,
@@ -78,6 +94,9 @@ export function SellScreen(props: POSTerminalProps) {
     handleApprovalDenied,
     handleRestoreDraft,
     handleDiscardDraft,
+    handleCheckout,
+    handleTenderConfirm,
+    handleNewSale,
     location,
   } = pos;
 
@@ -87,6 +106,10 @@ export function SellScreen(props: POSTerminalProps) {
   const [scanText, setScanText] = useState("");
   const [filterText, setFilterText] = useState("");
   const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
+  // Server-refusal notice (checkout redirects with ?error=…). Local dismiss so
+  // the cashier can clear it without a navigation.
+  const [commitNoticeDismissed, setCommitNoticeDismissed] = useState(false);
+  const commitNotice = props.commitNotice && !commitNoticeDismissed ? props.commitNotice : null;
 
   // Keep the selection valid as lines come and go; default to the first row
   // (the spike's items state renders row 1 selected).
@@ -205,7 +228,7 @@ export function SellScreen(props: POSTerminalProps) {
           ? Number((lineSubtotal * Math.min(100, discount.value) / 100).toFixed(2))
           : Math.min(discount.value, lineSubtotal);
       const needsApproval =
-        discountAmt > approvalThresholds.discountOver && !approvedExceptions.includes("discount_threshold");
+        discountAmt >= approvalThresholds.discountOver && !approvedExceptions.includes("discount_threshold");
       if (needsApproval) {
         lastDiscountRef.current = { lineItemId, discount };
       }
@@ -446,54 +469,30 @@ export function SellScreen(props: POSTerminalProps) {
           </div>
           <div className="bp-rate" data-testid="tax-rate">Sales tax {taxPct}%</div>
           <BpButton
-            label="Take payment — the payment pad lands in WEB-6"
+            label="Take payment"
             variant="primary"
-            isDisabled
+            isDisabled={cart.items.length === 0 || !activeShift || processing}
+            onClick={handleCheckout}
             className="bp-paybtn"
             style={{ width: "100%", borderRadius: 4 }}
             data-testid="take-payment"
           >
             <span style={{ display: "inline-flex", alignItems: "baseline" }}>
               <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>TAKE PAYMENT</span>
-              <span style={{ fontSize: "var(--text-label-size)" }}>{"  — cash pad (WEB-6)"}</span>
+              <span style={{ fontSize: "var(--text-label-size)" }}>
+                {cart.items.length === 0 ? "  — ring a sale first" : !activeShift ? "  — open a shift" : "  — payment pad"}
+              </span>
             </span>
           </BpButton>
         </div>
 
         <div className="bp-tenderscroll" data-testid="tender-strip">
-          <div className="bp-label">CASH AMOUNT</div>
-          <div className="bp-amountrow">
-            <BpTouchInput
-              label="Cash tender amount"
-              value=""
-              isDisabled
-              size="lg"
-              containerStyle={{ flex: 1, width: "100%" }}
-              style={{ height: 64 }}
-              controlClassName="bp-amountcontrol"
-              data-testid="amount-box"
-            />
-            <BpButton label="Clear amount" variant="secondary" isDisabled style={{ minWidth: 72 }}>
-              Clear
-            </BpButton>
-          </div>
-          <BpButton label="Credit tender, external terminal — lands in WEB-6" variant="secondary" isDisabled className="bp-tenderbtn">
-            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>CREDIT</span>
-              <span style={{ fontSize: "var(--text-label-size)" }}>{"  — external terminal"}</span>
-            </span>
-          </BpButton>
-          <BpButton label="Gift card tender — lands in WEB-6" variant="secondary" isDisabled className="bp-tenderbtn">
-            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>GIFT CARD</span>
-              <span style={{ fontSize: "var(--text-label-size)" }}>{'  — redeem a card'}</span>
-            </span>
-          </BpButton>
-          <BpButton label="Remove last tender — lands in WEB-6" variant="secondary" isDisabled style={{ marginTop: 2, width: "100%", justifyContent: "flex-start" }}>
-            <span>
-              Undo last payment <span className="bp-actionhint">(WEB-6)</span>
-            </span>
-          </BpButton>
+          <div className="bp-label">TENDER — PAYMENT PAD</div>
+          <p className="bp-tenderhint">
+            CASH AMOUNT numpad · CREDIT (external terminal) · GIFT CARD · applied
+            tenders · balance due — the pad opens with TAKE PAYMENT and commits
+            once through the cash path.
+          </p>
         </div>
       </div>
 
@@ -575,13 +574,36 @@ export function SellScreen(props: POSTerminalProps) {
         />
       )}
 
-      {error && (
-        <div className="bp-errtoast" role="alert">
-          {error}
-          <button type="button" className="bp-errtoast__x" onClick={() => setError(null)}>
+      {(error || commitNotice) && (
+        <div className="bp-errtoast" role="alert" data-testid="sell-error" data-source={error ? "action" : "commit"}>
+          {error ?? commitNotice}
+          <button
+            type="button"
+            className="bp-errtoast__x"
+            onClick={() => { setError(null); setCommitNoticeDismissed(true); }}
+          >
             Dismiss
           </button>
         </div>
+      )}
+
+      {screen === "tender" && (
+        <PaymentPad
+          totals={totals}
+          processing={processing}
+          onBack={() => setScreen("selling")}
+          onConfirm={handleTenderConfirm}
+        />
+      )}
+
+      {screen === "receipt" && receipt && (
+        <ReceiptStub
+          receipt={receipt}
+          employeeName={employee.displayName}
+          locationName={location.name}
+          storeName={storeName}
+          onNewSale={handleNewSale}
+        />
       )}
     </div>
   );

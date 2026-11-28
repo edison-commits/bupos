@@ -185,6 +185,12 @@ export function usePOSTerminal({
 
   // Approval state
   const [approvalRequest, setApprovalRequest] = useState<ApprovalRequest | null>(null);
+  // WEB-6 (t_406ef922): WHY the pad was raised. The old behaviour switched to
+  // the tender screen on ANY approval — correct for the cart-discount gate that
+  // `handleCheckout` raises, wrong for a line discount / price override raised
+  // while selling (the cashier is mid-cart, not tendering). Tracked in a ref so
+  // the decision does not depend on a stale closure in handleApprovalResult.
+  const approvalOriginRef = useRef<"checkout" | "inline" | null>(null);
 
   // Audio: play approval-needed chime when approval is requested
   useEffect(() => {
@@ -192,6 +198,21 @@ export function usePOSTerminal({
   }, [approvalRequest]);
   const [approvedExceptions, setApprovedExceptions] = useState<string[]>([]);
   const pendingTendersRef = useRef<TenderEntry[] | null>(null);
+
+  // WEB-6 (t_406ef922): the checkout idempotency key — minted ONCE per cart and
+  // reused on every retry / double-tap / network replay. The value is a pure
+  // function of (org, cart.id), so it is also stable across a page reload or a
+  // draft restore (sessionStorage would not be); cart.id rotates only when the
+  // cart is replaced, which is exactly when a new sale may commit.
+  const checkoutKeyRef = useRef<{ cartId: string; key: string } | null>(null);
+  const checkoutKeyFor = useCallback((target: Cart): string => {
+    if (checkoutKeyRef.current && checkoutKeyRef.current.cartId === target.id) {
+      return checkoutKeyRef.current.key;
+    }
+    const key = `web6:${employee.organizationId}:${target.id}`;
+    checkoutKeyRef.current = { cartId: target.id, key };
+    return key;
+  }, [employee.organizationId]);
 
   // Void reason state
   const [voidState, setVoidState] = useState<VoidState | null>(null);
@@ -603,8 +624,12 @@ export function usePOSTerminal({
       : Math.min(discount.value, lineSubtotal);
     const thresholds = registerConfig.approvalThresholds;
 
-    // Check if discount exceeds threshold
-    if (discountAmt > thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+    // Check if discount exceeds threshold. `>=` mirrors checkout-action's
+    // server gate exactly (R38-A-F7) — a discount exactly at the threshold
+    // must raise the pad here, or the server refuses a sale the client
+    // believed was clean.
+    if (discountAmt >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+      approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "discount_threshold",
         triggerAmount: discountAmt,
@@ -699,6 +724,7 @@ export function usePOSTerminal({
 
     // Check if override exceeds threshold and needs approval
     if (overrideAmount > thresholds.manualPriceOverrideOver && !approvedExceptions.includes("price_override")) {
+      approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "price_override",
         triggerAmount: overrideAmount,
@@ -926,7 +952,8 @@ export function usePOSTerminal({
     const cartDiscountEffective = cart.discountMode === 'percent'
       ? Number((discountBase * Math.min(100, cart.discountAmount) / 100).toFixed(2))
       : cart.discountAmount;
-    if (cartDiscountEffective > thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+    if (cartDiscountEffective >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+      approvalOriginRef.current = "checkout";
       setApprovalRequest({
         actionType: "discount_threshold",
         triggerAmount: cartDiscountEffective,
@@ -952,10 +979,17 @@ export function usePOSTerminal({
   }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit]);
 
   const handleApprovalResult = useCallback((result: ApprovalResult) => {
+    const origin = approvalOriginRef.current;
+    approvalOriginRef.current = null;
     if (result.approved && result.exceptionId) {
       setApprovedExceptions((prev) => [...prev, approvalRequest?.actionType ?? ""]);
     }
     setApprovalRequest(null);
+    // WEB-6 seam pin: only a CHECKOUT-time approval moves the cashier into the
+    // tender pad. An inline line-discount / price-override approval returns to
+    // selling (the caller reapplies the pending change); jumping to tender here
+    // was the WEB-5 behaviour this card pins down.
+    if (origin !== "checkout") return;
     logEvent("payment_started", cart.id, { grand_total: totals.grandTotal.toFixed(2) });
     // Broadcast payment_started to customer display with the full cart so the
     // display can recompute totals locally instead of trusting scalar totals.
@@ -969,6 +1003,7 @@ export function usePOSTerminal({
   }, [approvalRequest, cart, totals.grandTotal, logEvent, appliedPromo, exchangeCredit]);
 
   const handleApprovalDenied = useCallback(() => {
+    approvalOriginRef.current = null;
     setApprovalRequest(null);
     pendingTendersRef.current = null;
   }, []);
@@ -991,18 +1026,38 @@ export function usePOSTerminal({
       const tenderLines: TenderLine[] = tenders.map((t) => ({ type: t.type, amount: t.amount, ...(t.metadata ? { metadata: t.metadata } : {}) }));
 
       if (isOnline) {
-        // Online — normal checkout
-        const result = await checkoutAction(cart, tenderLines, approvedExceptions);
+        // WEB-6 (t_406ef922): commit through the EXISTING checkout action with
+        // the per-cart idempotency key. The key is minted once (checkoutKeyFor)
+        // and reused verbatim on every retry / double-tap / replay, so the
+        // server's ON CONFLICT + early-winner paths return the SAME transaction
+        // instead of creating a second one.
+        const result = await checkoutAction(cart, tenderLines, approvedExceptions, checkoutKeyFor(cart));
+        // A replay/double-submit resolves to the winning row (duplicate:true)
+        // — render its tender set and totals so the receipt matches the books.
+        const serverTenders = Array.isArray(result.tenders) ? result.tenders : null;
+        const receiptTenders: TenderEntry[] = serverTenders && serverTenders.length > 0
+          ? serverTenders.map((t) => ({ type: t.type, amount: t.amount, ...(t.metadata ? { metadata: t.metadata } : {}) }))
+          : tenders;
+        const committedTotal = typeof result.grandTotal === "number" ? result.grandTotal : totals.grandTotal;
+        const cashTendered = tenderLines.filter((t) => t.type === "cash").reduce((s, t) => s + t.amount, 0);
+        const nonCashTendered = tenderLines.filter((t) => t.type !== "cash" && t.type !== "loyalty").reduce((s, t) => s + t.amount, 0);
+        const cashPortion = Math.max(0, Number((committedTotal - nonCashTendered).toFixed(2)));
+        const committedChange = typeof result.changeDue === "number"
+          ? result.changeDue
+          : Math.max(0, Number((cashTendered - cashPortion).toFixed(2)));
         setReceipt({
           transactionId: result.transactionId,
           cart: { ...cart },
-          totals: { ...totals },
-          tenders,
-          changeDue: result.changeDue,
+          totals: { ...totals, grandTotal: committedTotal },
+          tenders: receiptTenders,
+          changeDue: committedChange,
           timestamp: new Date().toISOString(),
-          loyaltyPointsEarned: result.loyaltyPointsEarned,
-          loyaltyPointsRedeemed: result.loyaltyPointsRedeemed,
+          loyaltyPointsEarned: result.loyaltyPointsEarned ?? 0,
+          loyaltyPointsRedeemed: result.loyaltyPointsRedeemed ?? 0,
         });
+        // Post-commit: clear the cart (the receipt carries its own snapshot),
+        // so returning to selling never shows a sold cart.
+        setCart(freshCart());
       } else {
         // Offline — queue transaction for later sync
         const offlineReceipt = await queueOfflineAndBuildReceipt(cart, tenderLines, approvedExceptions, totals, tenders, employee.displayName);
@@ -1041,6 +1096,14 @@ export function usePOSTerminal({
       // `.message` = probably network. Any Error with a useful
       // message = probably server-side validation → surface to
       // cashier, keep on selling screen, don't queue.
+      // WEB-6: a refusal raised by checkout-action travels as a
+      // redirect (NEXT_REDIRECT). Let the router perform it — the URL's
+      // ?error= message is rendered by the sell screen — instead of
+      // printing the framework digest into the cashier's error toast.
+      const digest = (e as { digest?: string })?.digest;
+      if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
+        return;
+      }
       const isLikelyNetworkError =
         e instanceof TypeError ||
         (e instanceof Error && e.name === "AbortError") ||
@@ -1080,7 +1143,7 @@ export function usePOSTerminal({
       checkoutInFlightRef.current = false;
       setProcessing(false);
     }
-  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, clearCurrentDraft, appliedPromo, exchangeCredit]);
+  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
 
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display

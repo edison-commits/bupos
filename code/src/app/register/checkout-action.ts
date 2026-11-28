@@ -14,6 +14,78 @@ import { mintActionReqId, logActionError } from "@/lib/logging/action-log";
 
 const isPg = () => !!process.env.USE_POSTGRES;
 
+interface WinnerRow {
+  id: string;
+  status: string;
+  grand_total: string;
+  change_due: string | null;
+}
+
+/**
+ * WEB-6 (t_406ef922): read back the transaction that owns an idempotency key.
+ *
+ * This is the replay/double-submit answer, used in two places:
+ *   1. as an EARLY short-circuit right after the cart advisory lock — a retry
+ *      of an already-committed cart returns the winner before any validation,
+ *      so a replay can never be refused (or double-charged) because the world
+ *      changed after the first commit (stock decremented, approval consumed);
+ *   2. when INSERT … ON CONFLICT DO NOTHING loses a cross-request race.
+ * Returns null when no transaction owns the key yet.
+ */
+async function readIdempotentWinner(
+  client: { query: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }> },
+  organizationId: string,
+  idempotencyKey: string,
+  cartId: string,
+): Promise<CheckoutResult | null> {
+  const { rows } = await client.query(
+    `SELECT id, status, grand_total, change_due
+       FROM transactions
+      WHERE organization_id = $1 AND idempotency_key = $2
+      LIMIT 1`,
+    [organizationId, idempotencyKey],
+  );
+  if (rows.length === 0) return null;
+  const winner = rows[0] as WinnerRow;
+  const { rows: tenderRows } = await client.query(
+    // check-pool-org-filter: scoped-by-org-filtered-transaction-id — winner.id
+    // came from the org-scoped transactions SELECT immediately above.
+    `SELECT tender_type, amount, metadata
+       FROM transaction_tenders
+      WHERE transaction_id = $1
+      ORDER BY created_at ASC, id ASC`,
+    [winner.id],
+  );
+  // The change actually handed back lives on the last cash row's metadata
+  // (tender rows carry APPLIED cash — see the cash-overpay note in the insert
+  // below); the transactions.change_due column is 0 for that representation.
+  let changeDue = Number(winner.change_due ?? 0);
+  for (const r of tenderRows as Array<{ tender_type: string; metadata: Record<string, string> | null }>) {
+    const fromMeta = r.metadata?.change_due;
+    if (r.tender_type === "cash" && fromMeta !== undefined && fromMeta !== null && fromMeta !== "") {
+      changeDue = Number(fromMeta);
+    }
+  }
+  const tenders = (tenderRows as Array<{ tender_type: string; amount: string; metadata: Record<string, string> | null }>).map((r) => ({
+    type: r.tender_type as TenderLine["type"],
+    amount: Number(r.amount),
+    ...(r.metadata && Object.keys(r.metadata).length > 0 ? { metadata: r.metadata } : {}),
+  }));
+  return {
+    transactionId: winner.id,
+    cartId,
+    grandTotal: Number(winner.grand_total),
+    tenders,
+    changeDue,
+    loyaltyPointsEarned: 0,
+    loyaltyPointsRedeemed: 0,
+    // Extra fields beyond CheckoutResult: the caller uses `duplicate` to
+    // render the winner's receipt; `status` mirrors the stored row.
+    status: winner.status,
+    duplicate: true,
+  } as unknown as CheckoutResult;
+}
+
 /**
  * Complete a checkout with one or more tender lines.
  * Each tender line is persisted as a normalized transaction_tenders record.
@@ -154,6 +226,23 @@ export async function checkoutAction(
         `SELECT pg_advisory_xact_lock((('x' || substr(md5($1), 1, 16))::bit(64)::bigint))`,
         [cart.id],
       );
+
+      // WEB-6 (t_406ef922): idempotent replay short-circuit. A retry / double
+      // submit / captured-request replay carries the SAME per-cart key, so the
+      // committed row is answered here before any validation runs. Without
+      // this, a replay of an approved sale could be refused at the threshold
+      // check (its exception was consumed by the first commit) — refusing an
+      // idempotent retry is a bug; committing twice is a money bug.
+      const replay = await readIdempotentWinner(
+        client,
+        context.employee.organizationId,
+        effectiveIdempotencyKey,
+        cart.id,
+      );
+      if (replay) {
+        await client.query("ROLLBACK").catch(() => {});
+        return replay;
+      }
 
       // R35-P1 (perf): consolidate the three pre-tx pool handshakes onto
       // this one tx client. Before this round, checkout opened a fresh
@@ -410,6 +499,19 @@ export async function checkoutAction(
       }
       const cashPortion = Math.max(0, totals.grandTotal - nonCashTendered - loyaltyTendered);
       changeDue = cashTendered > cashPortion ? Number((cashTendered - cashPortion).toFixed(2)) : 0;
+      // ── WEB-6 (t_406ef922) cash-overpay representation ────────────────
+      // Tender rows are the APPLIED money that settles grand_total, so a $60
+      // cash tender on a $59.79 sale is stored as $59.79 cash + 21¢ change in
+      // metadata — this is what the 058 tender-sum invariant (SUM(tender) ==
+      // grand_total, completed-only) requires. The physical note count lives on
+      // transactions.amount_tendered (60) and the change handed back on
+      // transactions.change_due (0 here, because the net cash row already
+      // excludes it; the drawer equation opening+cash tenders-change_due then
+      // balances), on the last cash tender's metadata.change_due (0.21) and in
+      // the transaction_completed event payload (0.21) — the receipt renders it
+      // from the action result. Before WEB-6 an overpay tripped 058 and the
+      // sale 500'd; this is the once-only commit path's money invariant fix.
+      const storedChangeDue = 0;
 
       // Loyalty calculations
       const loyaltyConfig = regConfig.loyalty;
@@ -629,6 +731,24 @@ export async function checkoutAction(
         }
       }
 
+      // ── WEB-6 (t_406ef922) commit-time approval-exception check ──────────
+      // The WEB-5 pad only APPLIES an over-threshold discount after a manager
+      // PIN wrote a register_session_exceptions row. Here that grant is proven
+      // and consumed server-side — the client `approvedExceptions` argument is
+      // ignored (voided at the top of this function). The check shape:
+      //   valid      → status='pending' AND (expires_at IS NULL OR > now()),
+      //                read from the DB on this register session (the FOR
+      //                UPDATE'd session row scopes it);
+      //   unconsumed → the first commit flips the row to the terminal
+      //                'consumed' state below; any later cart that tries to
+      //                reuse the grant fails this read and is refused;
+      //   matching   → exception_code='discount_threshold' AND the applied
+      //                dollar amount (line + cart discounts recomputed from
+      //                DB prices, never client arithmetic) ≤ the bound
+      //                approved_amount (+1¢ float slack). A NULL approved_amount
+      //                is a legacy unbounded row (pre-R38-A-F2) and is only
+      //                accepted as such.
+      // Absent / forged / consumed → redirect: the sale does not commit.
       // R38-A-F1 + R38-A-F7: gate on combined (cart + line) discount
       // and use `>=` so a threshold set at $50 blocks a $50.00 discount
       // (prior `>` let exactly-threshold sneak through).
@@ -675,44 +795,66 @@ export async function checkoutAction(
           cart.customerId ?? null,
           JSON.stringify(checkOutCart(cart)),
           totals.subtotal, totals.discountTotal, totals.taxTotal, totals.grandTotal,
-          primaryTenderType, totalTendered, changeDue,
+          primaryTenderType, totalTendered, storedChangeDue,
           effectiveIdempotencyKey,
           loyaltyPointsEarned,
         ],
       );
       if (insertResult.rowCount === 0) {
-        // R31-H7: we ALWAYS have an idempotency key now, so this
-        // branch fires whenever a concurrent submit won the race.
-        // Return the winner's row rather than committing a duplicate.
-        const { rows: winner } = await client.query(
-          `SELECT id, status FROM transactions WHERE organization_id = $1 AND idempotency_key = $2 LIMIT 1`,
-          [context.employee.organizationId, effectiveIdempotencyKey],
+        // R31-H7/WEB-6: we ALWAYS have an idempotency key now, so this branch
+        // fires when another request with the same key won between the replay
+        // probe above and this INSERT (different cart id, same key). Return the
+        // winner's full result rather than committing a duplicate. ROLLBACK is
+        // guarded (R36-H2) because we return instead of throwing.
+        const winner = await readIdempotentWinner(
+          client,
+          context.employee.organizationId,
+          effectiveIdempotencyKey,
+          cart.id,
         );
-        // R36-H2: guard ROLLBACK. We're RETURNING (not throwing) so the
-        // outer catch block won't see this failure — skip the ROLLBACK
-        // error if it fires, otherwise the caller gets a db error
-        // instead of the duplicate-sale response.
         await client.query("ROLLBACK").catch(() => {});
-        return {
-          transactionId: winner[0]?.id as string,
-          status: winner[0]?.status as string,
+        return (winner ?? {
+          transactionId: transactionId,
+          status: "completed",
           duplicate: true,
-        } as unknown as CheckoutResult;
+        }) as unknown as CheckoutResult;
       }
 
       // 2. Normalized tender lines — single round-trip INSERT via unnest
       // arrays. Saves ~30-80ms on split-tender checkouts vs a loop of N
       // sequential statements.
-      const lastCashIdx = (() => {
-        for (let i = tenders.length - 1; i >= 0; i--) {
-          if (tenders[i].type === "cash") return i;
-        }
-        return -1;
-      })();
-      const tenderIds = tenders.map(() => randomUUID());
-      const tenderTypes = tenders.map((t) => t.type);
-      const tenderAmounts = tenders.map((t) => t.amount);
-      const tenderMetas = tenders.map((_, i) =>
+      //
+      // WEB-6: amounts are the APPLIED money (cash net of change) so the 058
+      // SUM(tender)=grand_total constraint holds for cash overpay too. Change
+      // is recorded on the last cash row's metadata; a cash row consumed
+      // entirely by change is dropped.
+      const tenderApplied = tenders.map((t) => t.amount);
+      let remainingChange = changeDue;
+      for (let i = tenders.length - 1; i >= 0 && remainingChange > 0.005; i--) {
+        if (tenders[i].type !== "cash") continue;
+        const applied = Math.min(remainingChange, tenderApplied[i]);
+        tenderApplied[i] = Number((tenderApplied[i] - applied).toFixed(2));
+        remainingChange = Number((remainingChange - applied).toFixed(2));
+      }
+      const includedIdx: number[] = [];
+      for (let i = 0; i < tenders.length; i++) {
+        if (tenders[i].type === "cash" && tenderApplied[i] <= 0) continue;
+        includedIdx.push(i);
+      }
+      let lastCashIdx = -1;
+      for (let i = includedIdx.length - 1; i >= 0; i--) {
+        if (tenders[includedIdx[i]].type === "cash") { lastCashIdx = includedIdx[i]; break; }
+      }
+      // Edge case: cash fully consumed by change (sale settled by non-cash) —
+      // still record the change on the last included row so replay/receipt
+      // can read it back.
+      if (lastCashIdx === -1 && changeDue > 0 && includedIdx.length > 0) {
+        lastCashIdx = includedIdx[includedIdx.length - 1];
+      }
+      const tenderIds = includedIdx.map(() => randomUUID());
+      const tenderTypes = includedIdx.map((i) => tenders[i].type);
+      const tenderAmounts = includedIdx.map((i) => tenderApplied[i]);
+      const tenderMetas = includedIdx.map((i) =>
         JSON.stringify(i === lastCashIdx ? { change_due: changeDue.toFixed(2) } : {}),
       );
       await client.query(
@@ -1079,8 +1221,8 @@ export async function checkoutAction(
           // R26-F1: explicit organization_id filter. gift_card_id comes
           // from the client tender payload.
           await client.query(
-            `UPDATE gift_cards SET balance = $1,
-               status = CASE WHEN $1 <= 0 THEN 'depleted' ELSE 'active' END,
+            `UPDATE gift_cards SET balance = $1::numeric,
+               status = CASE WHEN $1::numeric <= 0 THEN 'depleted' ELSE 'active' END,
                updated_at = now()
              WHERE id = $2 AND organization_id = $3`,
             [newBalance, tender.metadata.gift_card_id, context.employee.organizationId],
