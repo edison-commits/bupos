@@ -1,0 +1,204 @@
+{
+  "card": "t_02cbceea",
+  "base": "45bbbd2",
+  "branch": "web-register/web9-offline-resilience",
+  "server": "next start (prod build) :54332; lifecycle + client offline driven in-process",
+  "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
+  "runStart": "2026-11-28 17:35:50",
+  "cutWindow": {
+    "a": "legs 02+03 — kill after local-ack; reconnect auto-replay lands ONE tx; key singleton; SUM=grand; panel returns to rest",
+    "b": "leg 05 — kill mid-replay; converge to exactly one completed tx; no partial tender rows; no duplicate",
+    "c": "legs 01+06 — normal online sales queue nothing (panel pending stays 0)"
+  },
+  "poison": "leg 09 — 3 network-shaped failures ⇒ attempts=3 ∧ held=true; HELD badge + entry error operator-visible; release drains to exactly ONE completed tx (dup instances=1)",
+  "degraded": "leg 10 — storage-degraded + offline ⇒ commit refused loudly (sell-error names degraded storage, no receipt, queue stays empty)",
+  "legs": [
+    {
+      "name": "00 reset-and-seed",
+      "ok": true,
+      "details": {
+        "stock": 100,
+        "outbox": {
+          "pending": 0,
+          "held": 0
+        },
+        "runStart": "2026-11-28 17:35:50"
+      }
+    },
+    {
+      "name": "01 online-baseline-sale",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:78d93949-c472-46f6-b79a-d6a30e463a5d",
+        "txId": "fa5a8976-0750-461d-80c5-20df61e102af",
+        "grand": "27.18",
+        "changeDue": "0.00",
+        "tenderRows": "1",
+        "sum": "27.18",
+        "cut": "(c) online sale — nothing queued"
+      }
+    },
+    {
+      "name": "02 cut-a-offline-sale-queued",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1e014f06-18e8-4ae7-bf51-4b3781680cd4",
+        "attempts": 0,
+        "receiptTotal": "$27.18",
+        "panelPending": 1,
+        "cut": "(a) local-ack durable, server dark"
+      }
+    },
+    {
+      "name": "03 cut-a-replay-commits-once",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1e014f06-18e8-4ae7-bf51-4b3781680cd4",
+        "txId": "2f5f6e0a-1eb5-449b-a4da-62edaa575457",
+        "grand": "27.18",
+        "sum": "27.18",
+        "status": "completed",
+        "instances": 1,
+        "autoDrain": true,
+        "strip": "Offline queue ready — nothing pending",
+        "cut": "(a) replay lands ONE tx"
+      }
+    },
+    {
+      "name": "04 replay-shape-parity",
+      "ok": true,
+      "details": {
+        "rows": 1,
+        "parity": "type+amount+metadata-keys identical; change_due equal",
+        "onlineTx": "fa5a8976-0750-461d-80c5-20df61e102af",
+        "replayedTx": "2f5f6e0a-1eb5-449b-a4da-62edaa575457"
+      }
+    },
+    {
+      "name": "05 cut-b-mid-replay-idempotent",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:e7470bf1-5e9d-4ee5-82b4-d2e2ebe97c64",
+        "txId": "9f5a962a-576a-44a9-ba56-020ef17161ed",
+        "tenderRows": 1,
+        "txDelta": 1,
+        "grand": "27.18",
+        "instances": 1,
+        "cut": "(b) kill mid-replay → idempotent, no partial, no dup"
+      }
+    },
+    {
+      "name": "06 online-sale-queues-nothing",
+      "ok": true,
+      "details": {
+        "queue": 0,
+        "receiptTotal": "$27.18",
+        "cut": "(c) normal sale → nothing queued"
+      }
+    },
+    {
+      "name": "07 offline-card-slip-gate",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:51d3027e-1913-4b09-8ab1-8dbf7c98a4f2",
+        "slip": "SBX-E2E-0917",
+        "due": 27.18,
+        "refusal": "Slip reference required — enter the terminal slip's referenc",
+        "receiptTotal": "$27.18"
+      }
+    },
+    {
+      "name": "08 card-replay-terminal-ref",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:51d3027e-1913-4b09-8ab1-8dbf7c98a4f2",
+        "txId": "dcca9696-5067-4239-af3f-9d16ccf51cce",
+        "terminal_ref": "SBX-E2E-0917",
+        "tenderRow": "card 27.18"
+      }
+    },
+    {
+      "name": "09 poison-hold-then-drain",
+      "ok": true,
+      "details": {
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1e23b821-ab26-4518-b0d6-8d3a5541d1c8",
+        "attemptsToHold": 3,
+        "heldBadgeWhileHeld": true,
+        "drainTx": "1a2e3c8d-f804-4fb4-b3bd-bfc37bd118dc",
+        "delta": 1,
+        "dupInstances": 1,
+        "heldAfterDrain": 0
+      }
+    },
+    {
+      "name": "10 storage-degraded-refused",
+      "ok": true,
+      "details": {
+        "refusal": "Offline sale not queued — local storage is degraded (Forced unavailable fixture (storage lab) — this is the degraded banner). Reconnect or r",
+        "queue": 0,
+        "receiptShown": false,
+        "padStillUp": true,
+        "due": 27.18
+      }
+    },
+    {
+      "name": "11 final-hygiene-money-invariant",
+      "ok": true,
+      "details": {
+        "strip": "Offline queue ready — nothing pending",
+        "runTransactions": 6,
+        "invariant": "SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green",
+        "foreignRows": 0,
+        "consoleErrors": 44
+      }
+    }
+  ],
+  "passed": 12,
+  "total": 12,
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_EMPTY_RESPONSE",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ]
+}

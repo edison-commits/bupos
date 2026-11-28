@@ -67,7 +67,7 @@ export async function buildOrgDayRange(
   const { rows } = await orgQuery(
     orgId,
     `SELECT
-       ($1::date AT TIME ZONE COALESCE(
+       (($1::timestamp) AT TIME ZONE COALESCE(
           (SELECT timezone FROM organizations WHERE id = $3),
           'UTC'
         ))::text AS from_ts,

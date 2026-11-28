@@ -25,4 +25,14 @@ describe("Permission system", () => {
     expect(hasPermission("inventory_clerk", "inventory.adjust")).toBe(true);
     expect(hasPermission("inventory_clerk", "employee.manage")).toBe(false);
   });
+
+  it("WEB-10: reports.export is owner+manager exactly — the ledger page gate", () => {
+    // ADR-0001 §4 map, exercised for the /admin/reports/ledger guard
+    // (requireAdminPermission("reports.export"), server-side only — R42-F).
+    expect(hasPermission("owner", "reports.export")).toBe(true);
+    expect(hasPermission("manager", "reports.export")).toBe(true);
+    expect(hasPermission("cashier", "reports.export")).toBe(false);
+    expect(hasPermission("inventory_clerk", "reports.export")).toBe(false);
+    expect(hasPermission("support", "reports.export")).toBe(false);
+  });
 });
