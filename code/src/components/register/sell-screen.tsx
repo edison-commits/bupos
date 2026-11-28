@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
+import { OutboxPanel } from "./outbox-panel";
 import { BpButton } from "./bp-button";
 import { BpTouchInput } from "./bp-touch-input";
 import { LineDiscountModal } from "./line-discount-modal";
@@ -109,6 +110,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     clearVoidedNotice,
     startVoidSale,
     location,
+    isOnline,
   } = pos;
 
   // ── View state (presentation only — the cart machine above owns the data) ─
@@ -518,6 +520,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           </BpButton>
         </div>
 
+        {/* WEB-9 (t_02cbceea): operator-visible offline outbox — queue depth,
+            held/poison entries, sync-now. Lives above the tender strip; the
+            40px collapsed strip keeps the WEB-5 sell geometry intact. */}
+        <OutboxPanel />
+
         <div className="bp-tenderscroll" data-testid="tender-strip">
           <div className="bp-label">TENDER — PAYMENT PAD</div>
           <p className="bp-tenderhint">
@@ -623,6 +630,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         <PaymentPad
           totals={totals}
           processing={processing}
+          isOnline={isOnline}
           onBack={() => setScreen("selling")}
           onConfirm={handleTenderConfirm}
         />

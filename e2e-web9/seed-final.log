@@ -1,0 +1,85 @@
+BEGIN
+SET
+NOTICE:  truncate cascades to table "locations"
+NOTICE:  truncate cascades to table "employees"
+NOTICE:  truncate cascades to table "categories"
+NOTICE:  truncate cascades to table "modifier_groups"
+NOTICE:  truncate cascades to table "modifiers"
+NOTICE:  truncate cascades to table "products"
+NOTICE:  truncate cascades to table "product_variants"
+NOTICE:  truncate cascades to table "inventory_levels"
+NOTICE:  truncate cascades to table "customers"
+NOTICE:  truncate cascades to table "register_sessions"
+NOTICE:  truncate cascades to table "shifts"
+NOTICE:  truncate cascades to table "transactions"
+NOTICE:  truncate cascades to table "audit_events"
+NOTICE:  truncate cascades to table "pay_in_outs"
+NOTICE:  truncate cascades to table "sessions"
+NOTICE:  truncate cascades to table "inventory_adjustments"
+NOTICE:  truncate cascades to table "gift_cards"
+NOTICE:  truncate cascades to table "store_credit_ledger"
+NOTICE:  truncate cascades to table "behavior_flags"
+NOTICE:  truncate cascades to table "layaways"
+NOTICE:  truncate cascades to table "stocktakes"
+NOTICE:  truncate cascades to table "transfers"
+NOTICE:  truncate cascades to table "time_clock_entries"
+NOTICE:  truncate cascades to table "promo_codes"
+NOTICE:  truncate cascades to table "returns"
+NOTICE:  truncate cascades to table "product_bundles"
+NOTICE:  truncate cascades to table "bundle_items"
+NOTICE:  truncate cascades to table "suppliers"
+NOTICE:  truncate cascades to table "purchase_orders"
+NOTICE:  truncate cascades to table "scheduled_shifts"
+NOTICE:  truncate cascades to table "time_off_requests"
+NOTICE:  truncate cascades to table "expenses"
+NOTICE:  truncate cascades to table "password_resets"
+NOTICE:  truncate cascades to table "channel_integrations"
+NOTICE:  truncate cascades to table "channel_product_map"
+NOTICE:  truncate cascades to table "channel_webhook_events"
+NOTICE:  truncate cascades to table "online_orders"
+NOTICE:  truncate cascades to table "supplier_returns"
+NOTICE:  truncate cascades to table "customer_preferences"
+NOTICE:  truncate cascades to table "special_orders"
+NOTICE:  truncate cascades to table "special_order_lines"
+NOTICE:  truncate cascades to table "transaction_voids"
+NOTICE:  truncate cascades to table "shift_no_sales"
+NOTICE:  truncate cascades to table "product_modifier_groups"
+NOTICE:  truncate cascades to table "transaction_tenders"
+NOTICE:  truncate cascades to table "transaction_events"
+NOTICE:  truncate cascades to table "transaction_exceptions"
+NOTICE:  truncate cascades to table "auth_credentials"
+NOTICE:  truncate cascades to table "gift_card_transactions"
+NOTICE:  truncate cascades to table "layaway_payments"
+NOTICE:  truncate cascades to table "stocktake_lines"
+NOTICE:  truncate cascades to table "transfer_lines"
+NOTICE:  truncate cascades to table "promo_redemptions"
+NOTICE:  truncate cascades to table "return_lines"
+NOTICE:  truncate cascades to table "register_session_exceptions"
+NOTICE:  truncate cascades to table "customer_display_state"
+NOTICE:  truncate cascades to table "transaction_lines"
+NOTICE:  truncate cascades to table "purchase_order_lines"
+NOTICE:  truncate cascades to table "supplier_return_lines"
+TRUNCATE TABLE
+TRUNCATE TABLE
+TRUNCATE TABLE
+TRUNCATE TABLE
+TRUNCATE TABLE
+DO
+SET
+INSERT 0 1
+INSERT 0 1
+INSERT 0 3
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+COMMIT

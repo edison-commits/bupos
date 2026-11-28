@@ -1,0 +1,123 @@
+{
+  "card": "t_ab10a320",
+  "base": "e850a64",
+  "branch": "web-register/web8-hardening",
+  "server": "next start (prod build) :54332",
+  "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
+  "runStart": "2026-11-28T14:54:19.014Z",
+  "legs": [
+    {
+      "name": "00 volatile-state-reset",
+      "ok": true,
+      "details": {
+        "reset": "shifts/sessions reset; E2E SKUs floored 100",
+        "runStart": "2026-11-28T14:54:19.014Z"
+      }
+    },
+    {
+      "name": "01 cashier-sale-committed",
+      "ok": true,
+      "details": {
+        "saleNumber": "#9042CF2E",
+        "transactionId": "9042cf2e-051c-41d7-ba3e-2a0140ed15c2",
+        "grand": 65.24,
+        "receiptTotal": "$65.24"
+      }
+    },
+    {
+      "name": "02 void-via-approval-pad",
+      "ok": true,
+      "details": {
+        "transactionId": "9042cf2e-051c-41d7-ba3e-2a0140ed15c2",
+        "status": "voided",
+        "voidRows": 1,
+        "void": {
+          "reason": "customer_changed_mind",
+          "cardRefundPending": "false",
+          "frozenGrand": "65.24"
+        },
+        "auditRows": 1,
+        "exception": [
+          "transaction_void",
+          "consumed"
+        ],
+        "notice": "Sale voided; stock and balances restoredDismiss",
+        "capturedAction": {
+          "url": "http://localhost:54332/register?notice=Clocked+in",
+          "hasException": true
+        }
+      }
+    },
+    {
+      "name": "03 void-once-replay-and-refusal",
+      "ok": true,
+      "details": {
+        "sameIntentDuplicate": true,
+        "secondIntentRefused": "already voided",
+        "approvalRolledBack": "pending",
+        "voidRowsAfter": 1,
+        "status": "voided"
+      }
+    },
+    {
+      "name": "04 voided-sale-gone-from-returns-desk",
+      "ok": true,
+      "details": {
+        "saleNumber": "9042CF2E",
+        "refusal": "No completed sale matches that number. Dismiss"
+      }
+    },
+    {
+      "name": "05 no-sale-ledger-and-audit",
+      "ok": true,
+      "details": {
+        "noSaleId": "e0ef56f5-4bc7-8c70-3019-fffa291292b2",
+        "rows": "0->1",
+        "auditRows": 1,
+        "moneyRows": 0
+      }
+    },
+    {
+      "name": "06 drop-with-approval-lands",
+      "ok": true,
+      "details": {
+        "dropId": "42565ba7-139c-d933-9320-c2e2a0faa928",
+        "direction": "drop",
+        "amount": 40,
+        "auditRows": 1,
+        "exception": "consumed"
+      }
+    },
+    {
+      "name": "07 drop-without-approval-refused",
+      "ok": true,
+      "details": {
+        "http": 403,
+        "error": "Manager approval required for a drawer drop.",
+        "dropRowsBefore": 1,
+        "dropRowsAfter": 1
+      }
+    },
+    {
+      "name": "08 drawer-math-and-invariants",
+      "ok": true,
+      "details": {
+        "openingFloat": 0,
+        "cashTendered": 0,
+        "changeGiven": 0,
+        "payIn": 0,
+        "payOut": 40,
+        "expectedCash": -40,
+        "voidedExcludedBothSides": true,
+        "windowTxRows": 1,
+        "invariantFailures": [],
+        "foreignOrgRows": 0
+      }
+    }
+  ],
+  "passed": 9,
+  "total": 9,
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ]
+}

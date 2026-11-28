@@ -161,6 +161,35 @@
   gap: 6px;
 }
 
+/* WEB-9 (t_02cbceea): offline card = slip-first notice + reference field. */
+.pp-creditrow--col {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pp-slipnotice {
+  border: 2px solid #b45309;
+  background: #fffbeb;
+  border-radius: var(--radius-element, 4px);
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.pp-slipnotice-title {
+  margin: 0;
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #92400e;
+}
+
+.pp-slipnotice-hint {
+  margin: 4px 0 8px;
+  font-size: var(--text-label-size, 13px);
+  font-weight: 600;
+  color: #b45309;
+}
+
 .pp-error {
   font-size: var(--text-label-size, 13px);
   font-weight: 600;

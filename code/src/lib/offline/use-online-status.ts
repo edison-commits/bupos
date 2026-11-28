@@ -6,7 +6,23 @@ import { useState, useEffect, useCallback, useRef } from "react";
  * React hook that tracks online/offline status with active server ping.
  * Uses both navigator.onLine and a periodic connectivity check.
  */
-export function useOnlineStatus() {
+export function useOnlineStatus(options?: { /**
+   * When false, the hook still tracks/polls connectivity but does NOT
+   * auto-run the legacy sync-service on reconnect. WEB-9 (t_02cbceea): the
+   * register's outbox reconciler (`outbox-reconciler.ts`) owns replay for
+   * keyed entries; leaving both enabled double-drives the same queue.
+   * Default true — admin surfaces keep the legacy auto-sync.
+   */
+  autoSync?: boolean; }) {
+  const autoSync = options?.autoSync ?? true;
+  // autoSync via ref so the lifecycle effect's dep array stays
+  // [checkConnectivity, isOnline] (R34-D16 pin) while handleOnline still sees
+  // the live flag — the register passes a constant false anyway; admin
+  // surfaces keep the default true. The ref syncs in its own tiny effect.
+  const autoSyncRef = useRef(autoSync);
+  useEffect(() => {
+    autoSyncRef.current = autoSync;
+  }, [autoSync]);
   // Always initialize to `true` so SSR and the client's FIRST render match.
   // Reading `navigator.onLine` in the useState initializer produced
   // intermittent React #418 hydration failures on clients that were offline
@@ -63,7 +79,7 @@ export function useOnlineStatus() {
       setIsOnline(true);
       const online = await checkConnectivity();
       // Auto-sync pending offline transactions when connectivity is restored
-      if (online) {
+      if (online && autoSyncRef.current) {
         try {
           const { syncPendingTransactions } = await import('./sync-service');
           // R32-D10: prune stale dead-letter transactions (>30d) before
@@ -121,7 +137,8 @@ export function useOnlineStatus() {
       abortRef.current?.abort();
     };
     // isOnline is intentionally in deps so the interval recycles
-    // on state flip.
+    // on state flip. autoSync is read via autoSyncRef (its own effect above
+    // keeps it fresh) so this dep list stays exactly the R34-D16 pair.
   }, [checkConnectivity, isOnline]);
 
   return { isOnline, lastChecked, checkConnectivity };

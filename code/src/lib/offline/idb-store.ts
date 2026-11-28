@@ -36,6 +36,24 @@ export interface PendingTransaction {
   attempts: number;
   /** Last error message if sync failed */
   lastError?: string;
+  /**
+   * WEB-9 (t_02cbceea): the WEB-6 per-cart idempotency key, minted ONCE at
+   * enqueue (checkoutKeyFor) and reused verbatim on every replay — the replay
+   * is the SAME key, never a new one, so the server's
+   * (organization_id, idempotency_key) unique path deduplicates the commit.
+   * Entries without it predate WEB-9 and replay through the legacy
+   * /api/offline-sync route (sync-service), which dedupes by row id.
+   */
+  idempotencyKey?: string;
+  /** Organization id at capture time — lets the reconciler re-derive the key for legacy entries. */
+  orgId?: string;
+  /**
+   * WEB-9 poison-letter hold: set once attempts reach POISON_ATTEMPTS (or the
+   * server refuses the replay permanently). A held entry is operator-visible
+   * state, never a silent drop — it leaves the auto-retry rotation until the
+   * operator releases it from the queue UI.
+   */
+  held?: boolean;
 }
 
 export interface CachedCatalog {
@@ -138,12 +156,27 @@ export async function removeCartDraft(key: string): Promise<void> {
 
 // ─── Pending transactions ───────────────────────────────────────────
 
+/**
+ * WEB-9: cross-hook mutation notice. The outbox UI (`use-outbox.ts`) must
+ * reflect an enqueue the instant it becomes durable (ack-only-after-durable
+ * means the QUEUED receipt and the panel count land together) — not one idle
+ * pulse later. Every pendingTransactions mutation fires this; the hook
+ * listens and re-reads. Same-window CustomEvent: idb-store is client-only.
+ */
+export const OUTBOX_CHANGED_EVENT = "bupos:outbox-changed";
+function notifyOutboxChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OUTBOX_CHANGED_EVENT));
+}
+
 export async function savePendingTransaction(txn: PendingTransaction): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("pendingTransactions", "readwrite");
     tx.objectStore("pendingTransactions").put(txn);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      notifyOutboxChanged();
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -163,7 +196,10 @@ export async function removePendingTransaction(id: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction("pendingTransactions", "readwrite");
     tx.objectStore("pendingTransactions").delete(id);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      notifyOutboxChanged();
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -175,6 +211,34 @@ export async function getPendingCount(): Promise<number> {
     const request = tx.objectStore("pendingTransactions").count();
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * WEB-9: release a poison-held entry back into the auto-retry rotation.
+ * Operator-gated (queue UI button): the hold exists so a repeatedly-failing
+ * replay gets eyes, not silence; releasing clears the hold and the attempt
+ * count so the next reconcile treats it like a fresh entry. The entry's
+ * lastError is kept as history until the next attempt overwrites it.
+ */
+export async function releaseHeldEntry(id: string): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("pendingTransactions", "readwrite");
+    const store = tx.objectStore("pendingTransactions");
+    const get = store.get(id);
+    get.onsuccess = () => {
+      const txn = get.result as PendingTransaction | undefined;
+      if (txn) {
+        store.put({ ...txn, held: false, attempts: 0 });
+      }
+      tx.oncomplete = () => {
+        notifyOutboxChanged();
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+    };
+    get.onerror = () => reject(get.error);
   });
 }
 
@@ -203,7 +267,10 @@ export async function purgeStaleDeadLetters(maxAgeDays = 30): Promise<number> {
           purged++;
         }
       }
-      tx.oncomplete = () => resolve(purged);
+      tx.oncomplete = () => {
+        if (purged > 0) notifyOutboxChanged();
+        resolve(purged);
+      };
       tx.onerror = () => reject(tx.error);
     };
     getAll.onerror = () => reject(getAll.error);

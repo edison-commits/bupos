@@ -1,0 +1,13 @@
+✓ check-schema-drift detector self-test passed (clean + drift fixtures)
+✓ Schema drift check passed (293 columns across 62 tables, 30 functions, 532 source files)
+✓ check-rls-force detector self-test passed (clean + missing-FORCE fixtures)
+✓ RLS force-matching check passed (62 tables enabled, all also forced; 55 with policies)
+✓ No-raw-pool-query check passed (26 files allowlisted)
+✓ all 116 scanned files have org filters or SECDEF scoping
+✓ no raw-err log sites (self-test + scan)
+✓ all 9 check:* scripts wired into CI
+✓ all check-* guardrails have a self-test
+✓ ESLint-config guardrail passed (3 custom rules pinned at "error")
+✓ check-prod-drift self-test passed (detects missing columns + missing tables, clean is clean)
+→ check-prod-drift: skipped (no PROD_DATABASE_URL) — self-test only.
+check:all rc=0

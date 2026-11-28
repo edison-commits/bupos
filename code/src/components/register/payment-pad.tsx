@@ -37,6 +37,12 @@ type EntryMode = "cash" | "credit" | "gift";
 export interface PaymentPadProps {
   totals: CartTotals;
   processing: boolean;
+  /**
+   * WEB-9 (t_02cbceea): offline the CREDIT tender becomes slip-first — the
+   * terminal charge is paper; its reference is the queued sale's
+   * reconciliation key (ADR-0002). Online the field stays optional/hidden.
+   */
+  isOnline?: boolean;
   /** Esc / Back — return to the sell screen without committing. */
   onBack: () => void;
   onConfirm: (tenders: TenderLine[]) => void;
@@ -68,13 +74,15 @@ function tenderLabel(t: TenderLine): string {
   }
 }
 
-export function PaymentPad({ totals, processing, onBack, onConfirm }: PaymentPadProps) {
+export function PaymentPad({ totals, processing, isOnline = true, onBack, onConfirm }: PaymentPadProps) {
   const due = round2(totals.grandTotal);
 
   const [applied, setApplied] = useState<TenderLine[]>([]);
   const [mode, setMode] = useState<EntryMode>("cash");
   const [cashText, setCashText] = useState("");
   const [creditText, setCreditText] = useState("");
+  const [slipRef, setSlipRef] = useState("");
+  const slipRefRequired = !isOnline;
   const [giftText, setGiftText] = useState("");
   const [giftCode, setGiftCode] = useState("");
   const [giftLookup, setGiftLookup] = useState<GiftCardLookup | null>(null);
@@ -187,11 +195,25 @@ export function PaymentPad({ totals, processing, onBack, onConfirm }: PaymentPad
       setEntryError(`Credit cannot exceed the balance due (${formatCurrency(nonCashCap)}).`);
       return;
     }
-    setApplied((prev) => [...prev, { type: "card", amount: round2(creditEntered) }]);
+    // WEB-9: offline, the paper slip IS the reconciliation key for this queued
+    // tender — a card tender without a slip reference must not exist (the
+    // replayed row reconciles against the slip by construction).
+    const slip = slipRef.trim();
+    if (slipRefRequired && !slip) {
+      setEntryError("Slip reference required — enter the terminal slip's reference before recording.");
+      return;
+    }
+    setApplied((prev) => [
+      ...prev,
+      slipRefRequired
+        ? { type: "card" as const, amount: round2(creditEntered), metadata: { terminal_ref: slip } }
+        : { type: "card" as const, amount: round2(creditEntered) },
+    ]);
     setCreditText("");
+    setSlipRef("");
     setMode("cash");
     setEntryError(null);
-  }, [creditEntered, nonCashCap]);
+  }, [creditEntered, nonCashCap, slipRef, slipRefRequired]);
 
   const recordGiftCard = useCallback(() => {
     if (!giftCard) {
@@ -386,13 +408,34 @@ export function PaymentPad({ totals, processing, onBack, onConfirm }: PaymentPad
           )}
 
           {mode === "credit" && (
-            <div className="pp-creditrow">
-              <BpButton label="Record the terminal charge" variant="secondary" onClick={recordCredit} data-testid="pad-record-credit">
-                Record credit
-              </BpButton>
-              <BpButton label="Cancel credit entry" variant="secondary" onClick={() => switchMode("cash")} data-testid="pad-credit-cancel">
-                Cancel
-              </BpButton>
+            <div className="pp-creditrow pp-creditrow--col">
+              {slipRefRequired && (
+                <div className="pp-slipnotice" data-testid="offline-card-notice">
+                  <p className="pp-slipnotice-title">OFFLINE — SLIP FIRST, then record</p>
+                  <p className="pp-slipnotice-hint">
+                    The terminal is standalone: charge it, KEEP the paper slip, enter its reference below.
+                    The slip is this queued sale&apos;s reconciliation key — a card tender without a slip must not exist.
+                  </p>
+                  <BpTouchInput
+                    label="Card slip reference"
+                    value={slipRef}
+                    onChange={(v: string) => setSlipRef(v)}
+                    placeholder="Slip reference (e.g. SBX-001)"
+                    size="lg"
+                    width="100%"
+                    controlStyle={{ height: 48 }}
+                    data-testid="pad-slip-ref"
+                  />
+                </div>
+              )}
+              <div className="pp-creditrow">
+                <BpButton label="Record the terminal charge" variant="secondary" onClick={recordCredit} data-testid="pad-record-credit">
+                  Record credit
+                </BpButton>
+                <BpButton label="Cancel credit entry" variant="secondary" onClick={() => switchMode("cash")} data-testid="pad-credit-cancel">
+                  Cancel
+                </BpButton>
+              </div>
             </div>
           )}
 

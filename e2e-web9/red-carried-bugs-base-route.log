@@ -1,0 +1,40 @@
++ Received
+
+- 200
++ 500
+
+ ❯ src/__tests__/integration/web9-offline-parity.test.ts:333:24
+    331|     // Pre-fix this died with 42P08 inside the sync tx → 500. The cast…
+    332|     // makes the whole redemption commit.
+    333|     expect(res.status).toBe(200);
+       |                        ^
+    334|     const after = await db.query(`SELECT balance::text b FROM gift_car…
+    335|     expect(Number(after.rows[0].b)).toBe(Number(before.rows[0].b) - 12…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/__tests__/integration/web9-offline-parity.test.ts > WEB-9 offline-sync parity: carried bug 2 (gift-card debit 42P08) > replay of a synced gift sale does not double-debit the card
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ src/__tests__/integration/web9-offline-parity.test.ts:372:30
+    370|       [txId],
+    371|     );
+    372|     expect(ledger.rows[0].n).toBe(1);
+       |                              ^
+    373|   });
+    374| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 2 passed (6)
+   Start at  03:50:58
+   Duration  950ms (transform 240ms, setup 0ms, import 106ms, tests 539ms, environment 0ms)
+

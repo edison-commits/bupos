@@ -23,6 +23,22 @@ const BP_IDB_NAME = 'basicuniformpos';
 const BP_IDB_VERSION = 2;
 const BP_IDB_STORES = ['pendingTransactions', 'catalog', 'cartDrafts'] as const;
 
+/**
+ * WEB-9 queue-substrate test (ADR-0002 "no durable queue => no offline
+ * promises"). The outbox LIVES in IndexedDB, so the offline queue may promise
+ * only when that substrate is verifiably intact: openable at the pinned
+ * version with every store present (probe state degraded for any other
+ * reason — persist-grant advisory, quota-estimate hiccup — stays banner-only:
+ * lesson 1 records it, lesson 5 and the residual-risk row keep eviction a
+ * watched banner + kiosk-image duty, and lesson 2's enqueue put remains the
+ * actual durability boundary). `idle`/`checking` have no assertion yet and
+ * count as not-ok: never promise durability without the assertion.
+ */
+export function outboxSubstrateOk(p: StorageProbeResult): boolean {
+  if (p.idbVersion === null || p.idbVersion !== BP_IDB_VERSION) return false;
+  return BP_IDB_STORES.every((s) => p.idbStores.includes(s));
+}
+
 /** Hard-degraded: the register cannot trust its local persistence. */
 export type ProbeState = 'idle' | 'checking' | 'ok' | 'degraded';
 

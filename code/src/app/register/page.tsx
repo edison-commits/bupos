@@ -161,7 +161,11 @@ export default async function RegisterPage({
     : undefined;
 
   return runWithTimeZone(orgTz, () => (
-    <RegisterShell sessionKey={session?.session.id} contextLine={contextLine}>
+    <RegisterShell
+      sessionKey={session?.session.id}
+      contextLine={contextLine}
+      probeForce={params.probe_force === "1"}
+    >
       {/*
         Sets the CLIENT default timezone to the org's value DURING render so
         the very first client render (hydration) formats dates the same way

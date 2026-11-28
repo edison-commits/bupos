@@ -64,6 +64,14 @@ export function ReceiptStub({ receipt, employeeName, locationName, storeName, on
             RETURN — against sale #{receipt.referenceSaleNumber ?? "?????????"}
           </div>
         )}
+        {/* WEB-9: the QUEUED marker — this sale is durably in the offline
+          outbox (IndexedDB put resolved) and awaits the reconciler's commit.
+          Honest state naming per ADR-0002 lesson 2: queued is NOT committed. */}
+        {!isReturn && receipt.queued && (
+          <div className="rs-queued" data-testid="receipt-queued-marker">
+            QUEUED — WILL SYNC WHEN ONLINE
+          </div>
+        )}
 
         <div className="rs-body">
           <div className="rs-row">

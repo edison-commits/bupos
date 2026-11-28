@@ -902,7 +902,14 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
             transactionId, orgId, locationId, sessionId, sessionEmployeeId,
             cart.customerId ?? null,
             JSON.stringify(cart), subtotal, discountTotal, taxTotal, grandTotal,
-            primaryTenderType, totalTendered, changeDue,
+            primaryTenderType, totalTendered,
+            // WEB-6 convention (parity fix, WEB-9 t_02cbceea): the change_due
+            // COLUMN is 0 — the net cash tender row already excludes the
+            // change; the handed-back change lives on the last cash row's
+            // metadata.change_due. Storing the
+            // nonzero column here broke SUM(tender)=grand_total (058) on
+            // replayed overpays and double-counted change in the drawer math.
+            0,
             timestamp || new Date().toISOString(),
             insertLoyaltyPointsEarned,
           ],
@@ -926,22 +933,50 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
 
         // Single round-trip INSERT for N tenders instead of a loop of
         // N sequential statements (saves ~30-80ms on split-tender carts).
-        // `change_due` metadata is attached to the LAST cash row if any
-        // cash was tendered — matches the semantics of the old loop.
-        const lastCashIdx = (() => {
-          for (let i = tenders.length - 1; i >= 0; i--) {
-            if (tenders[i].type === "cash") return i;
-          }
-          return -1;
-        })();
-        const tenderIds = tenders.map(() => randomUUID());
-        const tenderTypes = tenders.map((t: { type: string }) => t.type);
-        const tenderAmounts = tenders.map((t: { amount: number }) => t.amount);
+        //
+        // WEB-6 applied-money parity (WEB-9 t_02cbceea — carried-bug fix):
+        // tender rows are the APPLIED money (cash net of change) so the 058
+        // SUM(tender)=grand_total invariant holds for cash overpays, exactly
+        // as checkout-action.ts writes them. A cash row consumed entirely by
+        // change is dropped; the change lands on the last included cash row's
+        // metadata.change_due. The prior shape stored FULL tender amounts
+        // here, so every replayed overpay tripped 058 at the trigger.
+        const tenderApplied = tenders.map((t: { amount: number }) => t.amount);
+        let remainingChange = changeDue;
+        for (let i = tenders.length - 1; i >= 0 && remainingChange > 0.005; i--) {
+          if (tenders[i].type !== "cash") continue;
+          const applied = Math.min(remainingChange, tenderApplied[i]);
+          tenderApplied[i] = Number((tenderApplied[i] - applied).toFixed(2));
+          remainingChange = Number((remainingChange - applied).toFixed(2));
+        }
+        const includedIdx: number[] = [];
+        for (let i = 0; i < tenders.length; i++) {
+          if (tenders[i].type === "cash" && tenderApplied[i] <= 0) continue;
+          includedIdx.push(i);
+        }
+        let lastCashIdx = -1;
+        for (let i = includedIdx.length - 1; i >= 0; i--) {
+          if (tenders[includedIdx[i]].type === "cash") { lastCashIdx = includedIdx[i]; break; }
+        }
+        // Edge case: cash fully consumed by change (sale settled by non-cash) —
+        // still record the change on the last included row (checkout-action parity).
+        if (lastCashIdx === -1 && changeDue > 0 && includedIdx.length > 0) {
+          lastCashIdx = includedIdx[includedIdx.length - 1];
+        }
+        const tenderIds = includedIdx.map(() => randomUUID());
+        const tenderTypes = includedIdx.map((i) => tenders[i].type);
+        const tenderAmounts = includedIdx.map((i) => tenderApplied[i]);
+        // AUDIT11-1: the tender's own attestations (gift_card_id for gift
+        // debits — the returns desk credits per-original-tender from THIS
+        // row) ride along; change_due stays authoritative on the last cash
+        // row (WEB-6 rule) and wins over any client-supplied key. Rows the
+        // applied-money netting dropped emit null and are filtered — the
+        // arrays stay index-aligned with includedIdx.
         const tenderMetas = tenders.map((t, i) => {
-          const metadata: Record<string, unknown> = t.metadata && typeof t.metadata === 'object' ? { ...t.metadata } : {};
+          const metadata: Record<string, unknown> = t.metadata && typeof t.metadata === "object" ? { ...t.metadata } : {};
           if (i === lastCashIdx) metadata.change_due = changeDue.toFixed(2);
-          return JSON.stringify(metadata);
-        });
+          return includedIdx.includes(i) ? JSON.stringify(metadata) : null;
+        }).filter((m): m is string => m !== null);
         await syncClient.query(
           `INSERT INTO transaction_tenders (id, transaction_id, tender_type, amount, metadata)
            SELECT unnest($1::uuid[]), $2, unnest($3::text[]), unnest($4::numeric[]), unnest($5::jsonb[])
@@ -1145,7 +1180,11 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
           }
           const newBalance = Number(card.balance) - tender.amount;
           await syncClient.query(
-            `UPDATE gift_cards SET balance = $1, status = CASE WHEN $1 <= 0 THEN 'depleted' ELSE 'active' END, updated_at = now() WHERE id = $2 AND organization_id = $3`,
+            // $1::numeric — the WEB-6 cast fix (42P08 inconsistent types for
+            // parameter $1: balanced against the numeric column in the SET
+            // and against integer literal 0 in the CASE). checkout-action
+            // carries the cast since WEB-6; the offline path now matches.
+            `UPDATE gift_cards SET balance = $1::numeric, status = CASE WHEN $1::numeric <= 0 THEN 'depleted' ELSE 'active' END, updated_at = now() WHERE id = $2 AND organization_id = $3`,
             [newBalance, tender.metadata.gift_card_id, orgId],
           );
           await syncClient.query(

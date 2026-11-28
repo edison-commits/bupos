@@ -1,0 +1,16 @@
+npm notice run basicuniformpos@0.1.0 npx
+npm notice run 'vitest' run --config vitest.integration.config.ts
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:13:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/repos/bupos/.worktrees/t_02cbceea/code
+
+(node:8706) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ Test Files  6 passed (6)
+      Tests  45 passed (45)
+   Start at  06:52:49
+   Duration  2.08s (transform 293ms, setup 0ms, import 258ms, tests 1.13s, environment 0ms)
+

@@ -53,7 +53,7 @@ export function ShellClock() {
  * `down`  — offline (probe state still shown via title).
  */
 export function RegisterStatusPill() {
-  const online = useOnlineStatus();
+  const { isOnline: online } = useOnlineStatus();
   const probe = useStorageProbeResult();
   const probeDegraded = probe.state === 'degraded';
 

@@ -62,6 +62,16 @@
   text-transform: uppercase;
 }
 
+/* WEB-9: queued-offline marker — loud, amber, unmissable (the sale is NOT
+   in the books yet; it commits when the reconciler reaches it). */
+.rs-queued {
+  font-size: var(--text-label-size, 13px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #b45309;
+  text-transform: uppercase;
+}
+
 .rs-body {
   display: flex;
   flex-direction: column;

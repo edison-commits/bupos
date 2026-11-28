@@ -47,9 +47,17 @@ export async function syncPendingTransactions(): Promise<{
   let skipped = 0;
   const deadLetters: PendingTransaction[] = [];
 
-  // Separate out dead letters up front
+  // Separate out dead letters up front. WEB-9 (t_02cbceea): entries carrying a
+  // WEB-9 idempotency key belong to the register's outbox reconciler
+  // (outbox-reconciler.ts, replay via the checkout action) — the legacy route
+  // path here skips them so one queue is never driven by two engines. The
+  // reconciler's single-flight lock coalesces its own triggers.
   const active: PendingTransaction[] = [];
   for (const txn of pending) {
+    if (txn.idempotencyKey) {
+      skipped++;
+      continue;
+    }
     if (txn.attempts >= MAX_RETRY_ATTEMPTS) {
       skipped++;
       deadLetters.push(txn);

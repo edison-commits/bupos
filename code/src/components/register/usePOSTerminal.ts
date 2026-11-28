@@ -10,6 +10,7 @@ import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, type CartDraft } from "@/lib/offline/idb-store";
+import { useStorageProbeResult, outboxSubstrateOk } from "./storage-probe";
 import { buildCartDraftKey, isRestorableCartDraft, shouldAutosaveCartDraft } from "./cart-autosave";
 import { logTransactionEvent, type TransactionEventType } from "@/app/register/event-action";
 import type { ProductGridItem } from "./product-grid";
@@ -25,10 +26,20 @@ import { formatCurrency } from "@/lib/format";
 
 // Tax rate is now read from location.taxRate (set in Admin > Settings)
 
-/** Queue an offline transaction and build a receipt object. Extracted to avoid duplication. */
+/**
+ * Queue an offline transaction and build a receipt object. Extracted to avoid duplication.
+ *
+ * WEB-9 (t_02cbceea): the entry now carries the WEB-6 per-cart idempotency key
+ * (minted once by checkoutKeyFor, REUSED on replay — never a new key) so the
+ * reconciler's checkout-action replay deduplicates on the server's
+ * (organization_id, idempotency_key) unique path. The single object-store put
+ * below IS the durability boundary: the UI may claim "queued" only after this
+ * put resolves (ack-only-after-durable, ADR-0002 lesson 2).
+ */
 async function queueOfflineAndBuildReceipt(
   cart: Cart, tenderLines: TenderLine[], approvedExceptions: string[],
   totals: CartTotals, tenders: TenderEntry[], employeeName: string,
+  idempotencyKey: string, orgId: string,
 ) {
   const offlineId = `offline-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const cashTendered = tenders.filter((t) => t.type === "cash").reduce((s, t) => s + t.amount, 0);
@@ -37,11 +48,13 @@ async function queueOfflineAndBuildReceipt(
     id: offlineId, cart: cart as unknown, tenders: tenderLines as unknown[],
     approvedExceptions, totals: totals as unknown,
     timestamp: new Date().toISOString(), employeeName, attempts: 0,
+    idempotencyKey, orgId, held: false,
   });
   return {
     transactionId: offlineId, cart: { ...cart }, totals: { ...totals }, tenders,
     changeDue, timestamp: new Date().toISOString(),
     loyaltyPointsEarned: 0, loyaltyPointsRedeemed: 0,
+    queued: true,
   };
 }
 
@@ -115,6 +128,12 @@ export interface ReceiptData {
   timestamp: string;
   loyaltyPointsEarned: number;
   loyaltyPointsRedeemed: number;
+  /**
+   * WEB-9: true when the sale was durably queued offline (IndexedDB put
+   * resolved) and awaits server commit via the reconciler — the receipt's
+   * "QUEUED" state. Undefined/false = server-committed online.
+   */
+  queued?: boolean;
   /**
    * WEB-7 (t_77b2cd65): a return commit renders through the same stub with
    * `variant: "return"` — negative totals, REFUND-prefixed tender rows, the
@@ -258,8 +277,21 @@ export function usePOSTerminal({
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnResult, setReturnResult] = useState<{ id: string; total: number; method: string } | null>(null);
 
-  // Offline mode
-  const { isOnline } = useOnlineStatus();
+  // Offline mode. WEB-9: the register opts out of the legacy reconnect
+  // auto-sync — the outbox reconciler (outbox-reconciler.ts) owns replay for
+  // keyed entries via the checkout action; dual-driving one queue from two
+  // engines is how state lies.
+  const { isOnline } = useOnlineStatus({ autoSync: false });
+  // WEB-9 degraded-mode gate (ADR-0002 rules 1+5, "loud degraded modes"): the
+  // WEB-4 storage probe decides whether an offline sale may be QUEUED. No
+  // durable queue => no offline promises: with a degraded store the offline
+  // commit is refused with the probe's own reasons, never silently
+  // downgraded to a hope-me-nonvolatile save.
+  const storageProbe = useStorageProbeResult();
+  const storageDegraded = storageProbe.state === "degraded";
+  // ADR-0002: the queue refuses only on a broken IDB substrate; probe
+  // advisories (persist grant, quota estimate) stay banner-only.
+  const queueSubstrateOk = outboxSubstrateOk(storageProbe);
 
   const draftScope = useMemo(() => ({
     registerSessionId: registerSession.id,
@@ -645,6 +677,12 @@ export function usePOSTerminal({
     // must raise the pad here, or the server refuses a sale the client
     // believed was clean.
     if (discountAmt >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+      // WEB-9: approvals are online-only (ADR-0001 G8) — inline discounts
+      // included. Offline the pad cannot raise; say so, keep the cart.
+      if (!isOnline) {
+        setError("Approvals are online-only while offline — reconnect to apply this discount.");
+        return;
+      }
       approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "discount_threshold",
@@ -669,7 +707,7 @@ export function usePOSTerminal({
       return next;
     });
     setLineDiscountLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
+  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, isOnline]);
 
   const handleLineDiscountClear = useCallback((lineItemId: string) => {
     setCart((prev) => setLineDiscount(prev, lineItemId, undefined));
@@ -740,6 +778,12 @@ export function usePOSTerminal({
 
     // Check if override exceeds threshold and needs approval
     if (overrideAmount > thresholds.manualPriceOverrideOver && !approvedExceptions.includes("price_override")) {
+      // WEB-9: approvals are online-only (ADR-0001 G8). Offline, refuse the
+      // pad raise and keep the line at its rung price.
+      if (!isOnline) {
+        setError("Approvals are online-only while offline — reconnect to override this price.");
+        return;
+      }
       approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "price_override",
@@ -763,7 +807,7 @@ export function usePOSTerminal({
       return next;
     });
     setPriceOverrideLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
+  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, isOnline]);
 
   const handlePriceOverrideClear = useCallback((lineItemId: string) => {
     setCart((prev) => setPriceOverride(prev, lineItemId, undefined));
@@ -969,6 +1013,13 @@ export function usePOSTerminal({
       ? Number((discountBase * Math.min(100, cart.discountAmount) / 100).toFixed(2))
       : cart.discountAmount;
     if (cartDiscountEffective >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
+      // WEB-9 degraded-mode matrix (ADR-0002): approvals are ONLINE-ONLY
+      // (ADR-0001 G8). Offline, the pad cannot raise — say so instead of
+      // failing mid-action; the cashier sells at the standard price or waits.
+      if (!isOnline) {
+        setError("Approvals are online-only while offline — reconnect to apply this discount, or check out at the standard price.");
+        return;
+      }
       approvalOriginRef.current = "checkout";
       setApprovalRequest({
         actionType: "discount_threshold",
@@ -992,7 +1043,7 @@ export function usePOSTerminal({
     });
     setScreen("tender");
     setError(null);
-  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit]);
+  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit, isOnline]);
 
   // WEB-8 G2: the void commit — approval pad path resumes here with the
   // exception id; the manager/owner path calls it directly. The store
@@ -1029,6 +1080,13 @@ export function usePOSTerminal({
 
   const startVoidSale = useCallback((reason: string) => {
     if (!receipt || voiding) return;
+    // WEB-9 degraded-mode matrix: committed-sale void is ONLINE-ONLY (the
+    // store validates it server-side, ADR-0001 §5). Offline, refuse loudly
+    // instead of letting the action fail mid-network.
+    if (!isOnline) {
+      setError("Voids are online-only — the store validates them server-side. Reconnect to void this sale.");
+      return;
+    }
     // §5.1 matrix: below the void threshold a cashier may void without a
     // manager; at or above it the approval pad raises. The server re-derives
     // the same threshold + reads the books' grand_total — this is UX only.
@@ -1052,7 +1110,7 @@ export function usePOSTerminal({
       details: `Void sale ${receipt.transactionId.slice(0, 8)}`,
     });
     playApprovalNeeded();
-  }, [receipt, voiding, commitVoidSale, employee, location, registerConfig]);
+  }, [receipt, voiding, commitVoidSale, employee, location, registerConfig, isOnline]);
 
   const handleApprovalResult = useCallback((result: ApprovalResult) => {
     const origin = approvalOriginRef.current;
@@ -1146,8 +1204,21 @@ export function usePOSTerminal({
         // so returning to selling never shows a sold cart.
         setCart(freshCart());
       } else {
-        // Offline — queue transaction for later sync
-        const offlineReceipt = await queueOfflineAndBuildReceipt(cart, tenderLines, approvedExceptions, totals, tenders, employee.displayName);
+        // WEB-9 degraded-mode gate (ADR-0002 "loud degraded modes"): with a
+        // degraded store there is NO durable queue, so the register refuses
+        // the offline commit honestly instead of promising a sync it cannot
+        // guarantee. The sale stays on the tender screen, cart intact.
+        if (storageDegraded && !queueSubstrateOk) {
+          setError(
+            `Offline sale not queued — local storage is degraded (${storageProbe.reasons[0] ?? "probe failed"}). Reconnect or resolve storage; this sale has NOT been saved.`,
+          );
+          playError();
+          return;
+        }
+        // Offline — queue transaction for later sync. The IDB put below is the
+        // durability boundary: only after it resolves does the receipt show
+        // QUEUED (ack-only-after-durable).
+        const offlineReceipt = await queueOfflineAndBuildReceipt(cart, tenderLines, approvedExceptions, totals, tenders, employee.displayName, checkoutKeyFor(cart), employee.organizationId);
         setReceipt(offlineReceipt);
       }
 
@@ -1197,8 +1268,17 @@ export function usePOSTerminal({
         !(e instanceof Error);
       if (isOnline && isLikelyNetworkError) {
         try {
+          // WEB-9: the network fallback queues only when the store can keep
+          // the promise. Degraded storage => say so, keep the sale on screen.
+          if (storageDegraded && !queueSubstrateOk) {
+            setError(
+              `Checkout failed and the offline queue is unavailable (storage degraded: ${storageProbe.reasons[0] ?? "probe failed"}). This sale is NOT saved — re-tender once the link or storage recovers.`,
+            );
+            playError();
+            return;
+          }
           const tenderLines: TenderLine[] = tenders.map((t) => ({ type: t.type, amount: t.amount, ...(t.metadata ? { metadata: t.metadata } : {}) }));
-          const offlineReceipt = await queueOfflineAndBuildReceipt(cart, tenderLines, approvedExceptions, totals, tenders, employee.displayName);
+          const offlineReceipt = await queueOfflineAndBuildReceipt(cart, tenderLines, approvedExceptions, totals, tenders, employee.displayName, checkoutKeyFor(cart), employee.organizationId);
           setReceipt(offlineReceipt);
           // Broadcast receipt to customer display with the full cart so display totals
           // are recomputed locally and the thank-you screen can show customer context.
@@ -1230,7 +1310,7 @@ export function usePOSTerminal({
       checkoutInFlightRef.current = false;
       setProcessing(false);
     }
-  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
+  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
 
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display
