@@ -1,0 +1,232 @@
+{
+  "card": "t_729ee792",
+  "base": "067907c",
+  "branch": "web-register/web12-cash-trial-witness",
+  "server": "next start (prod build) :54333",
+  "db": "docker code-postgres-1 / bupos_test (fresh: drop → 98 migrations → sandbox seed; re-seeded in leg00)",
+  "runStart": "2026-11-29T19:48:47.461Z",
+  "tape": [
+    {
+      "step": "A",
+      "sale": "1AA82E48",
+      "total": "$125.03",
+      "tender": "CASH exact"
+    },
+    {
+      "step": "B",
+      "sale": "064A3DCD",
+      "total": "$125.03",
+      "tender": "CASH 126.03 → change 1.00"
+    },
+    {
+      "step": "C",
+      "sale": "F97EF606",
+      "total": "$54.35",
+      "tender": "CASH 40.00 + CARD 14.35"
+    },
+    {
+      "step": "F",
+      "sale": "06A3B143",
+      "total": "$32.61",
+      "tender": "CASH exact → VOIDED"
+    },
+    {
+      "step": "H",
+      "sale": "(offline queue)",
+      "total": "$27.18",
+      "tender": "CASH exact, queued→auto-committed"
+    }
+  ],
+  "legs": [
+    {
+      "name": "00 clean-slate-reset-and-census",
+      "ok": true,
+      "details": {
+        "transactions": 0,
+        "openShifts": 0,
+        "employees": 3,
+        "variants": 20,
+        "migrations": 98,
+        "server": "next start :54333",
+        "base": "067907c"
+      }
+    },
+    {
+      "name": "A cashier-cash-exact-sale",
+      "ok": true,
+      "details": {
+        "id": "1aa82e48-0615-4bdf-ac22-694eb9960cf8",
+        "saleNumber": "1AA82E48",
+        "total": "$125.03",
+        "grand": 125.03,
+        "tenders": "cash exact"
+      }
+    },
+    {
+      "name": "B cash-overpay-change",
+      "ok": true,
+      "details": {
+        "total": 125.03,
+        "cashGiven": 126.03,
+        "padChange": "$1.00",
+        "receiptChange": "$1.00",
+        "storedChangeDue": "0.00",
+        "tenderMetadataChange": "1.00"
+      }
+    },
+    {
+      "name": "C split-cash-40-card-rest",
+      "ok": true,
+      "details": {
+        "total": 54.35,
+        "card": 14.35,
+        "cash": 40,
+        "receiptTotal": "$54.35"
+      }
+    },
+    {
+      "name": "D return-one-line-cash-refund",
+      "ok": true,
+      "details": {
+        "refundTx": "6e39fd58-e762-44b8-bf54-66d8b5e990a8",
+        "refundAmount": 27.18,
+        "refundTender": "cash",
+        "stockSql": "96->97",
+        "stockUi": "96 in stock → 97 in stock",
+        "saleA": "1AA82E48"
+      }
+    },
+    {
+      "name": "E over-return-exact-remaining-refusal",
+      "ok": true,
+      "details": {
+        "attempted": "2x of emptied line (0 remaining), via the live commit action",
+        "refusalVerbatim": "Only 0 of Classic Crew Tee remain available",
+        "refundTxsSaleA": 1
+      }
+    },
+    {
+      "name": "F manager-void-once-returns-desk",
+      "ok": true,
+      "details": {
+        "sale": "06A3B143",
+        "grand": 32.61,
+        "approvalPad": "PIN 135790 via manager pad",
+        "status": "voided",
+        "voidRows": 1,
+        "returnsDeskRefusal": "No completed sale matches that number. Dismiss"
+      }
+    },
+    {
+      "name": "F2 second-void-refused",
+      "ok": true,
+      "details": {
+        "secondVoidRefusal": "already voided.",
+        "voidRows": 1,
+        "approvalNotBurnedOnRefusal": "pending"
+      }
+    },
+    {
+      "name": "G no-sale-and-drop-with-approval",
+      "ok": true,
+      "details": {
+        "consoleProbe": {
+          "payOutButtons": 0,
+          "noSaleButtons": 0,
+          "consoleTestids": 0
+        },
+        "noSale": "0->1",
+        "noSaleAudit": 1,
+        "drop": "$20.00",
+        "dropRows": "0->1",
+        "approval": "cash_payout exception pending→consumed",
+        "burned": "consumed"
+      }
+    },
+    {
+      "name": "H offline-cut-queue-revive-commit",
+      "ok": true,
+      "details": {
+        "cut": "server SIGKILL + context offline",
+        "queuedBadge": {
+          "receiptQueuedMarker": 1,
+          "outboxPending": "1",
+          "strip": "1 queued sale — replays automatically"
+        },
+        "drainedWhileOfflineBadgeShown": true,
+        "revive": "auto-replay, single commit",
+        "transactionId": "2d9a0e40-6aac-4bf6-b060-306ed953f5a5",
+        "completedDelta": "3->4",
+        "stripAfter": "Offline queue ready — nothing pending",
+        "queuedSaleGrand": 27.18
+      }
+    },
+    {
+      "name": "Z drawer-Z-close-variance-zero",
+      "ok": true,
+      "details": {
+        "shiftId": "b0b3fe61-c5b9-41b7-8de5-0a8609d22df3",
+        "expected": 290.06,
+        "declared": 290.06,
+        "variance": 0,
+        "pageVariance": "Perfect match!",
+        "uiExpected": 290.06,
+        "zFormulaSql": "290.06",
+        "ledgerFormulaSql": "270.06",
+        "eqComponents": {
+          "openingFloat": 0,
+          "cashTendersNet": 290.06,
+          "changeDueTerm": 0,
+          "payIns": 0,
+          "payOuts": 0,
+          "drops": 20
+        },
+        "drawerDriftVsLedger": 20,
+        "finding": "Z expected cash omits direction='drop': stored 290.06 vs ledger re-derivation 270.06 (drift 20.00 = the leg-G drop); a physical count after a drop reads short by the drop on /admin/shift-close",
+        "reAuth": "password step-up (R53)"
+      }
+    },
+    {
+      "name": "I owner-ledger-day-ties",
+      "ok": true,
+      "details": {
+        "headline": "SALES 4 $331.59 · RETURNS 1 $27.18 · VOIDS 1 $32.61 · NO SALE 1",
+        "tapeSalesTotal": "331.59",
+        "sqlTruth": {
+          "sales": "4/331.59",
+          "returns": "1/27.18",
+          "voids": "1/32.61",
+          "noSales": "1"
+        },
+        "csvHeader": "day,sales,net,tax,gross,returns,refunded",
+        "csvDayRow": "2026-11-29,4,304.91,26.68,331.59,1,27.18",
+        "csvVals": {
+          "day": "2026-11-29",
+          "sales": 4,
+          "net": 304.91,
+          "tax": 26.68,
+          "gross": 331.59,
+          "returns": 1,
+          "refunded": 27.18
+        },
+        "drawerRowText": "closed_at_local expected counted variance note 2026-11-29 11:50 270.06 290.06 0.00 ",
+        "drawer": "290.06 variance 0.00"
+      }
+    }
+  ],
+  "passed": 12,
+  "total": 12,
+  "day": {
+    "salesCount": 4,
+    "salesGross": 331.59,
+    "returnsCount": 1,
+    "returnsTotal": 27.18,
+    "voidsCount": 1,
+    "voidsTotal": 32.61,
+    "noSales": 1,
+    "drawerExpected": 290.06,
+    "drawerDeclared": 290.06,
+    "drawerVariance": 0
+  },
+  "consoleErrors": []
+}
