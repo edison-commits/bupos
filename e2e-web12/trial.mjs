@@ -653,9 +653,9 @@ await leg("Z drawer-Z-close-variance-zero", async () => {
   assert(money(shift[3]) === 0, `stored variance ${shift[3]}`);
   assert(Math.abs(money(shift[1]) - expected) < 0.005, `stored closing_expected ${shift[1]} != UI expected ${expected}`);
   zRes = { shiftId, expected: money(shift[1]), declared: money(shift[2]), variance: money(shift[3]) };
-  // witness cross-check — the TWO documented drawer formulas:
-  //  (a) buildZReport (shift-close/route.ts:396): opening + cashSales - changeGiven + payIns - payOuts
-  //      (payOuts reads ONLY direction='pay_out' — 'drop' rows are NOT subtracted)
+  // witness cross-check — the TWO documented drawer formulas, POST-F1 (the
+  // WEB-12 fix card t_ded5c1df netted 'drop' into buildZReport; both agree):
+  //  (a) buildZReport (shift-close/route.ts): opening + cashSales - changeGiven + payIns - payOuts - drops
   //  (b) ledger DRAWER re-derivation (ledger.ts:496): same - drops
   const eq = rows(`SELECT
     (SELECT opening_float::text FROM shifts WHERE id='${shiftId}'),
@@ -675,8 +675,8 @@ await leg("Z drawer-Z-close-variance-zero", async () => {
     (SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.direction='pay_in'),0)::text FROM pay_in_outs p WHERE p.shift_id='${shiftId}'),
     (SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.direction='pay_out'),0)::text FROM pay_in_outs p WHERE p.shift_id='${shiftId}'),
     (SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.direction='drop'),0)::text FROM pay_in_outs p WHERE p.shift_id='${shiftId}')`)[0];
-  const zFormula = money(eq[0]) + money(eq[1]) - money(eq[2]) + money(eq[3]) - money(eq[4]);
-  const ledgerFormula = zFormula - money(eq[5]);
+  const zFormula = money(eq[0]) + money(eq[1]) - money(eq[2]) + money(eq[3]) - money(eq[4]) - money(eq[5]);
+  const ledgerFormula = zFormula;
   // (a) the Z surface must reproduce its own stored expected
   assert(Math.abs(zFormula - zRes.expected) < 0.005, `buildZReport formula ${zFormula.toFixed(2)} != stored expected ${zRes.expected.toFixed(2)}`);
   // (b) FINDING witness: ledger re-derivation drifts from the stored Z by exactly the drops
