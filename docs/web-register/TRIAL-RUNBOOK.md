@@ -29,12 +29,14 @@ already running on this machine; if it was stopped: `docker start code-postgres-
 **b) Fresh trial day (optional but recommended)** — resets all sales/shifts to pristine:
 
 ```bash
-docker exec -i code-postgres-1 psql -U postgres -d bupos_test \
+docker exec -i code-postgres-1 psql -U postgres \
   < e2e-web11/bin/reset-db.sql
 cd code && PATH=../e2e-web11/bin:$PATH npm run docker:migrate && unset NODE_OPTIONS; set -a; . ./.env.sandbox; set +a
 node supabase/seed/sandbox-seed.mjs; cd ..
 ```
-(Expect `98` migrations applied and a `[sandbox-seed] OK {...}` line.)
+(Expect `98` migrations applied and a `[sandbox-seed] OK {...}` line. The reset psql runs
+WITHOUT `-d bupos_test`: the script drops and recreates `bupos_test` itself, so connecting
+to it would fail with `cannot drop the currently open database` and leave the day un-reset.)
 
 **c) Build (skip if `code/.next/BUILD_ID` already exists):**
 
@@ -88,7 +90,7 @@ Open the **register URL** from §3 in the browser. Sale prices come from the see
 | D | **Returns / Exch (desk)** → enter sale A's number (the 8-character code under the receipt barcode, e.g. `XXXXXXXX`) → **Look up sale** → on the Tee line tap **+** once (qty 1) → **Continue** → reason `trial` → **Commit return**. | Refund ≈ **$27.18 to CASH**; desk confirms; selling screen tile stock for the Tee is **one higher** than before (tile counts refresh within ~30 s — reload the page once if it looks stale). | | |
 | E | In the returns desk again for sale A: try to return **more units of the Tee line than remain** (the stepper caps at the exact remainder — the server re-verifies on every commit and refuses any excess). | The desk/stepper enforces the exact remaining count; a committed excess is refused with **“Only N of \<name\> remain available”**. | | |
 | F | Ring one **Wool Beanie** sale → on its receipt **Void Sale** → reason `trial` → **Confirm** → the manager pad raises → type **135790** → **Approve**. Then open the returns desk and look up that sale's number. | Notice **“Sale voided”**; sale status `voided`; the returns desk refuses it (**“No completed sale matches that number”**). A second void of the same sale is refused (once-only). | | |
-| G | Console: **Pay out** → amount `20.00`, reason `bank deposit` → confirm → approve with **135790** if the pad raises. (No-sale and drop ledger events are agent-verified — see `e2e-web11/results.json` leg G.) | Pay-out recorded; drawer expected cash drops by $20. | | |
+| G | **No cash-desk console exists on `/register` in this build** (the End-of-day / Close-shift / Pay in-out rails are not mounted; WEB-11). Execute the drop the agent-verified way — the path `e2e-web11/results.json` leg G proves: mint a `cash_payout` approval exception for the register session, then `POST /api/cash-drawer` with `{"action":"drop","shift_id":"<shift>","amount":20,"reason":"bank deposit","approval_id":"<exception id>"}`. | Drop recorded: a `pay_in_outs` row `direction='drop'` amount **20.00** plus the `cash_drop` audit; the approval exception is consumed; drawer expected cash drops by $20. | | |
 | H | Kill the server: in the serve terminal press `Ctrl-C`. On the still-open register, ring a **Classic Crew Tee** → **TAKE PAYMENT** → exact → **Confirm**. The commit fails offline — the sale **queues** (receipt/outbox shows the queued state). Restart `e2e-web11/serve.sh`, wait ≤30 s. | After the server returns, the queue **drains by itself** and the sale appears completed exactly once (outbox pill: “nothing pending”). | | |
 | I | Log in at `/login` as Olivia → open `http://localhost:54333/admin/reports/ledger` → preset **Today** → **Run**. Compare against your paper tape (A,B,C + H sales; D refund; F void). Then **Export CSV** on the DAY view and open the file. | Headline **SALES 4 · RETURNS 1 · VOIDS 1 · NO SALE 1** with the same dollar totals as your tape; the ledger numbers tie to the tape; the CSV opens and matches the on-screen table. | | |
 

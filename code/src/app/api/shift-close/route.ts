@@ -273,7 +273,7 @@ interface ZReportClient {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 }
 
-async function buildZReport(
+export async function buildZReport(
   orgId: string,
   shiftId: string,
   externalClient?: ZReportClient,
@@ -390,12 +390,16 @@ async function buildZReport(
   const payRows = payRes.rows as unknown as PayRow[];
   const payIns = Number(payRows.find((r) => r.direction === "pay_in")?.total ?? 0);
   const payOuts = Number(payRows.find((r) => r.direction === "pay_out")?.total ?? 0);
+  // WEB-8 G3: 'drop' is cash OUT of the drawer to the safe — net it exactly
+  // like the ledger DRAWER re-derivation does (F-1: the Z expected-cash read
+  // the post-drop drawer $drop high vs ledger.ts's re-derived figure).
+  const drops = Number(payRows.find((r) => r.direction === "drop")?.total ?? 0);
 
   const cashTender = tenderBreakdown.find((t) => t.type === "cash");
   const cashSales = cashTender?.amount ?? 0;
-  // Expected cash in drawer = opening_float + cash sales - change given back + pay_ins - pay_outs.
+  // Expected cash in drawer = opening_float + cash sales - change given back + pay_ins - pay_outs - drops.
   // Without subtracting change_due, the drawer is always "short" by the total change given.
-  const expectedCash = Number((openingFloat + cashSales - cashChangeGiven + payIns - payOuts).toFixed(2));
+  const expectedCash = Number((openingFloat + cashSales - cashChangeGiven + payIns - payOuts - drops).toFixed(2));
 
   return {
     salesCount: completed.length,

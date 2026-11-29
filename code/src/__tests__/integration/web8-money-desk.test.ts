@@ -27,8 +27,14 @@
  * run inside a transaction that ROLLS BACK, so the suite is rerunnable against
  * the shared sandbox database.
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { Pool, type PoolClient } from "pg";
+
+// `server-only` marker package throws on plain-node import (the resolver must
+// set the `react-server` condition; only Next does). Same no-op stub the unit
+// config aliases and web9 mocks — the WEB-12 F-1 leg imports the real
+// shift-close route builder.
+vi.mock("server-only", () => ({}));
 
 // Service modules are imported lazily in each gap's beforeAll (not statically)
 // so a red run of the G1 legs still executes to its behavioral assertions even
@@ -914,6 +920,36 @@ describe("WEB-8 G3: cash desk ledger", () => {
       await rollbackRelease(c);
     }
   });
+
+  it("WEB-12 F-1: Z-report expectedCash nets the drawer drop (cash sale + drop)", async () => {
+    const c = await orgTx();
+    const saleId = crypto.randomUUID();
+    try {
+      // opening 100 (fixture shift); cash sale 10, no change; then $20 dropped to the safe
+      await insertSale(c, { id: saleId, items: [{ variantId: VARIANT_A, qty: 1 }], tenders: [{ type: "cash", amount: 10 }], grandTotal: 10 });
+      const drop = await recordDrawerDropCore(c, {
+        organizationId: ORG, actor: { employeeId: MANAGER, roleKey: "manager" } as CashDeskActor,
+        shiftId: SHIFT, locationId: LOC, amount: 20, reason: "F-1 drop probe",
+        approvalExceptionId: null,
+      });
+      expect(drop.ok).toBe(true);
+
+      // The REAL shift-close builder over the same tx snapshot (the R32-D1
+      // external-client path — exactly what POST /api/shift-close runs).
+      const { buildZReport } = await import("@/app/api/shift-close/route");
+      const report = await buildZReport(
+        ORG,
+        SHIFT,
+        c as unknown as Parameters<typeof buildZReport>[2],
+      );
+      // 100 float + 10 cash - 20 drop = 90 in the drawer. Pre-F-1 the 'drop'
+      // direction was never subtracted (110): the Z page read $20 high and the
+      // ledger DRAWER re-derivation diverged from the stored expectation.
+      expect(report.expectedCash).toBe(90);
+    } finally {
+      await rollbackRelease(c);
+    }
+  });
 });
 
 /** The shift-close expected-cash formula, pinned from src/app/api/shift-close/route.ts. */
@@ -938,9 +974,10 @@ async function expectedCash(c: PoolClient): Promise<number> {
   const cashSales = completed.reduce((s, r) => s + Number(r.grand_total), 0); // cash-only fixture
   const cashChangeGiven = completed.reduce((s, r) => s + (Number(r.change_due) || 0), 0);
   const payIns = Number(payRes.rows.find((r) => r.direction === "pay_in")?.total ?? 0);
-  const payOuts = Number(payRes.rows.find((r) => r.direction !== "pay_in")?.total ?? 0);
+  const payOuts = Number(payRes.rows.find((r) => r.direction === "pay_out")?.total ?? 0);
+  const drops = Number(payRes.rows.find((r) => r.direction === "drop")?.total ?? 0);
   void tendersRes;
   return Number(
-    (Number(shiftRes.rows[0].opening_float) + cashSales - cashChangeGiven + payIns - payOuts).toFixed(2),
+    (Number(shiftRes.rows[0].opening_float) + cashSales - cashChangeGiven + payIns - payOuts - drops).toFixed(2),
   );
 }
