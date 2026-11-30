@@ -124,8 +124,8 @@ describe("R84 — manager/owner PIN gate on tap-your-name clock-in", () => {
 
     it("register/page.tsx feeds the org tz into headerSession + TimezoneBootstrap", () => {
       const src = read("src/app/register/page.tsx");
-      expect(src).toMatch(/timezone: store\.organization\?\.timezone \|\| "UTC"/);
-      expect(src).toMatch(/<TimezoneBootstrap timezone=\{orgTz\} \/>[\s\S]*?<AppNav/);
+      expect(src).toMatch(/orgTz = store\?\.organization\?\.timezone \|\| "UTC"/);
+      expect(src).toMatch(/<TimezoneBootstrap timezone=\{orgTz\} \/>[\s\S]*?<RoleLanding/);
     });
   });
 });

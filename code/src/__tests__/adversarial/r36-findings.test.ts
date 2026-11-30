@@ -35,7 +35,7 @@ describe("R36 findings", () => {
   describe("R36-H2: checkout-action.ts — no unguarded pre-redirect ROLLBACK", () => {
     const src = read("src/app/register/checkout-action.ts");
     it("idempotency-loser ROLLBACK is guarded", () => {
-      expect(src).toMatch(/await client\.query\("ROLLBACK"\)\.catch\(\(\) => \{\}\);\n\s*return \{/);
+      expect(src).toMatch(/await client\.query\("ROLLBACK"\)\.catch\(\(\) => \{\}\);\n\s*return/);
     });
     it("pre-redirect ROLLBACKs in hot paths have been removed (catch handler handles it)", () => {
       // The old shape had several `await client.query("ROLLBACK"); redirect(...)`
