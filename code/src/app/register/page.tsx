@@ -15,7 +15,10 @@ import type { RoleKey } from "@/lib/domain/types";
 
 import { safeErr } from "@/lib/logging/safe-err";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
-export const metadata: Metadata = { title: "Register | BasicUniformPOS" };
+export const metadata: Metadata = {
+  title: "Register",
+  alternates: { canonical: "/register" },
+};
 
 // The register session cookies, newest + legacy name (session.ts). Presence
 // with no resolvable session = the session was lost or expired — the login
