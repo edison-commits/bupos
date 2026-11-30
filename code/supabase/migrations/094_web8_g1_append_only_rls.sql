@@ -103,6 +103,18 @@ CREATE POLICY tevents_insert ON transaction_events FOR INSERT
       AND t.organization_id = current_setting('app.current_org_id', true)::uuid
   ));
 
+-- ── 2b. Role bootstrap: the deploy path (CI Deploy job / runbook manual
+--        section) applies migrations WITHOUT docker-migrate.sh's provisioning,
+--        so the tracked set must be self-contained. No-op where app_user
+--        already exists (sandbox/test path creates it WITH LOGIN).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
+    CREATE ROLE app_user NOLOGIN NOINHERIT;
+  END IF;
+END
+$$;
+
 -- ── 3. App-role grant discipline: history is read/append only ────────────────
 REVOKE UPDATE, DELETE ON audit_events FROM app_user;
 REVOKE UPDATE, DELETE ON transaction_events FROM app_user;
