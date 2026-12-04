@@ -272,6 +272,15 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
             </dl>
           </div>
 
+          {/* The durable-put receipt: the enqueue put resolved (ack-only-after-
+              durable); it renders in BOTH modes because the outbox event flips
+              the panel to reconciliation the moment the draft is durably queued. */}
+          {recorded && (
+            <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" data-testid="z-draft-recorded">
+              Draft recorded — it will wait for reconciliation once you&apos;re back online.
+            </p>
+          )}
+
           {/* COMPOSER */}
           {draftOps.length === 0 && (
             <div className="space-y-3" data-testid="z-draft-composer">
@@ -293,11 +302,6 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                   {formatCurrency(drawerVariance)}
                 </span>
               </p>
-              {recorded && (
-                <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" data-testid="z-draft-recorded">
-                  Draft recorded — it will wait for reconciliation once you&apos;re back online.
-                </p>
-              )}
               {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
               <button
                 type="button"
