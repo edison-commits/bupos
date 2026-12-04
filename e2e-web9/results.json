@@ -4,7 +4,7 @@
   "branch": "web-register/web9-offline-resilience",
   "server": "next start (prod build) :54332; lifecycle + client offline driven in-process",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-12-04 16:25:55",
+  "runStart": "2026-12-04 17:14:46",
   "cutWindow": {
     "a": "legs 02+03 — kill after local-ack; reconnect auto-replay lands ONE tx; key singleton; SUM=grand; panel returns to rest",
     "b": "leg 05 — kill mid-replay; converge to exactly one completed tx; no partial tender rows; no duplicate",
@@ -22,15 +22,15 @@
           "pending": 0,
           "held": 0
         },
-        "runStart": "2026-12-04 16:25:55"
+        "runStart": "2026-12-04 17:14:46"
       }
     },
     {
       "name": "01 online-baseline-sale",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:9b897a35-6025-4ec9-ab7e-4eee7c60d514",
-        "txId": "fce0c673-3e86-4481-ac2d-b6c3ac7c51cf",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:b518e214-7b38-48f7-87cc-7c812c257d1d",
+        "txId": "7f621975-99aa-41f3-a11b-4ed05f38dbe9",
         "grand": "27.18",
         "changeDue": "0.00",
         "tenderRows": "1",
@@ -42,7 +42,7 @@
       "name": "02 cut-a-offline-sale-queued",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:25aafd34-82f1-4738-b42a-cd31c56f1b33",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:e4ed78c3-b635-473f-8ab6-75acbc58d4a0",
         "attempts": 0,
         "receiptTotal": "$27.18",
         "panelPending": 1,
@@ -53,8 +53,8 @@
       "name": "03 cut-a-replay-commits-once",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:25aafd34-82f1-4738-b42a-cd31c56f1b33",
-        "txId": "fd9fec0f-0cbd-4312-afea-5982a4afc4e6",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:e4ed78c3-b635-473f-8ab6-75acbc58d4a0",
+        "txId": "e03e982d-8892-4b91-8d17-7991245dc8cf",
         "grand": "27.18",
         "sum": "27.18",
         "status": "completed",
@@ -70,16 +70,16 @@
       "details": {
         "rows": 1,
         "parity": "type+amount+metadata-keys identical; change_due equal",
-        "onlineTx": "fce0c673-3e86-4481-ac2d-b6c3ac7c51cf",
-        "replayedTx": "fd9fec0f-0cbd-4312-afea-5982a4afc4e6"
+        "onlineTx": "7f621975-99aa-41f3-a11b-4ed05f38dbe9",
+        "replayedTx": "e03e982d-8892-4b91-8d17-7991245dc8cf"
       }
     },
     {
       "name": "05 cut-b-mid-replay-idempotent",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1d015bdd-1be2-4310-af75-c2ac6f4e3037",
-        "txId": "29ae70a0-b606-469e-bc7a-62cf8398c1a9",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:eb5e1dbd-a879-4d03-a58c-b491f19eb6dc",
+        "txId": "6ca5aed6-9e37-473e-9428-fbaf9de28648",
         "tenderRows": 1,
         "txDelta": 1,
         "grand": "27.18",
@@ -100,7 +100,7 @@
       "name": "07 offline-card-slip-gate",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:50a93d70-5456-4aea-b54f-c8aa6f1106fb",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:bc9bc657-a5c9-4a7f-a839-5a192605a0cc",
         "slip": "SBX-E2E-0917",
         "due": 27.18,
         "refusal": "Slip reference required — enter the terminal slip's referenc",
@@ -111,8 +111,8 @@
       "name": "08 card-replay-terminal-ref",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:50a93d70-5456-4aea-b54f-c8aa6f1106fb",
-        "txId": "9012607d-cf56-4377-bb11-a7e92a0b0c22",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:bc9bc657-a5c9-4a7f-a839-5a192605a0cc",
+        "txId": "ee948cf0-8324-47b1-a759-5073df9ee77c",
         "terminal_ref": "SBX-E2E-0917",
         "tenderRow": "card 27.18"
       }
@@ -121,10 +121,10 @@
       "name": "09 poison-hold-then-drain",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:08325326-776b-4178-841b-cc8cab368ba2",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:15013cc9-c0f9-4961-89c5-481f2512652b",
         "attemptsToHold": 3,
         "heldBadgeWhileHeld": true,
-        "drainTx": "f85b8581-30d6-4297-b307-4a7891847278",
+        "drainTx": "c47746a8-0001-49bb-bec8-3a16c315b444",
         "delta": 1,
         "dupInstances": 1,
         "heldAfterDrain": 0
