@@ -6,8 +6,19 @@
  *  - pendingTransactions: checkout payloads queued while offline
  */
 
+import { captureOpPreconditions, type OpType, type OpPreconditions } from "./op-log";
+
 const DB_NAME = "basicuniformpos";
-const DB_VERSION = 2;
+/**
+ * OFF-1 (t_876665e6): v3 — the outbox entry becomes a typed op (ADR-0003
+ * §Op-log). One-way migration only (ADR-0002: versioned one-way schema, a
+ * database at an unexpected shape is REPORTED, never recreated or
+ * downgraded): v2→v3 stamps every legacy pendingTransactions row
+ * `opType:"sale"` (legacy entries were sales by construction) and adds the
+ * `byOpType` index. The storage probe asserts the version at session open;
+ * an old register reading a v3 store degrades loudly, never recreates.
+ */
+const DB_VERSION = 3;
 
 export interface CartDraft {
   key: string;
@@ -48,6 +59,17 @@ export interface PendingTransaction {
   /** Organization id at capture time — lets the reconciler re-derive the key for legacy entries. */
   orgId?: string;
   /**
+   * OFF-1 (t_876665e6): typed op-log discriminant (ADR-0003 §Op-log).
+   * Absent on legacy rows = `sale` (see opTypeOf) — the v3 migration stamps
+   * those explicitly. Unknown tags are legal storage but dead-letter at
+     * dispatch with a structured reason; they are never coerced.
+   */
+  opType?: OpType;
+  /** OFF-1: the exact inputs captured at entry for non-sale ops (return refs/totals, approval burn, Z draft aggregates). */
+  opPayload?: Record<string, unknown>;
+  /** OFF-1: entity versions/stamps captured at enqueue — replay preconditions (op-log.ts). Frozen at capture. */
+  preconditions?: OpPreconditions;
+  /**
    * WEB-9 poison-letter hold: set once attempts reach POISON_ATTEMPTS (or the
    * server refuses the replay permanently). A held entry is operator-visible
    * state, never a silent drop — it leaves the auto-retry rotation until the
@@ -72,8 +94,11 @@ function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      // `oldVersion` rides the versionchange event (spec: IDBVersionChangeEvent);
+      // read it there — portable across browsers and fake-IDB test doubles.
+      const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
       if (!db.objectStoreNames.contains("pendingTransactions")) {
         db.createObjectStore("pendingTransactions", { keyPath: "id" });
       }
@@ -82,6 +107,32 @@ function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains("cartDrafts")) {
         db.createObjectStore("cartDrafts", { keyPath: "key" });
+      }
+      // OFF-1 one-way migration v2→v3: stamp legacy rows as sales, then add
+      // the byOpType index. Runs inside the upgrade transaction — same
+      // atomicity as the rest of the version bump (a partial migration
+      // aborts the upgrade, the old version stays intact, the open fails
+      // loudly; it never half-migrates).
+      if (request.transaction && oldVersion < 3) {
+        const store = request.transaction.objectStore("pendingTransactions");
+        const cursorReq = store.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          const value = cursor.value as Record<string, unknown>;
+          if (value && value.opType === undefined) {
+            value.opType = "sale";
+            cursor.update(value);
+          }
+          cursor.continue();
+        };
+        cursorReq.onerror = () => {
+          /* let the upgrade transaction abort naturally; onerror at open surfaces it */
+        };
+      }
+      const ptx = request.transaction?.objectStore("pendingTransactions");
+      if (ptx && !ptx.indexNames.contains("byOpType")) {
+        ptx.createIndex("byOpType", "opType");
       }
     };
 
@@ -154,6 +205,21 @@ export async function removeCartDraft(key: string): Promise<void> {
   });
 }
 
+/**
+ * OFF-1: enqueue a typed op with its precondition stamps frozen AT ENTRY
+ * (ADR-0003: preconditions are the entry-time state assumptions; the enqueue
+ * put is the durability boundary — same single atomic put, same
+ * ack-only-after-durable rule as the sale path).
+ */
+export async function enqueueTypedOp(entry: Omit<PendingTransaction, "preconditions"> & {
+  opType: Exclude<OpType, "sale" | "no_sale">;
+  opPayload: Record<string, unknown>;
+  preconditionStamps: Omit<OpPreconditions, "capturedAt"> & { capturedAt?: string };
+}): Promise<void> {
+  const { preconditionStamps, ...rest } = entry;
+  await savePendingTransaction({ ...rest, preconditions: captureOpPreconditions(preconditionStamps) });
+}
+
 // ─── Pending transactions ───────────────────────────────────────────
 
 /**
@@ -170,9 +236,14 @@ function notifyOutboxChanged(): void {
 
 export async function savePendingTransaction(txn: PendingTransaction): Promise<void> {
   const db = await openDB();
+  // OFF-1: legacy callers (pre-typed-op enqueue sites) are sales by
+  // construction — stamp the discriminant at the durability boundary so the
+  // byOpType index is total without touching any call site. Explicit
+  // opTypes (including novel ones, until dispatch knows them) pass through.
+  const row: PendingTransaction = txn.opType === undefined ? { ...txn, opType: "sale" } : txn;
   return new Promise((resolve, reject) => {
     const tx = db.transaction("pendingTransactions", "readwrite");
-    tx.objectStore("pendingTransactions").put(txn);
+    tx.objectStore("pendingTransactions").put(row);
     tx.oncomplete = () => {
       notifyOutboxChanged();
       resolve();
