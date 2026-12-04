@@ -22,6 +22,23 @@ import * as stylex from '@stylexjs/stylex';
 import { useEffect, useState } from 'react';
 
 const styles = stylex.create({
+  compareRow: {
+    display: 'flex',
+    gap: 24,
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    margin: 24,
+  },
+  compareCol: {
+    flex: 1,
+    minWidth: 320,
+    margin: 0,
+  },
+  compareHeading: {
+    fontSize: 'var(--text-supporting-size)',
+    color: 'var(--color-text-secondary)',
+    marginBottom: 8,
+  },
   panel: {
     backgroundColor: 'var(--color-background-card)',
     color: 'var(--color-text-primary)',
@@ -62,14 +79,18 @@ function hmrMarker(): string {
   return w.__bpLabHmr;
 }
 
-export default function LabScreen() {
+function LabPanel({
+  scopeClass,
+  heading,
+}: {
+  scopeClass: string;
+  heading: string;
+}) {
   const [taps, setTaps] = useState(0);
-  const [marker, setMarker] = useState('booting');
-  useEffect(() => {
-    setMarker(hmrMarker());
-  }, []);
   return (
-    <main {...stylex.props(styles.panel)} data-testid="lab-root">
+    <div>
+      <div {...stylex.props(styles.compareHeading)}>{heading}</div>
+      <main {...stylex.props(styles.panel)} className={scopeClass} data-testid={`lab-panel-${scopeClass}`}>
       <Text size="sm" color="secondary" data-testid="lab-note">
         BUPOS · Astryx runtime lab (WEB-2) — component marker LAB v1
       </Text>
@@ -86,8 +107,33 @@ export default function LabScreen() {
         clickAction={() => setTaps((t) => t + 1)}
       />
       <Text size="sm" data-testid="lab-taps">
-        taps: {taps} · doc: {marker}
+        taps: {taps}
       </Text>
     </main>
+    </div>
+  );
+}
+
+export default function LabScreen() {
+  const [marker, setMarker] = useState('booting');
+  useEffect(() => {
+    setMarker(hmrMarker());
+  }, []);
+  return (
+    <div data-testid="lab-root">
+      {/*
+        RS-1 (card t_6f17007e): side-by-side old/new review surface.
+        Left = the pre-RS-1 token values pinned by .bp-tokens-legacy
+        (register-tokens.css); right = the live RS-1 theme
+        (light-dark pairs; this frame follows the register mode toggle).
+      */}
+      <div {...stylex.props(styles.compareRow)}>
+        <LabPanel scopeClass="bp-tokens-legacy" heading="OLD — pre-RS-1 tokens (legacy frame)" />
+        <LabPanel scopeClass="" heading="NEW — RS-1 tokens (live theme)" />
+      </div>
+      <Text size="sm" style={{ margin: 24 }} data-testid="lab-note-marker">
+        hmr doc marker: {marker}
+      </Text>
+    </div>
   );
 }
