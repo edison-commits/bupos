@@ -144,7 +144,28 @@ export interface DayProjection {
     ackedSinceCount: number;
     pendingCount: number;
   };
+  /** The op-log delta alone (acked-since + pending). */
+  delta: OpContribution;
+  /** The FULL day-so-far claim: baseline lines (when present) + delta — what the recon ties against the live Z. */
   totals: OpContribution;
+}
+
+/** Lift server Z lines into the contribution monoid (the baseline's share of the day). */
+export function contributionFromServerZ(lines: ServerZLines): OpContribution {
+  const tenderCents: Partial<Record<TenderType, number>> = {};
+  for (const t of lines.tenders ?? []) {
+    if (typeof t.type !== "string" || typeof t.total !== "number" || !Number.isFinite(t.total)) continue;
+    tenderCents[t.type as TenderType] = (tenderCents[t.type as TenderType] ?? 0) + toCents(t.total);
+  }
+  return {
+    salesCount: typeof lines.transactionCount === "number" ? lines.transactionCount : 0,
+    noSaleCount: 0,
+    returnCount: 0,
+    grossCents: typeof lines.gross === "number" ? toCents(lines.gross) : 0,
+    refundedCents: typeof lines.refunded === "number" ? toCents(lines.refunded) : 0,
+    tenderCents,
+    unknownCount: 0,
+  };
 }
 
 export interface DayBaseline {
@@ -167,13 +188,20 @@ export function projectDay(input: {
   pending: readonly OpContribution[];
 }): DayProjection {
   const delta = foldContributions([...input.ackedSince, ...input.pending]);
+  // The day claim = the server's own lines at capture + everything the
+  // register op-log deltas since (acked-since + pending). With no baseline
+  // the delta IS the whole observable day.
+  const totals = input.baseline
+    ? addContributions(contributionFromServerZ(input.baseline.lines), delta)
+    : delta;
   return {
     basis: {
       baselineCapturedAt: input.baseline?.capturedAt ?? null,
       ackedSinceCount: input.ackedSince.length,
       pendingCount: input.pending.length,
     },
-    totals: delta,
+    delta,
+    totals,
   };
 }
 

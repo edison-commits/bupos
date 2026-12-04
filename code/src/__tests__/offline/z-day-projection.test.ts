@@ -25,6 +25,10 @@ import {
   type OpContribution,
 } from "@/lib/offline/z-day";
 
+const EMPTY = {
+  salesCount: 0, noSaleCount: 0, returnCount: 0, grossCents: 0, refundedCents: 0, tenderCents: {}, unknownCount: 0,
+} as const;
+
 /** Deterministic LCG — shuffled orders must be reproducible across runs. */
 function lcg(seed: number): () => number {
   let s = seed >>> 0;
@@ -142,13 +146,13 @@ describe("OFF-3 reconciliation both-directions rows", () => {
   const base = {
     basis: { baselineCapturedAt: null, ackedSinceCount: 0, pendingCount: 0 },
   };
+  const proj = (totals: OpContribution) => ({ ...base, delta: totals, totals });
+  const sale = (grand: number, kind = "cash") =>
+    proj(contributionOf({ totals: { grandTotal: grand }, tenders: [{ type: kind, amount: grand }] }));
 
   it("clean books reconcile ok with zero blocking rows", () => {
     const res = reconcileAgainstServerZ({
-      projection: {
-        ...base,
-        totals: contributionOf({ totals: { grandTotal: 10 }, tenders: [{ type: "cash", amount: 10 }] }),
-      },
+      projection: sale(10),
       serverZ: { transactionCount: 1, gross: 10, refunded: 0, tenders: [{ type: "cash", count: 1, total: 10 }] },
     });
     expect(res.ok).toBe(true);
@@ -157,7 +161,7 @@ describe("OFF-3 reconciliation both-directions rows", () => {
 
   it("server-side money the register cannot source is a blocking row (direction 2)", () => {
     const res = reconcileAgainstServerZ({
-      projection: { ...base, totals: foldContributions([]) },
+      projection: proj({ ...EMPTY, unknownCount: 0 }),
       serverZ: { transactionCount: 2, gross: 40, refunded: 0, tenders: [{ type: "card", count: 2, total: 40 }] },
     });
     expect(res.ok).toBe(false);
@@ -169,10 +173,7 @@ describe("OFF-3 reconciliation both-directions rows", () => {
 
   it("register-claimed money missing from the Z is a blocking row (direction 1)", () => {
     const res = reconcileAgainstServerZ({
-      projection: {
-        ...base,
-        totals: contributionOf({ totals: { grandTotal: 25 }, tenders: [{ type: "cash", amount: 25 }] }),
-      },
+      projection: sale(25),
       serverZ: { transactionCount: 0, gross: 0, refunded: 0, tenders: [] },
     });
     expect(res.ok).toBe(false);
@@ -181,22 +182,44 @@ describe("OFF-3 reconciliation both-directions rows", () => {
 
   it("sub-tolerance drift reconciles clean; over-tolerance blocks", () => {
     const z = (gross: number) => ({ transactionCount: 1, gross, refunded: 0, tenders: [{ type: "cash", count: 1, total: gross }] });
-    const proj = (gross: number) => ({
-      ...base,
-      totals: contributionOf({ totals: { grandTotal: gross }, tenders: [{ type: "cash", amount: gross }] }),
-    });
-    // a half-cent rounding shadow is inside tolerance
-    expect(reconcileAgainstServerZ({ projection: proj(10), serverZ: z(10.004) }).ok).toBe(true);
-    expect(reconcileAgainstServerZ({ projection: proj(10), serverZ: z(10.01) }).ok).toBe(false);
+    // a sub-cent shadow dies in cent rounding; a whole cent is real drift
+    expect(reconcileAgainstServerZ({ projection: sale(10), serverZ: z(10.004) }).ok).toBe(true);
+    expect(reconcileAgainstServerZ({ projection: sale(10), serverZ: z(10.01) }).ok).toBe(false);
     expect(Z_RECON_TOLERANCE).toBe(0.005);
   });
 
   it("refunds tie the refunded line in both directions", () => {
-    const ret = contributionOf({ opType: "return", opPayload: { returnTotal: -5 } });
     const res = reconcileAgainstServerZ({
-      projection: { ...base, totals: ret },
+      projection: proj(contributionOf({ opType: "return", opPayload: { returnTotal: -5 } })),
       serverZ: { transactionCount: 0, gross: 0, refunded: 5, tenders: [] },
     });
     expect(res.rows.find((r) => r.label === "refunded")?.blocking).toBe(false);
+  });
+
+  it("baseline + delta compose the day claim: a rebaselined register reconciles clean against the same Z", () => {
+    // baseline captured with the sale already on it; the register's own delta
+    // is empty -> the merged claim equals the Z, both directions.
+    const z = { transactionCount: 1, gross: 10, refunded: 0, tenders: [{ type: "cash", count: 1, total: 10 }] };
+    const res = reconcileAgainstServerZ({
+      projection: projectDay({
+        baseline: { capturedAt: "2026-12-03T10:00:00.000Z", lines: z },
+        ackedSince: [],
+        pending: [contributionOf({ opType: "z_close_draft", opPayload: {} })],
+      }),
+      serverZ: z,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.blockingCount).toBe(0);
+    // ...and a NEW sale after the baseline shows as exactly one unit of drift
+    const res2 = reconcileAgainstServerZ({
+      projection: projectDay({
+        baseline: { capturedAt: "2026-12-03T10:00:00.000Z", lines: z },
+        ackedSince: [contributionOf({ totals: { grandTotal: 5 }, tenders: [{ type: "cash", amount: 5 }] })],
+        pending: [],
+      }),
+      serverZ: z,
+    });
+    expect(res2.ok).toBe(false);
+    expect(res2.rows.find((r) => r.label === "gross sales")?.diff).toBe(5);
   });
 });
