@@ -62,4 +62,4 @@ The `/register` theme leg asserts the RS-2 slug class `bp-theme-bupos` (`registe
 
 ## OFF-5 finalization pin
 
-- OFF-5 branch tip at my finalization: `web-register/off5-t_6c9aa2a8` = `381f5d06` (worker mid-flight, uncommitted `degradation-matrix.test.ts` et al observed 2026-12-04 ~07:20Z) — see final commit message for the pinned sha/evidence state at handoff.
+- OFF-5 branch tip at my finalization: `web-register/off5-t_6c9aa2a8` = `381f5d06` — worker observed mid-flight twice (2026-12-04 ~07:20Z: 11 dirty files; ~07:45Z: implementation grown — `degradation-matrix.ts`, `offline-surface-gate.tsx` + tests untracked, fresh e2e fail artifacts `e2e-web9/fail-6..12.png` being iterated). No off5 evidence file existed at pin time; **the OFF-5 row of DEPLOY-READINESS §5 must be re-pinned by the gate/merge that lands OFF-5** (its card carries the identical requirement). OFF-6's gates, sizes and rollback facts are independent of OFF-5's sha.
