@@ -8,6 +8,7 @@ import {
 } from "./idb-store";
 import { OP_DEAD_LETTER_REASONS, opTypeOf, serializeOpForReplay, type OpType } from "./op-log";
 import { markZDraftAwaitingReview } from "./z-handoff";
+import { replayTypedOp } from "./typed-replay";
 
 const MAX_RETRY_ATTEMPTS = 10;
 const BASE_DELAY_MS = 1000;
@@ -131,13 +132,37 @@ export async function syncPendingTransactions(): Promise<{
       return;
     }
     if (opType !== "sale" && opType !== "no_sale") {
-      const serialized = serializeOpForReplay(txn);
-      await holdWithReason(
-        txn,
-        serialized.ok
-          ? OP_DEAD_LETTER_REASONS.replayPending(opType)
-          : serialized.reason,
-      );
+      // OFF-2 (t_c83bcb8d): return / approval_consume replay for granted —
+      // the OFF-1 hold-stub is replaced by the shared typed-replay engine
+      // (one POST to the route's typed branches; server revalidates all).
+      // z_close_draft stays a structured hold until OFF-3 lands its replay.
+      // record-retry ≠ charge-retry: the engine performs one attempt and
+      // never re-drives money; committed/duplicate entries leave the queue,
+      // structured refusals hold with the exact server reason.
+      if (opType === "z_close_draft") {
+        const serialized = serializeOpForReplay(txn);
+        await holdWithReason(
+          txn,
+          serialized.ok
+            ? OP_DEAD_LETTER_REASONS.replayPending(opType)
+            : serialized.reason,
+        );
+        return;
+      }
+      const outcome = await replayTypedOp(txn);
+      if (outcome.kind === "committed" || outcome.kind === "duplicate") {
+        await removePendingTransaction(txn.id);
+        synced++;
+      } else if (outcome.kind === "held") {
+        await holdWithReason(txn, outcome.reason);
+      } else {
+        await savePendingTransaction({
+          ...txn,
+          attempts: txn.attempts + 1,
+          lastError: outcome.error,
+        });
+        failed++;
+      }
       return;
     }
     try {
@@ -153,6 +178,29 @@ export async function syncPendingTransactions(): Promise<{
         }),
       });
       if (res.ok) {
+        // OFF-2 (t_c83bcb8d): ack-time receipt cache (see outbox-reconciler).
+        try {
+          const { saveCachedReceipt } = await import("./idb-store");
+          const totals = (txn.totals ?? {}) as { grandTotal?: unknown };
+          const cartItems = (Array.isArray((txn.cart as { items?: unknown[] } | undefined)?.items)
+            ? ((txn.cart as { items: Array<{ productVariantId?: string; bundleId?: string; productName?: string; variantName?: string; quantity?: number; unitPrice?: number; overridePrice?: number }> }).items)
+            : []);
+          void saveCachedReceipt({
+            transactionId: txn.id,
+            soldAt: txn.timestamp,
+            total: typeof totals.grandTotal === "number" ? totals.grandTotal : 0,
+            employeeName: txn.employeeName,
+            lines: cartItems.map((i) => ({
+              variantId: i.productVariantId,
+              bundleId: i.bundleId,
+              name: i.variantName ? `${i.productName ?? ""} — ${i.variantName}` : (i.productName ?? ""),
+              quantity: Number(i.quantity) || 0,
+              unitPrice: i.overridePrice ?? (Number(i.unitPrice) || 0),
+            })),
+          }).catch(() => undefined);
+        } catch {
+          // best-effort
+        }
         await removePendingTransaction(txn.id);
         synced++;
       } else if (res.status === 403) {

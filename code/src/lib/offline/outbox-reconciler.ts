@@ -36,6 +36,7 @@ import {
 } from "./idb-store";
 import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
 import { markZDraftAwaitingReview } from "./z-handoff";
+import { replayTypedOp } from "./typed-replay";
 
 /** Consecutive failed replays before an entry is held for operator eyes. */
 export const POISON_ATTEMPTS = 3;
@@ -146,10 +147,42 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
     // wiring lands with OFF-2). record-retry ≠ charge-retry: no money path
     // runs in this hold. sale/no_sale/legacy fall through.
     const opType = opTypeOf(entry);
-    if (opType === null || opType === "return" || opType === "approval_consume") {
+    if (opType === null) {
+      // Unknown tags dead-letter structurally. record-retry ≠ charge-retry:
+      // nothing here re-drives money — holds are operator-visible state.
+      // return/approval_consume replay through OFF-2's typed engine below;
+      // z_close_draft parks in the OFF-3 handoff above.
       const reason = opType === null ? OP_DEAD_LETTER_REASONS.unknownOpType(entry.opType) : OP_DEAD_LETTER_REASONS.replayPending(opType);
       await savePendingTransaction({ ...entry, attempts: entry.attempts + 1, held: true, lastError: reason });
       result.held++;
+      continue;
+    }
+    if (opType === "return" || opType === "approval_consume") {
+      // OFF-2 (t_c83bcb8d): typed replay through the route's branches — the
+      // OFF-1 hold-stub is gone. FIFO order here is load-bearing: an
+      // approval_consume captured before its sale replays first, so the
+      // sale's burn finds the pending row. record-retry ≠ charge-retry:
+      // one attempt per pass, committed/duplicate remove the entry, the
+      // server's structured refusals hold with the exact reason string.
+      const outcome = await replayTypedOp(entry);
+      if (outcome.kind === "committed") {
+        result.committed++;
+        result.confirmedTransactionIds.push(entry.id);
+        await removeEntry(entry.id);
+      } else if (outcome.kind === "duplicate") {
+        result.resolved++;
+        await removeEntry(entry.id);
+      } else if (outcome.kind === "held") {
+        await savePendingTransaction({ ...entry, attempts: entry.attempts + 1, held: true, lastError: outcome.reason });
+        result.held++;
+      } else {
+        const attempts = entry.attempts + 1;
+        const shouldHold = attempts >= POISON_ATTEMPTS;
+        await savePendingTransaction({ ...entry, attempts, held: entry.held || shouldHold, lastError: outcome.error });
+        if (shouldHold && !entry.held) result.held++;
+        else if (!shouldHold) result.failed++;
+        else result.skippedHeld++;
+      }
       continue;
     }
 
@@ -167,6 +200,31 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
         // action either committed or returned the winner; both leave exactly
         // one transaction for the key — verified by the E2E census).
         result.resolved++;
+      }
+      // OFF-2 (t_c83bcb8d): ack-time receipt cache — the offline return desk's
+      // sale picker source. Best-effort: cache failure never fails the ack.
+      // Totals are the operator's receipt figures; the return replay
+      // rederives the refund from the server row regardless.
+      const ackId = witness && typeof witness === "object" && "transactionId" in witness
+        ? String(witness.transactionId)
+        : null;
+      if (ackId) {
+        const { saveCachedReceipt } = await import("./idb-store");
+        const totals = (entry.totals ?? {}) as { grandTotal?: unknown };
+        const cartItems = (Array.isArray((cart as { items?: unknown[] }).items) ? (cart as { items: Array<{ productVariantId?: string; bundleId?: string; productName?: string; variantName?: string; quantity?: number; unitPrice?: number; overridePrice?: number }> }).items : []);
+        void saveCachedReceipt({
+          transactionId: ackId,
+          soldAt: entry.timestamp,
+          total: typeof totals.grandTotal === "number" ? totals.grandTotal : 0,
+          employeeName: entry.employeeName,
+          lines: cartItems.map((i) => ({
+            variantId: i.productVariantId,
+            bundleId: i.bundleId,
+            name: i.variantName ? `${i.productName ?? ""} — ${i.variantName}` : (i.productName ?? ""),
+            quantity: Number(i.quantity) || 0,
+            unitPrice: i.overridePrice ?? (Number(i.unitPrice) || 0),
+          })),
+        }).catch(() => undefined);
       }
       await removeEntry(entry.id);
     } catch (e) {

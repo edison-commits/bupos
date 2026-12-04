@@ -522,6 +522,96 @@ export async function readProjectionStamps(): Promise<ProjectionStampsView> {
   });
 }
 
+// ── OFF-2 (t_c83bcb8d): op-log read-model caches (ADR-0003 §Offline approvals, §Returns) ──
+// Same store, namespaced keys: the `catalog` object store is the register's
+// key/value projection cache (display/cache only, NEVER a books-of-record —
+// ADR-0003 §Why this shape). No schema bump: OFF-4 owns projection
+// freshness/staleness UX; these caches only need to exist and be wipeable.
+
+/** A server-committed sale as the receipt showed it — the return picker's only source. */
+export interface CachedReceipt {
+  key: string; // `receipt:<transactionId>`
+  transactionId: string;
+  soldAt: string;
+  /** Grand total as issued on the receipt (verbatim-total rule: never locally re-derived). */
+  total: number;
+  employeeName?: string;
+  customerName?: string | null;
+  locationId?: string;
+  lines: Array<{ variantId?: string; bundleId?: string; name: string; quantity: number; unitPrice: number }>;
+}
+
+export const RECEIPT_KEY_PREFIX = "receipt:";
+export const APPROVAL_MATRIX_KEY = "approvalMatrix";
+
+export interface CachedApprovalMatrix {
+  key: string; // `approvalMatrix`
+  thresholds: Record<string, number>;
+  /** approvalMatrixVersionOf(thresholds) — the stamp offline approval ops carry. */
+  version: string;
+  cachedAt: string;
+}
+
+async function putCatalogEntry(key: string, value: unknown): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("catalog", "readwrite");
+    tx.objectStore("catalog").put({ key, ...(value as Record<string, unknown>) });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getCatalogEntry<T>(key: string): Promise<T | null> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("catalog", "readonly");
+    const req = tx.objectStore("catalog").get(key);
+    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Cache a completed sale for the offline return picker. One put, idempotent per transaction id. */
+export async function saveCachedReceipt(receipt: Omit<CachedReceipt, "key">): Promise<void> {
+  await putCatalogEntry(`${RECEIPT_KEY_PREFIX}${receipt.transactionId}`, receipt);
+}
+
+export async function getCachedReceipt(transactionId: string): Promise<CachedReceipt | null> {
+  return getCatalogEntry<CachedReceipt>(`${RECEIPT_KEY_PREFIX}${transactionId}`);
+}
+
+/** All cached receipts, newest first — the offline return picker's sale list. */
+export async function getCachedReceipts(): Promise<CachedReceipt[]> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("catalog", "readonly");
+    const req = tx.objectStore("catalog").getAll();
+    req.onsuccess = () => {
+      const rows = (req.result as Array<Record<string, unknown>> | undefined) ?? [];
+      const receipts = rows
+        .filter((r) => typeof r.key === "string" && r.key.startsWith(RECEIPT_KEY_PREFIX))
+        .map((r) => r as unknown as CachedReceipt)
+        .sort((a, b) => (Date.parse(b.soldAt) || 0) - (Date.parse(a.soldAt) || 0));
+      resolve(receipts);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Session-start cache of the approval matrix + version stamp (probe discipline arrives with OFF-4). */
+export async function cacheApprovalMatrix(thresholds: Record<string, number>, version: string): Promise<void> {
+  await putCatalogEntry(APPROVAL_MATRIX_KEY, {
+    thresholds,
+    version,
+    cachedAt: new Date().toISOString(),
+  });
+}
+
+export async function getCachedApprovalMatrix(): Promise<CachedApprovalMatrix | null> {
+  return getCatalogEntry<CachedApprovalMatrix>(APPROVAL_MATRIX_KEY);
+}
+
 // R46-M3: wipe the cached catalog. Shared POS devices where one
 // cashier logs out and a different-tenant cashier logs in would
 // otherwise serve the previous tenant's products / inventory / prices
@@ -529,9 +619,13 @@ export async function readProjectionStamps(): Promise<ProjectionStampsView> {
 // on logout.
 export async function clearCatalog(): Promise<void> {
   const db = await openDB();
+  // OFF-2: the store now also carries the op-log read-model caches
+  // (receipts for the return picker, the approval-matrix snapshot) — all
+  // tenant-scoped projections, so the logout wipe clears the whole store,
+  // not just the `current` catalog row (R46-M3 cross-tenant rotation).
   return new Promise((resolve, reject) => {
     const tx = db.transaction("catalog", "readwrite");
-    tx.objectStore("catalog").delete("current");
+    tx.objectStore("catalog").clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
