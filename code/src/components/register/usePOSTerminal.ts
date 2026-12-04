@@ -9,7 +9,9 @@ import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
-import { savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, type CartDraft } from "@/lib/offline/idb-store";
+import { savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
+import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
+import { useRouter } from "next/navigation";
 import { useStorageProbeResult, outboxSubstrateOk } from "./storage-probe";
 import { buildCartDraftKey, isRestorableCartDraft, shouldAutosaveCartDraft } from "./cart-autosave";
 import { logTransactionEvent, type TransactionEventType } from "@/app/register/event-action";
@@ -115,6 +117,13 @@ export interface POSTerminalProps {
   storeName?: string;
   receiptHeader?: string;
   receiptFooter?: string;
+  /**
+   * OFF-4 (t_c2f4fd33): the customer-display surface config, projected into
+   * the local snapshot with its own freshness stamp. Optional — consumers
+   * that do not carry it simply leave the section unstamped (probe records
+   * null; the staleness UI never invents a freshness).
+   */
+  customerDisplay?: { displayName?: string; welcomeText?: string; idleMessage?: string } | null;
 }
 
 export type Screen = "selling" | "tender" | "receipt";
@@ -176,6 +185,7 @@ export function usePOSTerminal({
   storeName,
   receiptHeader,
   receiptFooter,
+  customerDisplay,
 }: POSTerminalProps) {
   // Stable device ID for distributed register locking.
   // Prefer the ID stored in the register session (set at login), otherwise
@@ -282,6 +292,41 @@ export function usePOSTerminal({
   // keyed entries via the checkout action; dual-driving one queue from two
   // engines is how state lies.
   const { isOnline } = useOnlineStatus({ autoSync: false });
+
+  // ── OFF-4 (t_c2f4fd33): read-model freshness + forced-resync gate ─────────
+  // The capture time of the live snapshot, as written by the cache effect
+  // below (and seeded from disk on mount so a remounted hook still knows how
+  // old the projection is). The price-sensitive flows (price override, promo
+  // apply) consult the gate on entry: stale + online => ONE background
+  // revalidation attempt per cooldown, then proceed — the gate never blocks
+  // (ADR-0002 §matrix: the server re-prices at replay).
+  const router = useRouter();
+  const capturedAtRef = useRef<string | null>(null);
+  const lastResyncAtRef = useRef<number>(0);
+  useEffect(() => {
+    if (capturedAtRef.current) return;
+    let cancelled = false;
+    getCachedCatalog()
+      .then((snap) => {
+        if (!cancelled && snap) {
+          capturedAtRef.current = snap.catalogStamp?.capturedAt ?? snap.cachedAt ?? null;
+        }
+      })
+      .catch(() => { /* no snapshot yet — the cache effect will stamp one */ });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const maybeAttemptPriceResync = useCallback(() => {
+    const capturedAt = capturedAtRef.current;
+    const { level } = classifyFreshness(capturedAt ? { capturedAt, sourceVersion: "" } : null, Date.now());
+    const decision = gatePriceSensitiveResync({ level, isOnline });
+    const now = Date.now();
+    if (decision.attemptResync && now - lastResyncAtRef.current >= RESYNC_COOLDOWN_MS) {
+      lastResyncAtRef.current = now;
+      router.refresh();
+    }
+  }, [isOnline, router]);
   // WEB-9 degraded-mode gate (ADR-0002 rules 1+5, "loud degraded modes"): the
   // WEB-4 storage probe decides whether an offline sale may be QUEUED. No
   // durable queue => no offline promises: with a degraded store the offline
@@ -421,16 +466,37 @@ export function usePOSTerminal({
   useEffect(() => {
     if (typeof window === "undefined" || !("indexedDB" in window)) return;
     const handle = setTimeout(() => {
+      // OFF-4: every section is stamped at capture — capturedAt (when) +
+      // sourceVersion (which server snapshot: entity count + newest
+      // updatedAt; content hash for the config section). The session-open
+      // probe and the staleness banner read these; nothing recomputes them.
+      const capturedAt = new Date().toISOString();
+      capturedAtRef.current = capturedAt;
       cacheCatalog({
         products: products as unknown[],
         variants: variants as unknown[],
         categories: categories as unknown[],
         inventory: inventory as unknown[],
-        cachedAt: new Date().toISOString(),
+        customers: customers as unknown[],
+        customerDisplay: customerDisplay ?? null,
+        cachedAt: capturedAt,
+        catalogStamp: {
+          capturedAt,
+          sourceVersion: sourceVersionFor([
+            ...(products as { updatedAt?: string }[]),
+            ...(variants as { updatedAt?: string }[]),
+            ...(categories as { updatedAt?: string }[]),
+            ...(inventory as { updatedAt?: string }[]),
+          ]),
+        },
+        customerStamp: { capturedAt, sourceVersion: sourceVersionFor(customers as { updatedAt?: string }[]) },
+        ...(customerDisplay
+          ? { customerDisplayStamp: { capturedAt, sourceVersion: sourceVersionOfJson(customerDisplay) } }
+          : {}),
       }).catch(() => { /* indexedDB not available */ });
     }, 2000);
     return () => clearTimeout(handle);
-  }, [products, variants, categories, inventory]);
+  }, [products, variants, categories, inventory, customers, customerDisplay]);
 
   // Broadcast cart state to customer-facing display
   useEffect(() => {
@@ -717,6 +783,9 @@ export function usePOSTerminal({
   // ─── Promo Code ────────────────────────────────────
 
   const handlePromoApply = useCallback((promo: PromoCode, discountAmount: number) => {
+    // OFF-4: price-sensitive entry — stale projection + online => one
+    // background revalidation attempt; NEVER a block (gate is proceed-always).
+    maybeAttemptPriceResync();
     // free_item promos add a $0 cart line for the configured variant
     // (requires `freeVariantId` set on the promo — DB CHECK enforces
     // this). Every other type applies as a cart-level fixed discount.
@@ -761,13 +830,15 @@ export function usePOSTerminal({
       promo_type: promo.type,
       discount_amount: discountAmount.toFixed(2),
     });
-  }, [cart.id, logEvent, variants, products]);
+  }, [cart.id, logEvent, variants, products, maybeAttemptPriceResync]);
 
   // ─── Price Override ──────────────────────────────────
 
   const handlePriceOverrideRequest = useCallback((lineItemId: string) => {
+    // OFF-4: price-sensitive entry — same proceed-always resync gate.
+    maybeAttemptPriceResync();
     setPriceOverrideLineId(lineItemId);
-  }, []);
+  }, [maybeAttemptPriceResync]);
 
   const handlePriceOverrideConfirm = useCallback((lineItemId: string, newPrice: number) => {
     const item = cart.items.find((i) => i.id === lineItemId);

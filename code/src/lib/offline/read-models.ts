@@ -140,6 +140,9 @@ export interface ResyncGateDecision {
   why: string;
 }
 
+/** Minimum spacing between gate-triggered revalidations (caller enforced). */
+export const RESYNC_COOLDOWN_MS = 60_000;
+
 /**
  * The price-sensitive flows (price override, promo apply) consult this gate on
  * entry: with a stale-or-older projection AND a live link, they attempt one
