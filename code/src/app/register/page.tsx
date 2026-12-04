@@ -207,6 +207,11 @@ export default async function RegisterPage({
                 storeName={store.organization.name}
                 receiptHeader={store.organization.receiptHeader}
                 receiptFooter={store.organization.receiptFooter}
+                customerDisplay={{
+                  displayName: store.organization.customerDisplayDisplayName,
+                  welcomeText: store.organization.customerDisplayWelcomeText,
+                  idleMessage: store.organization.customerDisplayIdleMessage,
+                }}
                 commitNotice={error}
               />
             ) : undefined

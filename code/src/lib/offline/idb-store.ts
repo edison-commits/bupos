@@ -400,7 +400,8 @@ export async function cacheCatalog(catalog: CachedCatalog): Promise<void> {
  */
 export interface CustomerDisplayBrandingRecord {
   key: "customerDisplayBranding";
-  branding: { displayName?: string; welcomeText?: string; idleMessage?: string };
+  /** The full display branding shape (customer-display.tsx CustomerDisplayBranding). */
+  branding: { displayName?: string; welcomeText?: string; idleMessage?: string; accentColor?: string };
   stamp: { capturedAt: string; sourceVersion: string };
 }
 

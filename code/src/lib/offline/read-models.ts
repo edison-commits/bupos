@@ -83,7 +83,8 @@ export interface Freshness {
   operatorLine: string;
 }
 
-function humanAge(ageHours: number): string {
+/** Human age phrase shared with the banner's per-section meta line. */
+export function agePhrase(ageHours: number): string {
   if (ageHours < 1) return "less than an hour ago";
   if (ageHours < 48) return `${ageHours} hour${ageHours === 1 ? "" : "s"} ago`;
   const days = Math.floor(ageHours / 24);
@@ -113,13 +114,13 @@ export function classifyFreshness(stamp: ProjectionStamp | null | undefined, now
     return {
       level: "aging",
       ageHours,
-      operatorLine: `Prices and customer details were last refreshed ${humanAge(ageHours)}. The till re-checks them against the server when a sale commits — no action needed.`,
+      operatorLine: `Prices and customer details were last refreshed ${agePhrase(ageHours)}. The till re-checks them against the server when a sale commits — no action needed.`,
     };
   }
   return {
     level: "stale",
     ageHours,
-    operatorLine: `This register has not refreshed prices or customer details for ${humanAge(ageHours)}. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.`,
+    operatorLine: `This register has not refreshed prices or customer details for ${agePhrase(ageHours)}. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.`,
   };
 }
 

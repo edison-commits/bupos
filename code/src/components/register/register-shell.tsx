@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import './register-shell.css';
 
 import { StorageDegradedBanner, StorageProbeProvider, StorageProbeStateTag } from './storage-probe';
+import { StalenessBanner } from './staleness-banner';
 import { KeycapStrip, RegisterStatusPill, ShellClock } from './shell-chrome';
 
 /**
@@ -49,6 +50,8 @@ export default function RegisterShell({
           </div>
         </header>
         <StorageDegradedBanner />
+        {/* OFF-4: read-model staleness in operator language — informs, never blocks. */}
+        <StalenessBanner />
         <main className="bp-shell__content">{children}</main>
         <footer className="bp-shell__footer">
           <KeycapStrip />

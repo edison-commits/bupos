@@ -5,6 +5,8 @@ import type { Cart, CartTotals } from "@/lib/cart/types";
 import { computeTotals, createCart } from "@/lib/cart/cart";
 import { CustomerDisplay, type CustomerDisplayBranding } from "@/components/register/customer-display";
 import { displayMessageSchema } from "@/lib/validation/display-message";
+import { cacheCustomerDisplayBranding } from "@/lib/offline/idb-store";
+import { sourceVersionOfJson } from "@/lib/offline/read-models";
 
 interface CustomerDisplayClientProps {
   storeName: string;
@@ -30,6 +32,20 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [exchangeCredit, setExchangeCredit] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"pending" | "processing" | "complete">("pending");
+
+  // OFF-4 (t_c2f4fd33): the display's config is a projected read model like
+  // any other — stamped (capturedAt + content-hash sourceVersion) at capture
+  // into the register IDB so the session-open honesty probe's census covers
+  // this surface too. Fire-and-forget: a display that never opens simply has
+  // no row (the probe records null, it never invents one).
+  useEffect(() => {
+    if (typeof window === "undefined" || !("indexedDB" in window) || !branding) return;
+    const capturedAt = new Date().toISOString();
+    cacheCustomerDisplayBranding({
+      branding,
+      stamp: { capturedAt, sourceVersion: sourceVersionOfJson(branding) },
+    }).catch(() => { /* indexedDB unavailable — the probe reports the substrate */ });
+  }, [branding]);
 
   useEffect(() => {
     // Listen for cart updates from the POS terminal via BroadcastChannel
