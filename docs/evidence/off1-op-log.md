@@ -14,6 +14,8 @@ Worker workspace: `/srv/hermes/home/kanban/workspaces/t_876665e6/work` (clone of
 | `5c823c3` | outbox panel: mixed-type queue rows (type badge `data-op-type`, amount-if-any, age) |
 | `b643863` | typed dispatch both lanes (sync-service + reconciler) + route structured unknown-type 400 + schema `opType` passthrough + dispatch pins |
 | `38dab7b` | test hygiene (tsc/eslint), no behavior change |
+| `2872926` | e2e run artifacts (branch-run receipts) |
+| `771ca9f` | mixed-type queue render pin (server-render; panel invents no state) |
 
 ## 1. Schema diff (public APIs extended, none reworked)
 
@@ -53,8 +55,8 @@ Store census:
 | --- | --- |
 | `npm run typecheck` (`tsc --noEmit`) | rc0, 0 errors |
 | `npm run lint` (eslint) | rc0, 0 warnings (repo baseline) |
-| focused: `op-log-substrate` + `op-log-dispatch` + `web9-outbox` + `offline/*` + `api/offline-sync-payload` | 56/56 rc0 |
-| FULL `vitest run` | **118 files / 1559 tests passed**, rc0 |
+| focused: `op-log-substrate` + `op-log-dispatch` + `outbox-panel-render` + `web9-outbox` + `offline/*` + `api/offline-sync-payload` | 58/58 rc0 |
+| FULL `vitest run` | **119 files / 1561 tests passed**, rc0 (incl. the mixed-type panel render pin, `outbox-panel-render.test.tsx`) |
 | adversarial corpus | included in the full run (`src/__tests__/adversarial/**`) — green as-is; **no re-anchor needed**: no touched shape broke an oracle (the single oracle change is the documented substrate version re-anchor above) |
 
 E2E (prod build `next build` rc0 on the branch; sandbox PG `code-postgres-1`/`bupos_test` :54329, org `5a1b…001`; server per `e2e-web8/serve.sh` / driver-managed):
