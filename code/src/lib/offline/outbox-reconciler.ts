@@ -34,8 +34,12 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
+<<<<<<< HEAD
 import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
 import { markZDraftAwaitingReview } from "./z-handoff";
+=======
+import { OP_DEAD_LETTER_REASONS, DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
+>>>>>>> b06800f2 (off2: register reachability — the routed /register surface (SellScreen) now raises the offline approval pad + offline return desk (link-gated, same hook state; session-start matrix cache moved to the surface that mounts), and the WEB-9 sale-lane hold classifies the checkout stock refusal to the structured stock_exhausted dead-letter so the row resolution UI engages (ADR-0003 acc.3; record-retry != charge-retry))
 import { replayTypedOp } from "./typed-replay";
 
 /** Consecutive failed replays before an entry is held for operator eyes. */
@@ -229,6 +233,17 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
       await removeEntry(entry.id);
     } catch (e) {
       const { reason, redirectRefusal } = refusalReasonFromError(e);
+      // OFF-2 (t_c83bcb8d): checkout-action's stock refusal is the route's
+      // `stock_exhausted` dead-letter in server-action clothing (the WEB-9
+      // replay seam — the redirect carries only the operator-facing text).
+      // Hold with the STRUCTURED reason verbatim so the outbox row's
+      // resolution UI — keyed on the exact DEAD_LETTER_REASONS strings —
+      // engages exactly as it does for the typed lanes (ADR-0003 acc. 3).
+      // record-retry != charge-retry: classification only, no re-drive.
+      const structuredReason =
+        redirectRefusal && /^Insufficient inventory for SKU /.test(reason)
+          ? DEAD_LETTER_REASONS.stockExhausted
+          : reason;
       const attempts = entry.attempts + 1;
       const shouldHold = redirectRefusal || attempts >= POISON_ATTEMPTS;
       await savePendingTransaction({
@@ -237,7 +252,7 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
         // held entries were skipped above, so entry.held is falsy here — the
         // hold flag is decided solely by this failure's classification.
         held: shouldHold,
-        lastError: reason,
+        lastError: structuredReason,
       });
       if (shouldHold) result.held++;
       else result.failed++;

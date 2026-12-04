@@ -35,6 +35,10 @@ import { BpTouchInput } from "./bp-touch-input";
 import { LineDiscountModal } from "./line-discount-modal";
 import { VoidReasonModal } from "./void-reason-modal";
 import { ApprovalModal } from "./approval-modal";
+import { OfflineApprovalPad } from "./offline-approval-pad";
+import { OfflineReturnModal } from "./offline-return-modal";
+import { cacheApprovalMatrix } from "@/lib/offline/idb-store";
+import { approvalMatrixVersionOf } from "@/lib/config/approval-matrix-version";
 import { PaymentPad } from "./payment-pad";
 import { ReceiptStub } from "./receipt-stub";
 import { ReturnDesk } from "./return-desk";
@@ -122,6 +126,19 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   const [scanText, setScanText] = useState("");
   const [filterText, setFilterText] = useState("");
   const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
+  // OFF-2 (t_c83bcb8d): session-start cache of the approval matrix + version
+  // stamp — same discipline as POSTerminal. /register mounts SellScreen, so
+  // THIS is the surface whose cache the offline pad consumes against
+  // (ADR-0003 §Offline approvals).
+  const cachedMatrixRef = useRef(false);
+  useEffect(() => {
+    if (cachedMatrixRef.current || !approvalThresholds) return;
+    cachedMatrixRef.current = true;
+    void cacheApprovalMatrix(
+      approvalThresholds as unknown as Record<string, number>,
+      approvalMatrixVersionOf(approvalThresholds),
+    ).catch(() => undefined);
+  }, [approvalThresholds]);
   // Server-refusal notice (checkout redirects with ?error=…). Local dismiss so
   // the cashier can clear it without a navigation.
   const [commitNoticeDismissed, setCommitNoticeDismissed] = useState(false);
@@ -626,13 +643,24 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         );
       })()}
 
-      {approvalRequest && (
-        <ApprovalModal
-          request={approvalRequest}
-          onApproved={handleApprovalResult}
-          onDenied={wrapApproval(handleApprovalDenied)}
-        />
-      )}
+      {approvalRequest &&
+        (isOnline ? (
+          <ApprovalModal
+            request={approvalRequest}
+            onApproved={handleApprovalResult}
+            onDenied={wrapApproval(handleApprovalDenied)}
+          />
+        ) : (
+          // OFF-2 (t_c83bcb8d): offline, the pad consumes against the matrix
+          // cached at session start and queues the approval_consume op
+          // (ADR-0003 §Offline approvals; G8 amended — same button, the
+          // lane choice follows the live link).
+          <OfflineApprovalPad
+            request={approvalRequest}
+            onApproved={handleApprovalResult}
+            onDenied={wrapApproval(handleApprovalDenied)}
+          />
+        ))}
 
       {(error || commitNotice) && (
         <div className="bp-errtoast" role="alert" data-testid="sell-error" data-source={error ? "action" : "commit"}>
@@ -669,6 +697,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         />
       )}
 
+<<<<<<< HEAD
       {showZDraft && (
         <ZDraftPanel
           cashierName={employee.displayName}
@@ -688,6 +717,28 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           onCommitted={handleReturnCommitted}
         />
       )}
+=======
+      {returnDeskOpen &&
+        (isOnline ? (
+          <ReturnDesk
+            open
+            onClose={closeReturnDesk}
+            scopeKey={`${registerSession.id}:${employee.id}`}
+            cartItems={cart.items}
+            cartTotals={totals}
+            cartExchangeable={cartExchangeable}
+            onCommitted={handleReturnCommitted}
+          />
+        ) : (
+          // OFF-2 (t_c83bcb8d): offline, the return desk runs on the op-log —
+          // cached receipts in, queued `return` op out; server authority at replay.
+          <OfflineReturnModal
+            isManagerRole={employee.roleKey === "manager" || employee.roleKey === "owner"}
+            onQueued={closeReturnDesk}
+            onCancel={closeReturnDesk}
+          />
+        ))}
+>>>>>>> b06800f2 (off2: register reachability — the routed /register surface (SellScreen) now raises the offline approval pad + offline return desk (link-gated, same hook state; session-start matrix cache moved to the surface that mounts), and the WEB-9 sale-lane hold classifies the checkout stock refusal to the structured stock_exhausted dead-letter so the row resolution UI engages (ADR-0003 acc.3; record-retry != charge-retry))
 
       {/* WEB-8 G2: void reason capture (receipt stub) */}
       {voidSaleOpen && (
