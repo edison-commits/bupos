@@ -158,6 +158,10 @@ function NumKey({
     <button
       type="button"
       onClick={onPress}
+      // OFF-3: stable driver hook for e2e (drawer-count entry et al) — the
+      // payment pad's pad-key-* ids are a different component; this is the
+      // shared virtual numpad.
+      data-testid={`numpad-key-${label}`}
       className={`${base} ${size} ${colors} ${fontSize} ${span} ${rowSpan}`}
     >
       {label}
