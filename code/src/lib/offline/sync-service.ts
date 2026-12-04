@@ -132,23 +132,13 @@ export async function syncPendingTransactions(): Promise<{
       return;
     }
     if (opType !== "sale" && opType !== "no_sale") {
-      // OFF-2 (t_c83bcb8d): return / approval_consume replay for granted —
-      // the OFF-1 hold-stub is replaced by the shared typed-replay engine
-      // (one POST to the route's typed branches; server revalidates all).
-      // z_close_draft stays a structured hold until OFF-3 lands its replay.
+      // OFF-2 (t_c83bcb8d): return / approval_consume replay — the OFF-1
+      // hold-stub is replaced by the shared typed-replay engine (one POST to
+      // the route's typed branches; server revalidates all). z_close_draft
+      // never reaches here: the OFF-3 handoff above owns it.
       // record-retry ≠ charge-retry: the engine performs one attempt and
       // never re-drives money; committed/duplicate entries leave the queue,
       // structured refusals hold with the exact server reason.
-      if (opType === "z_close_draft") {
-        const serialized = serializeOpForReplay(txn);
-        await holdWithReason(
-          txn,
-          serialized.ok
-            ? OP_DEAD_LETTER_REASONS.replayPending(opType)
-            : serialized.reason,
-        );
-        return;
-      }
       const outcome = await replayTypedOp(txn);
       if (outcome.kind === "committed" || outcome.kind === "duplicate") {
         await removePendingTransaction(txn.id);

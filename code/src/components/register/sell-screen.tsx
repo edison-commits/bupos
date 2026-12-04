@@ -697,7 +697,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         />
       )}
 
-<<<<<<< HEAD
       {showZDraft && (
         <ZDraftPanel
           cashierName={employee.displayName}
@@ -717,7 +716,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           onCommitted={handleReturnCommitted}
         />
       )}
-=======
+
       {returnDeskOpen &&
         (isOnline ? (
           <ReturnDesk
@@ -738,7 +737,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             onCancel={closeReturnDesk}
           />
         ))}
->>>>>>> b06800f2 (off2: register reachability — the routed /register surface (SellScreen) now raises the offline approval pad + offline return desk (link-gated, same hook state; session-start matrix cache moved to the surface that mounts), and the WEB-9 sale-lane hold classifies the checkout stock refusal to the structured stock_exhausted dead-letter so the row resolution UI engages (ADR-0003 acc.3; record-retry != charge-retry))
 
       {/* WEB-8 G2: void reason capture (receipt stub) */}
       {voidSaleOpen && (

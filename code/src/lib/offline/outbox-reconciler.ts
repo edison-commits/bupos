@@ -34,12 +34,8 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
-<<<<<<< HEAD
-import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
-import { markZDraftAwaitingReview } from "./z-handoff";
-=======
 import { OP_DEAD_LETTER_REASONS, DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
->>>>>>> b06800f2 (off2: register reachability — the routed /register surface (SellScreen) now raises the offline approval pad + offline return desk (link-gated, same hook state; session-start matrix cache moved to the surface that mounts), and the WEB-9 sale-lane hold classifies the checkout stock refusal to the structured stock_exhausted dead-letter so the row resolution UI engages (ADR-0003 acc.3; record-retry != charge-retry))
+import { markZDraftAwaitingReview } from "./z-handoff";
 import { replayTypedOp } from "./typed-replay";
 
 /** Consecutive failed replays before an entry is held for operator eyes. */
