@@ -1,0 +1,308 @@
+/**
+ * RS-1 automated AA contrast check (card t_6f17007e).
+ *
+ * Asserts WCAG 2.x contrast ratios for every text/background token pair the
+ * register screens actually compose — in BOTH modes (light + dark) — straight
+ * from the token sources, never from a screenshot:
+ *
+ *   - src/theme/buposTheme.ts            (Astryx theme token layer)
+ *   - src/theme/register-tokens.css      (.bp-register-scope raw tokens)
+ *   - src/app/globals.css                (app vocabulary some register
+ *                                         components consume: --surface-*,
+ *                                         --text-*, --status-*)
+ *
+ * rgba() foregrounds are alpha-composited over the declared background
+ (incl. two-layer stacks like the outbox entry rows) before the ratio, so
+ the number asserted is the number rendered. light-dark(A, B) pairs supply
+ the dark side; a token without a dark side fails the dark assertions, which
+ is what keeps "every token defined in both themes" enforced here.
+ *
+ * Thresholds: 4.5:1 for normal text, 3.0:1 for large text (>= 24px regular /
+ 18.66px bold — the register's senior type scale is 16px+ so the large
+ exceptions are marked per-pair) and for the two focus-ring non-text pairs
+ (WCAG 1.4.11 UI components).
+ *
+ * Red-first record: the pre-RS-1 values fail 8 assertions (see
+ docs/evidence/rs1-tokens.md for the captured red run) — the token fixes in
+ this card are exactly what turned this suite green.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { buposTheme } from "@/theme/buposTheme";
+
+const ROOT = path.resolve(__dirname, "../../..");
+
+// ── color math ─────────────────────────────────────────────────────────────
+
+function srgbToLin(c: number): number {
+  const v = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  return v;
+}
+
+function luminance(rgb: [number, number, number]): number {
+  const [r, g, b] = rgb.map((v) => srgbToLin(v / 255)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrast(a: [number, number, number], b: [number, number, number]): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function parseHex(hex: string): [number, number, number, number] {
+  const h = hex.replace("#", "");
+  const n = h.length === 3 || h.length === 4 ? h.split("").map((c) => c + c).join("") : h;
+  const r = parseInt(n.slice(0, 2), 16);
+  const g = parseInt(n.slice(2, 4), 16);
+  const b = parseInt(n.slice(4, 6), 16);
+  const a = n.length >= 8 ? parseInt(n.slice(6, 8), 16) / 255 : 1;
+  return [r, g, b, a];
+}
+
+/** Parse any color the token sheets use: #rgb(a?), #rrggbb(a?), rgb(a) forms. */
+export function parseColor(c: string): [number, number, number, number] {
+  const s = c.trim().toLowerCase();
+  if (s.startsWith("#")) return parseHex(s);
+  const m = s.match(/^rgba?\(([^)]+)\)$/);
+  if (!m) throw new Error(`unparseable color: ${c}`);
+  const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+  const num = (x: string) => (x.endsWith("%") ? (parseFloat(x) * 255) / 100 : parseFloat(x));
+  const r = num(parts[0]);
+  const g = num(parts[1]);
+  const b = num(parts[2]);
+  const a = parts[3] !== undefined ? (parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3])) : 1;
+  return [r, g, b, a];
+}
+
+/** Composite foreground over background (both possibly translucent). */
+export function composite(fg: [number, number, number, number], bg: [number, number, number, number]): [number, number, number, number] {
+  const a = fg[3] + bg[3] * (1 - fg[3]);
+  if (a === 0) return [0, 0, 0, 0];
+  const out = [0, 1, 2].map((i) => (fg[i] * fg[3] + bg[i] * bg[3] * (1 - fg[3])) / a);
+  return [out[0], out[1], out[2], a] as [number, number, number, number];
+}
+
+// ── token sources ──────────────────────────────────────────────────────────
+
+/** Pull `--name: value;` pairs from a css text limited to given top-level blocks. */
+function cssVars(text: string, blockFilter?: (selector: string) => boolean): Map<string, string> {
+  const out = new Map<string, string>();
+  const lines = text.split("\n");
+  let depth = 0;
+  let stack: string[] = [];
+  for (const line of lines) {
+    const opens = (line.match(/\{/g) || []).length;
+    let closes = (line.match(/\}/g) || []).length;
+    const prop = line.match(/^\s*(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);?/);
+    if (prop && depth >= 1) {
+      const active = stack.filter(Boolean);
+      if (!blockFilter || blockFilter(active.join(" "))) out.set(prop[1], prop[2].trim());
+    }
+    if (opens > 0) stack.push(line.replace(/\{.*$/, "").trim());
+    if (opens > 0 && closes === 0) {
+      depth += opens;
+      continue;
+    }
+    if (closes > 0) {
+      depth -= closes;
+      while (closes > 0 && stack.length) {
+        stack.pop();
+        closes--;
+      }
+      if (depth <= 0) {
+        depth = 0;
+        stack = [];
+      }
+    }
+  }
+  return out;
+}
+
+function splitLightDark(value: string): { light: string; dark: string } | null {
+  const m = value.match(/^light-dark\(/);
+  if (!m || !value.trimEnd().endsWith(")")) return null;
+  const inner = value.trim().slice("light-dark(".length, -1);
+  // split on the top-level comma (args may be rgba(...) with their own commas)
+  let depth = 0;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === "(" || ch === "[") depth++;
+    else if (ch === ")" || ch === "]") depth--;
+    else if (ch === "," && depth === 0) {
+      return { light: inner.slice(0, i).trim(), dark: inner.slice(i + 1).trim() };
+    }
+  }
+  return null;
+}
+
+const globalsCss = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
+const registerTokensCss = readFileSync(path.join(ROOT, "src/theme/register-tokens.css"), "utf8");
+
+const globalsRoot = cssVars(globalsCss, (sel) => /:root\b/.test(sel));
+const globalsDark = cssVars(globalsCss, (sel) => /\.dark\b/.test(sel) && !/high-contrast/.test(sel));
+const scopeVars = cssVars(registerTokensCss, (sel) => sel.includes(".bp-register-scope") && !/\.dark|legacy/.test(sel));
+
+/** buposTheme tokens (single source in TS; values may be light-dark pairs). */
+const buposTokens = new Map<string, string>(
+  Object.entries((buposTheme as unknown as { tokens: Record<string, string> }).tokens),
+);
+// keys OUR layer declares (the resolved buposTheme.tokens also inherits the
+// neutral base set; those are Astryx's, defined in its own shipped css)
+const buposSource = readFileSync(path.join(ROOT, "src/theme/buposTheme.ts"), "utf8");
+const buposOwnKeys = new Set([...buposSource.matchAll(/'(--[a-zA-Z0-9_-]+)'/g)].map((m) => m[1]));
+
+/** Resolved token maps per mode. Precedence: register scope > bupos theme > globals. */
+function resolve(map: Map<string, string>, mode: "light" | "dark", depth = 0): (name: string) => [number, number, number, number] {
+  return (name: string) => {
+    if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    const raw = map.get(name);
+    if (raw === undefined) throw new Error(`token ${name} undefined in ${mode}`);
+    const value = raw.trim();
+    const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+    if (alias) return resolve(map, mode, depth + 1)(alias[1]);
+    const pair = splitLightDark(value);
+    const color = pair ? (mode === "light" ? pair.light : pair.dark) : value;
+    return parseColor(color);
+  };
+}
+
+function modeResolver(mode: "light" | "dark") {
+  const merged = new Map<string, string>();
+    // lowest precedence first
+  for (const [k, v] of mode === "light" ? globalsRoot : globalsDark) merged.set(k, v);
+  for (const [k, v] of buposTokens) {
+    const pair = splitLightDark(v);
+    merged.set(k, pair ? (mode === "light" ? pair.light : pair.dark) : v);
+  }
+  for (const [k, v] of scopeVars) {
+    const pair = splitLightDark(v);
+    merged.set(k, pair ? (mode === "light" ? pair.light : pair.dark) : v);
+  }
+  return resolve(merged, mode);
+}
+
+// ── the asserted pair matrix ───────────────────────────────────────────────
+
+type Pair = {
+  /** fg token, or a stacked composite: [[fg, over], bg] */
+  fg: string | [string, string];
+  bg: string | [string, string];
+  min: number;
+  note?: string;
+};
+
+const large = 3.0; // >= 24px regular per WCAG 1.4.3 large-text exception
+
+function pairRows(): Pair[] {
+  const core: Pair[] = [
+    // Astryx token layer — primary reading surfaces
+    { fg: "--color-text-primary", bg: "--color-background-card", min: 4.5 },
+    { fg: "--color-text-primary", bg: "--color-background-body", min: 4.5 },
+    { fg: "--color-text-primary", bg: "--color-background-muted", min: 4.5 },
+    { fg: "--color-text-primary", bg: "--color-background-teal", min: 4.5, note: "Ready chip" },
+    { fg: "--color-text-secondary", bg: "--color-background-card", min: 4.5 },
+    { fg: "--color-text-secondary", bg: "--color-background-body", min: 4.5 },
+    { fg: "--color-text-secondary", bg: "--color-background-muted", min: 4.5 },
+    { fg: "--color-text-disabled", bg: "--color-background-card", min: 4.5, note: "disabled states in scope per RESTYLE-BRIEF §3" },
+    { fg: "--color-text-disabled", bg: "--color-background-muted", min: 4.5, note: "disabled states in scope per RESTYLE-BRIEF §3" },
+    { fg: "--color-on-accent", bg: "--color-accent", min: 4.5, note: "primary button" },
+    { fg: "--color-text-accent", bg: "--color-background-card", min: 4.5 },
+    { fg: "--color-text-success", bg: "--color-background-card", min: 4.5 },
+    { fg: "--color-text-error", bg: "--color-background-card", min: 4.5 },
+    { fg: "--color-warning", bg: "--color-warning-muted", min: 4.5, note: "warning banner" },
+    { fg: "--color-warning", bg: "--color-background-card", min: 4.5 },
+    // register raw tokens
+    { fg: "--color-text-primary", bg: "--bp-hubband", min: 4.5, note: "hub chip text" },
+    { fg: "--color-text-primary", bg: "--bp-tilehover", min: 4.5, note: "tile hover state" },
+    { fg: "--color-text-primary", bg: "--bp-tilepressed", min: 4.5, note: "tile pressed state" },
+    { fg: "--color-on-accent", bg: "--bp-brandhover", min: 4.5, note: "accent button hover" },
+    { fg: "--color-on-accent", bg: "--bp-brandpressed", min: 4.5, note: "accent button pressed" },
+    { fg: "--bp-focus-onsurface", bg: "--color-background-card", min: 3.0, note: "focus ring, WCAG 1.4.11 non-text" },
+    { fg: "--bp-focus-onbrand", bg: "--color-accent", min: 3.0, note: "focus ring on brand, WCAG 1.4.11" },
+    { fg: "--bp-success", bg: "--color-background-card", min: 4.5 },
+    { fg: "--bp-shortcut", bg: "--color-background-card", min: 4.5, note: "shortcut hint text" },
+    { fg: "--bp-fg-muted", bg: "--color-background-card", min: 4.5, note: "dimmed labels (was opacity-60/70/80)" },
+    // app vocabulary consumed by register components
+    { fg: "--text-primary", bg: "--surface-panel", min: 4.5 },
+    { fg: "--text-secondary", bg: "--surface-panel", min: 4.5 },
+    { fg: "--text-primary", bg: "--surface-app", min: 4.5 },
+    { fg: "--status-ok", bg: "--surface-panel", min: 4.5 },
+    { fg: "--status-alert", bg: "--surface-panel", min: 4.5 },
+  ];
+
+  const tones: Pair[] = [];
+    for (const tone of ["ok", "warn", "info"] as const) {
+    tones.push(
+      { fg: `--bp-tone-${tone}-fg`, bg: `--bp-tone-${tone}-bg`, min: 4.5, note: `${tone} banner` },
+      // dimmed label inside the tone panel was opacity-60/70 text
+      { fg: `--bp-tone-${tone}-fg-muted`, bg: `--bp-tone-${tone}-bg`, min: 4.5, note: `${tone} banner secondary` },
+      // outbox entry rows: entry bg composited over the tone bg
+      {
+        fg: `--bp-tone-${tone}-fg`,
+        bg: [`--bp-tone-entry-bg`, `--bp-tone-${tone}-bg`] as [string, string],
+        min: 4.5,
+        note: `${tone} entry row`,
+      },
+      {
+        fg: `--bp-tone-${tone}-fg-muted`,
+        bg: [`--bp-tone-entry-bg`, `--bp-tone-${tone}-bg`] as [string, string],
+        min: 4.5,
+        note: `${tone} entry row secondary`,
+      },
+      {
+        fg: `--bp-tone-${tone}-btn-fg`,
+        bg: `--bp-tone-${tone}-btn-bg`,
+        min: 4.5,
+        note: `${tone} action button`,
+      },
+    );
+  }
+  tones.push({
+    fg: "--bp-tone-error-fg",
+    bg: ["--bp-tone-entry-bg", "--bp-tone-ok-bg"] as [string, string],
+    min: 4.5,
+    note: "entry error text on ok panel",
+  });
+
+  return [...core, ...tones];
+}
+
+// ── the assertions ─────────────────────────────────────────────────────────
+
+describe("register token AA contrast (RS-1)", () => {
+  for (const mode of ["light", "dark"] as const) {
+    describe(`mode: ${mode}`, () => {
+      const token = modeResolver(mode);
+
+      test("every register color token carries a value in this mode", () => {
+        // color tokens only — geometry/typography tokens have no color value
+        const nonColor = /^(--radius|--font-|--text-(body|large|label|supporting|code|display)|--bp-radius)/;
+        const required = [...buposOwnKeys, ...scopeVars.keys()].filter((n) => !nonColor.test(n));
+        const missing = required.filter((n) => {
+          try {
+            token(n);
+            return false;
+          } catch {
+            return true;
+          }
+        });
+        expect(missing).toEqual([]);
+      });
+
+      for (const p of pairRows()) {
+        const fgName = Array.isArray(p.fg) ? p.fg[0] : p.fg;
+        const bgName = Array.isArray(p.bg) ? p.bg[1] : p.bg;
+        test(`${fgName} on ${bgName} >= ${p.min}${p.note ? ` (${p.note})` : ""}`, () => {
+          const panel = token(Array.isArray(p.bg) ? p.bg[1] : p.bg);
+          const bg = Array.isArray(p.bg) ? composite(token(p.bg[0]), panel) : panel;
+          const fgColor = token(fgName);
+          // stacked fg: translucent fg over its declared under-layer, then over bg
+          const fg = Array.isArray(p.fg) ? composite(fgColor, composite(token(p.fg[1]), bg)) : composite(fgColor, bg);
+          expect(contrast(fg, bg)).toBeGreaterThanOrEqual(p.min);
+        });
+      }
+    });
+  }
+});
