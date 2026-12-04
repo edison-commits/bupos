@@ -22,11 +22,38 @@ import { useMemo } from "react";
 import { useOutbox } from "@/lib/offline/use-outbox";
 import { formatCurrency } from "@/lib/format";
 import type { PendingTransaction } from "@/lib/offline/idb-store";
+import { opAmount, opTypeOf, OP_LABELS } from "@/lib/offline/op-log";
 
+/**
+ * OFF-1 (t_876665e6): the queue is mixed-type now (ADR-0003: one queue, one
+ * truth — the panel shows ALL pending ops with type, amount-if-any, and age).
+ * Amount-if-any: approvals carry no money and render "—", never a fabricated 0.
+ */
 function entryTotals(entry: PendingTransaction): string {
-  const totals = entry.totals as { grandTotal?: number } | null | undefined;
-  const n = typeof totals?.grandTotal === "number" ? totals.grandTotal : NaN;
-  return Number.isFinite(n) ? formatCurrency(n) : "—";
+  const n = opAmount(entry);
+  return Number.isFinite(n) ? formatCurrency(n as number) : "—";
+}
+
+function entryAge(iso: string, now = Date.now()): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "age?";
+  const s = Math.max(0, Math.round((now - ts) / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h}h`;
+  return `${Math.round(h / 24)}d`;
+}
+
+function entryOpLabel(entry: PendingTransaction): string {
+  const t = opTypeOf(entry);
+  return t === null ? `${OP_LABELS.unknown} (${String(entry.opType)})` : OP_LABELS[t];
+}
+
+function entryOpTypeAttr(entry: PendingTransaction): string {
+  const t = opTypeOf(entry);
+  return t === null ? "unknown" : t;
 }
 
 function entrySlipRefs(entry: PendingTransaction): string[] {
@@ -105,6 +132,14 @@ export function OutboxPanel() {
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
                 <span>{new Date(e.timestamp).toLocaleTimeString()}</span>
+                <span
+                  data-testid="outbox-entry-type"
+                  data-op-type={entryOpTypeAttr(e)}
+                  className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide"
+                >
+                  {entryOpLabel(e)}
+                </span>
+                <span data-testid="outbox-entry-age" className="font-normal opacity-60">{entryAge(e.timestamp)} old</span>
                 <span>{entryTotals(e)}</span>
                 <span className="opacity-70">#{e.id.slice(-6)}</span>
                 {e.idempotencyKey ? <span className="opacity-60">key {e.idempotencyKey.slice(-12)}</span> : null}
