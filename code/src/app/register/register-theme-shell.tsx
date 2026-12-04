@@ -29,7 +29,7 @@ import type { ReactNode } from 'react';
 import { buposTheme } from '@/theme/buposTheme';
 import { buposAstryxTheme } from '@/theme/buposAstryxTheme';
 
-export const REGISTER_THEME_COOKIE = 'bp-register-theme';
+import { REGISTER_THEME_COOKIE } from './register-theme-cookie';
 
 export type RegisterThemeSlug = 'bupos' | 'astryx';
 

@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 
-import RegisterThemeShell, { REGISTER_THEME_COOKIE } from './register-theme-shell';
+import RegisterThemeShell from './register-theme-shell';
+import { REGISTER_THEME_COOKIE } from './register-theme-cookie';
 
 // Astryx base layers + the register-scoped BUPOS raw tokens. The bupos/neutral
 // theme stylesheets ride in through src/theme/astryx-themes.ts (imported by
