@@ -164,7 +164,6 @@ describe("OFF-1 op-log: amount-if-any (queue UI)", () => {
 
 /** Fresh FDBFactory per test = isolated database universe (the module under test uses the global `indexedDB`). */
 async function freshIdb() {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const mod = (await import("fake-indexeddb")) as unknown as { IDBFactory?: new () => IDBFactory };
   const Ctor = mod.IDBFactory as new () => IDBFactory;
   const factory = new Ctor();
@@ -180,8 +179,6 @@ async function freshModules() {
     oplog: await import("@/lib/offline/op-log"),
   };
 }
-
-interface RawDB extends IDBDatabase { close(): void }
 
 /** Provision a v2-shaped store with legacy rows, exactly as the v2 code did. */
 async function seedLegacyV2(): Promise<void> {
@@ -282,19 +279,11 @@ describe("OFF-1 IDB v3 one-way migration", () => {
     const { idb } = await freshModules();
     await idb.getPendingTransactions(); // force the module's connection open (v3)
 
-    // capture the module's live connection
-    let conn: IDBDatabase | null = null;
-    const origOpen = indexedDB.open.bind(indexedDB);
-    (globalThis as { indexedDB: IDBFactory }).indexedDB = {
-      open: (name: string, version?: number) => {
-        const r = origOpen(name as never, version as never);
-        // the first open after our spy is the module's cached instance reuse —
-        // instead, track any connection to the db and keep the first v3 one
-        void r; return r as IDBOpenDBRequest;
-      },
-    } as unknown as IDBFactory;
-    // simpler: grab the live connection by opening readwrite ourselves is a DIFFERENT connection.
-    // So: verify behaviorally — a v4 upgrade request must complete while the module holds its connection.
+    // Behavior pin: a v4 upgrade request must complete while the module still
+    // holds its cached v3 connection — possible only if the onversionchange
+    // handler released it (R76-FE-M). A missing handler blocks the upgrade
+    // (fake-indexeddb queues until every old connection closes) and the
+    // onblocked rejection below fires.
     const upgraded = new Promise<number>((resolve, reject) => {
       const req = indexedDB.open("basicuniformpos", 4);
       req.onupgradeneeded = () => { /* v4 shape change: none needed for the pin */ };
@@ -303,6 +292,5 @@ describe("OFF-1 IDB v3 one-way migration", () => {
       req.onblocked = () => reject(new Error("upgrade blocked — onversionchange handler did not release the old connection"));
     });
     await expect(upgraded).resolves.toBe(4);
-    void conn;
   });
 });

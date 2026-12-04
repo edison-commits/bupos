@@ -86,7 +86,8 @@ describe("OFF-1 sync-service typed dispatch (legacy, keyless lane)", () => {
     expect(Object.keys(fetchState.calls[0].body).sort()).toEqual(
       ["approvedExceptions", "cart", "id", "tenders", "timestamp"],
     );
-    expect(await import("@/lib/offline/idb-store").then((m) => Object.keys(m.getPendingTransactions ? idb.rows : {}))).toEqual([]);
+    const store = await import("@/lib/offline/idb-store");
+    expect(await store.getPendingTransactions()).toEqual([]);
   });
 
   it("WEB-9-keyed entries are skipped for the reconciler (partition unchanged)", async () => {
