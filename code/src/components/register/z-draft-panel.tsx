@@ -1,0 +1,402 @@
+"use client";
+
+/**
+ * OFF-3 (t_0f3c3eee) — the offline Z draft + reconciliation surface
+ * (ADR-0003 §Z-close).
+ *
+ * Two modes, one truth source:
+ *  - COMPOSER: the day-so-far projection (server baseline + acked census +
+ *    pending ops) labeled **Z DRAFT — NOT SUBMITTED**. Recording a draft
+ *    enqueues a `z_close_draft` op (durably put, ack-only-after-durable) —
+ *    it NEVER closes the day server-side.
+ *  - RECONCILIATION (online, draft awaiting review): the register's
+ *    acked+pending claim vs the LIVE server Z (the same WEB-10 tie-out query
+ *    the close certifies), both directions. Variance beyond tolerance BLOCKS
+ *    the server close and lists the blocking rows; the operator resolves by
+ *    re-baselining from the server or by an explicit, noted variance — then
+ *    the EXISTING server close runs (closeShiftEnhancedAction). The server Z
+ *    remains the only close; resolving a draft acks the op out of the queue
+ *    through the same atomic census boundary every op uses.
+ *
+ * Plain elements + utility classes per the register-chrome house rule.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { NumpadInput } from "./numpad-input";
+import { formatCurrency } from "@/lib/format";
+import { useOutbox } from "@/lib/offline/use-outbox";
+import { useOnlineStatus } from "@/lib/offline/use-online-status";
+import {
+  enqueueTypedOp,
+  getAckedOps,
+  getDayBaseline,
+  ackPendingOp,
+  saveDayBaseline,
+  type AckedOpRow,
+} from "@/lib/offline/idb-store";
+import {
+  contributionOf,
+  projectDay,
+  reconcileAgainstServerZ,
+  toCents,
+  Z_RECON_TOLERANCE,
+  type DayBaseline,
+  type ServerZLines,
+  type ZReconRow,
+} from "@/lib/offline/z-day";
+import { opTypeOf } from "@/lib/offline/op-log";
+
+interface ZDraftPanelProps {
+  cashierName: string;
+  openingFloat: number;
+  /** The production server close (console handleCloseShift) — the ONLY close path this panel drives. */
+  onCloseDay: (declaredCash: number, note: string) => Promise<void>;
+  onCancel: () => void;
+}
+
+/** Adapt a live `GET /api/shift-close` report into the recon's server lines. */
+export function serverZFromReport(report: {
+  salesCount: number;
+  salesAmount: number;
+  refundsCount: number;
+  refundsAmount: number;
+  tenderBreakdown: { type: string; count: number; amount: number }[];
+}): ServerZLines {
+  return {
+    transactionCount: report.salesCount,
+    gross: report.salesAmount,
+    refunded: report.refundsAmount,
+    tenders: report.tenderBreakdown.map((t) => ({ type: t.type, count: t.count, total: t.amount })),
+  };
+}
+
+export function ZDraftPanel({ cashierName, openingFloat, onCloseDay, onCancel }: ZDraftPanelProps) {
+  const { entries } = useOutbox();
+  const { isOnline } = useOnlineStatus();
+  const [acked, setAcked] = useState<AckedOpRow[]>([]);
+  const [baseline, setBaseline] = useState<DayBaseline | null>(null);
+  const [declaredCash, setDeclaredCash] = useState<string>("");
+  const [recording, setRecording] = useState(false);
+  const [recorded, setRecorded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [serverZ, setServerZ] = useState<ServerZLines | null>(null);
+  const [zFetchError, setZFetchError] = useState<string | null>(null);
+  const [varianceNote, setVarianceNote] = useState("");
+  const [closing, setClosing] = useState(false);
+
+  const draftOps = useMemo(() => entries.filter((e) => opTypeOf(e) === "z_close_draft"), [entries]);
+  const moneyOps = useMemo(() => entries.filter((e) => opTypeOf(e) !== "z_close_draft"), [entries]);
+
+  const refreshProjectionInputs = useCallback(async () => {
+    try {
+      setAcked(await getAckedOps());
+      setBaseline(await getDayBaseline());
+    } catch {
+      // IDB unavailable: the probe banner carries the storage truth; the
+      // panel shows an empty projection rather than inventing one.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProjectionInputs();
+  }, [refreshProjectionInputs, entries.length]);
+
+  // Baseline-relative acked delta: rows acked AFTER the baseline capture (an
+  // op acked before it is already inside the server lines it baselines).
+  const baselineTs = useMemo(() => (baseline ? Date.parse(baseline.capturedAt) : 0), [baseline]);
+  const ackedSince = useMemo(
+    () => acked.filter((a) => Date.parse(a.ackedAt) >= baselineTs && Number.isFinite(Date.parse(a.ackedAt))).map((a) => a.contribution),
+    [acked, baselineTs],
+  );
+
+  const projection = useMemo(
+    () =>
+      projectDay({
+        baseline,
+        ackedSince,
+        pending: [...moneyOps, ...draftOps].map((e) => contributionOf(e)),
+      }),
+    [baseline, ackedSince, moneyOps, draftOps],
+  );
+
+  const recon = useMemo(
+    () => (serverZ ? reconcileAgainstServerZ({ projection, serverZ }) : null),
+    [serverZ, projection],
+  );
+  const blockingRows: ZReconRow[] = recon?.rows.filter((r) => r.blocking) ?? [];
+
+  // Live server Z whenever online and a draft awaits review.
+  useEffect(() => {
+    if (!isOnline || draftOps.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/shift-close", { cache: "no-store" });
+        if (!res.ok) throw new Error(`shift-close ${res.status}`);
+        const body = (await res.json()) as { report?: Parameters<typeof serverZFromReport>[0] };
+        if (!body.report) throw new Error("no Z report in response");
+        if (!cancelled) {
+          setServerZ(serverZFromReport(body.report));
+          setZFetchError(null);
+        }
+      } catch (e) {
+        if (!cancelled) setZFetchError(e instanceof Error ? e.message : "Failed to load server Z");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOnline, draftOps.length, entries.length]);
+
+  const projectedCashDelta = (projection.totals.tenderCents.cash ?? 0) / 100;
+  const drawerVariance = (Number(declaredCash) || 0) - projectedCashDelta;
+
+  const recordDraft = async () => {
+    if (recording) return;
+    setRecording(true);
+    setError(null);
+    try {
+      // Durability boundary: the enqueue put MUST resolve before any UI
+      // success state (ack-only-after-durable, ADR-0002 rule).
+      await enqueueTypedOp({
+        id: `zdraft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        cart: {},
+        tenders: [],
+        approvedExceptions: [],
+        totals: null,
+        timestamp: new Date().toISOString(),
+        employeeName: cashierName,
+        attempts: 0,
+        opType: "z_close_draft",
+        opPayload: {
+          draftTotals: projection.totals,
+          drawerCounted: { cash: Number(declaredCash) || 0 },
+          projectedCashDelta,
+          openingFloatAtDraft: openingFloat,
+        },
+        preconditionStamps: {
+          stamps: {
+            baselineCapturedAt: baseline?.capturedAt ?? "none",
+            pendingOps: moneyOps.length,
+            ackedSince: ackedSince.length,
+          },
+        },
+      });
+      setRecorded(true);
+      setDeclaredCash("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to record the draft");
+    } finally {
+      setRecording(false);
+    }
+  };
+
+  const rebaseline = async () => {
+    if (!serverZ) return;
+    await saveDayBaseline({ capturedAt: new Date().toISOString(), lines: serverZ });
+    await refreshProjectionInputs();
+  };
+
+  const closeDayOnServer = async () => {
+    const latest = draftOps[draftOps.length - 1];
+    const counted = (latest?.opPayload?.drawerCounted as { cash?: number } | null)?.cash;
+    if (typeof counted !== "number") {
+      setError("Draft is missing its drawer count");
+      return;
+    }
+    setClosing(true);
+    setError(null);
+    try {
+      const noteTail = blockingRows
+        .map((r) => `${r.label}: reg ${r.projected?.toFixed(2) ?? "—"} vs z ${r.server?.toFixed(2) ?? "—"}`)
+        .join("; ");
+      const note = varianceNote.trim()
+        ? `${varianceNote.trim()} [off3 recon: ${noteTail || "none"}]`
+        : `Reconciled with server Z [off3: ${noteTail || "clean"}]`;
+      await onCloseDay(counted, note);
+      // The server close is the only close; resolving the draft acks the ops
+      // out of the queue through the atomic census boundary (their money
+      // contribution is nil — the sales they summarize already acked).
+      for (const op of draftOps) await ackPendingOp(op.id, contributionOf(op));
+      setServerZ(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Server close failed");
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  const canProceedPastBlocking = varianceNote.trim().length > 0;
+  const blocked = recon !== null && !recon.ok;
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Z draft" data-testid="z-draft-panel" data-mode={draftOps.length > 0 ? "reconciliation" : "composer"} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+        <div className="border-b border-zinc-200 bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-5 text-white">
+          <h2 className="text-2xl font-bold">Z draft — end of day</h2>
+          <p className="mt-1 text-sm font-semibold tracking-wide text-teal-100" data-testid="z-draft-label">
+            Z DRAFT — NOT SUBMITTED · the day closes on the server only
+          </p>
+        </div>
+
+        <div className="max-h-[70vh] space-y-4 overflow-y-auto p-6">
+          {/* Day-so-far projection */}
+          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-4" data-testid="z-projection">
+            <p className="text-sm font-semibold text-zinc-700">Day so far — projection (display only)</p>
+            <p className="mt-1 text-xs text-zinc-500">
+              server baseline {baseline ? `captured ${new Date(baseline.capturedAt).toLocaleTimeString()}` : "none yet"} ·{" "}
+              {projection.basis.ackedSinceCount} acked since · {projection.basis.pendingCount} pending
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm" data-testid="z-projection-lines">
+              <div><dt className="text-zinc-500">Sales</dt><dd className="font-semibold">{projection.totals.salesCount}</dd></div>
+              <div><dt className="text-zinc-500">Gross</dt><dd className="font-semibold">{formatCurrency(projection.totals.grossCents / 100)}</dd></div>
+              <div><dt className="text-zinc-500">Refunded</dt><dd className="font-semibold">{formatCurrency(projection.totals.refundedCents / 100)}</dd></div>
+              <div><dt className="text-zinc-500">No-sales</dt><dd className="font-semibold">{projection.totals.noSaleCount}</dd></div>
+              {Object.entries(projection.totals.tenderCents).map(([kind, cents]) => (
+                <div key={kind}><dt className="text-zinc-500">Tender {kind}</dt><dd className="font-semibold">{formatCurrency((cents ?? 0) / 100)}</dd></div>
+              ))}
+            </dl>
+          </div>
+
+          {/* COMPOSER */}
+          {draftOps.length === 0 && (
+            <div className="space-y-3" data-testid="z-draft-composer">
+              <p className="text-sm text-zinc-600">
+                Cash seen in today&apos;s ops: <strong>{formatCurrency(projectedCashDelta)}</strong> (opening float{" "}
+                {formatCurrency(openingFloat)} is added by the server close)
+              </p>
+              <NumpadInput
+                value={declaredCash}
+                onChange={(v) => setDeclaredCash(v)}
+                placeholder="0.00"
+                label="Counted drawer cash"
+                prefix="$"
+              />
+              <p className="text-sm text-zinc-600">
+                Vs ops cash:{" "}
+                <span className={`font-semibold ${Math.abs(toCents(drawerVariance)) > 0 ? "text-amber-700" : "text-emerald-700"}`} data-testid="z-draft-variance">
+                  {drawerVariance >= 0 ? "+" : ""}
+                  {formatCurrency(drawerVariance)}
+                </span>
+              </p>
+              {recorded && (
+                <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" data-testid="z-draft-recorded">
+                  Draft recorded — it will wait for reconciliation once you&apos;re back online.
+                </p>
+              )}
+              {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+              <button
+                type="button"
+                onClick={recordDraft}
+                disabled={recording || declaredCash === ""}
+                data-testid="z-record-draft"
+                className="touch-button w-full rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                {recording ? "Recording…" : "Record Z draft"}
+              </button>
+            </div>
+          )}
+
+          {/* RECONCILIATION */}
+          {draftOps.length > 0 && (
+            <div className="space-y-3" data-testid="z-reconciliation">
+              <p className="text-sm font-semibold text-zinc-700">
+                {draftOps.length} draft{draftOps.length > 1 ? "s" : ""} awaiting reconciliation
+                {!isOnline && " — reconnect to reconcile"}
+              </p>
+              {isOnline && zFetchError && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{zFetchError}</p>}
+              {recon && (
+                <>
+                  <div className="overflow-hidden rounded-2xl border border-zinc-200">
+                    <table className="w-full">
+                      <thead className="bg-zinc-50 border-b border-zinc-200">
+                        <tr>
+                          <th className="px-3 py-2 text-left text-xs font-semibold text-zinc-600">Z line</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Register</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Server Z</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Diff</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recon.rows.map((r) => (
+                          <tr
+                            key={r.label}
+                            data-testid="z-recon-row"
+                            data-blocking={r.blocking ? "true" : "false"}
+                            className={`border-b border-zinc-100 text-sm ${r.blocking ? "bg-red-50" : ""}`}
+                          >
+                            <td className="px-3 py-2 font-medium text-zinc-800">{r.label}</td>
+                            <td className="px-3 py-2 text-right">{r.projected === null ? "—" : formatCurrency(r.projected)}</td>
+                            <td className="px-3 py-2 text-right">{r.server === null ? "—" : formatCurrency(r.server)}</td>
+                            <td className={`px-3 py-2 text-right ${r.blocking ? "font-bold text-red-700" : "text-zinc-500"}`}>
+                              {r.diff >= 0 ? "+" : ""}
+                              {formatCurrency(r.diff)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {blocked && (
+                    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3" data-testid="z-recon-blocking">
+                      <p className="text-sm font-bold text-amber-900">
+                        Server close BLOCKED — {blockingRows.length} variance row{blockingRows.length > 1 ? "s" : ""} beyond tolerance (
+                        {formatCurrency(Z_RECON_TOLERANCE)}). Resolve below.
+                      </p>
+                      <ul className="mt-1 list-disc pl-5 text-xs text-amber-900">
+                        {blockingRows.map((r) => (
+                          <li key={r.label}>{r.label}: register {r.projected?.toFixed(2) ?? "—"} vs Z {r.server?.toFixed(2) ?? "—"}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={rebaseline}
+                      disabled={!serverZ}
+                      data-testid="z-rebaseline"
+                      className="touch-button flex-1 rounded-2xl bg-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-300 disabled:opacity-50"
+                    >
+                      Adopt server Z as baseline
+                    </button>
+                  </div>
+                  {blocked && (
+                    <textarea
+                      value={varianceNote}
+                      onChange={(e) => setVarianceNote(e.target.value)}
+                      placeholder="Explain the variance to proceed (required to close over a blocking row)…"
+                      data-testid="z-variance-note"
+                      className="min-h-20 w-full rounded-2xl border border-zinc-300 px-3 py-2 text-sm"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeDayOnServer}
+                    disabled={closing || (blocked && !canProceedPastBlocking)}
+                    data-testid="z-close-day"
+                    className="touch-button w-full rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {closing ? "Closing…" : blocked ? "Resolve & close day on server" : "Close day on server"}
+                  </button>
+                  {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-3 border-t border-zinc-200 bg-zinc-50 px-6 py-4">
+          <button
+            type="button"
+            onClick={onCancel}
+            data-testid="z-draft-close"
+            className="touch-button flex-1 rounded-2xl bg-zinc-200 px-4 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-300"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

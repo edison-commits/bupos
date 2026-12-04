@@ -16,6 +16,7 @@ import { NumpadInput } from "./numpad-input";
 import { ShiftCloseModal } from "./shift-close-modal";
 import { PayInOutModal, type PayDirection } from "./pay-in-out-modal";
 import { EODWizard } from "./eod-wizard";
+import { ZDraftPanel } from "./z-draft-panel";
 import { formatCurrency } from "@/lib/format";
 // R43-H6: static import so the helper is in the hydrated bundle and
 // runs synchronously before the logout form submits. The prior
@@ -68,7 +69,7 @@ const LOCK_KEY = "bupos-register-buttons-locked";
 interface ButtonConfig {
   id: string;
   label: string;
-  type: "pay_in" | "pay_out" | "switch" | "drawer" | "eod" | "close" | "logout" | "clockin";
+  type: "pay_in" | "pay_out" | "switch" | "drawer" | "eod" | "close" | "logout" | "clockin" | "zdraft";
   variant: "teal" | "amber" | "indigo" | "teal-solid" | "amber-solid" | "zinc" | "emerald" | "gray";
   href?: string;
 }
@@ -80,6 +81,7 @@ const DEFAULT_BUTTONS: ButtonConfig[] = [
   { id: "switch",  label: "Switch",      type: "switch",   variant: "indigo" },
   { id: "drawer",  label: "Open Drawer", type: "drawer",   variant: "gray" },
   { id: "eod",     label: "End of day",  type: "eod",      variant: "teal-solid" },
+  { id: "zdraft",  label: "Z draft",     type: "zdraft",   variant: "teal" },
   { id: "close",   label: "Close shift", type: "close",   variant: "amber-solid" },
   { id: "logout",  label: "Log out",     type: "logout",   variant: "zinc" },
 ];
@@ -154,6 +156,9 @@ export function RegisterConsoleClient({
   const _uid = useId();
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [showEODWizard, setShowEODWizard] = useState(false);
+  // OFF-3: the offline Z draft / reconciliation surface (never server-closes
+  // by itself — its close button drives the production close action).
+  const [showZDraft, setShowZDraft] = useState(false);
   const [payDirection, setPayDirection] = useState<PayDirection | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -336,6 +341,7 @@ export function RegisterConsoleClient({
       switch: () => setShowQuickSwitch(true),
       drawer: handleOpenDrawer,
       eod: () => setShowEODWizard(true),
+      zdraft: () => setShowZDraft(true),
       close: () => setShowCloseModal(true),
     };
     return (
@@ -515,6 +521,24 @@ export function RegisterConsoleClient({
             onCancel={() => setShowEODWizard(false)}
             dailyReportUrl="https://jkdgdcfpgxjfdlccvqjf.supabase.co/functions/v1/daily-report"
             processing={closing}
+          />
+        )}
+
+        {/* OFF-3: Z draft / reconciliation (the draft never closes the day;
+            the close button here drives closeShiftEnhancedAction directly). */}
+        {showZDraft && (
+          <ZDraftPanel
+            cashierName={context.employee.displayName}
+            openingFloat={context.activeShift.openingFloat}
+            onCloseDay={async (declaredCash, note) => {
+              const input: CloseShiftInput = { declaredCash, expectedCash, note, blindClose: false };
+              const result = await closeShiftEnhancedAction(input);
+              if (!result.success) {
+                throw new Error(result.error ?? "Failed to close shift");
+              }
+              setShowZDraft(false);
+            }}
+            onCancel={() => setShowZDraft(false)}
           />
         )}
 

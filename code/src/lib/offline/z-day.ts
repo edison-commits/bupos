@@ -122,7 +122,14 @@ export function contributionOf(entry: {
   if (t === "return") {
     const raw = entry.opPayload?.returnTotal;
     const refunded = typeof raw === "number" && Number.isFinite(raw) ? toCents(Math.abs(raw)) : 0;
-    return { ...EMPTY_CONTRIBUTION, returnCount: 1, refundedCents: refunded };
+    // Tender attribution is optional capture metadata (OFF-2's return payload
+    // carries `tenderKind` when the refund tender is known at entry). Without
+    // it the refund stays on the refunded line only — the recon tender row
+    // then shows the outflow as a visible diff, never a silent absorb.
+    const kind = entry.opPayload?.tenderKind;
+    const tenderCents: Partial<Record<TenderType, number>> =
+      typeof kind === "string" ? { [kind as TenderType]: -refunded } : {};
+    return { ...EMPTY_CONTRIBUTION, returnCount: 1, refundedCents: refunded, tenderCents };
   }
 
   // approval_consume / z_close_draft: operator events, no money lines.

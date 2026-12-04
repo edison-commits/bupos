@@ -124,3 +124,38 @@ describe("OFF-3 v4 substrate: day baseline + logout projection wipe", () => {
     expect((await idb.getPendingTransactions()).map((p) => p.id)).toEqual(["s2"]);
   });
 });
+
+describe("OFF-3 kill/cut: the draft survives the pre-ack window (census)", () => {
+  beforeEach(async () => { await freshIdb(); });
+
+  it("draft op put → kill (fresh module load, same idb) → exactly one draft, census intact; then the ack moves it once", async () => {
+    // session A: the operator records a draft; the enqueue put is the
+    // durability boundary — the kill lands right after it, pre-ack.
+    let idb = (await freshModules()).idb;
+    await idb.enqueueTypedOp({
+      id: "zdraft-1", cart: {}, tenders: [], approvedExceptions: [], totals: null,
+      timestamp: "2026-12-03T18:00:00.000Z", employeeName: "K", attempts: 0,
+      opType: "z_close_draft",
+      opPayload: { draftTotals: { salesCount: 3, grossCents: 4120 }, drawerCounted: { cash: 260 } },
+      preconditionStamps: { stamps: { pendingOps: 3, ackedSince: 1 } },
+    });
+
+    // ── kill / cut: the tab dies; a fresh session reopens the same idb ──
+    idb = (await freshModules()).idb;
+
+    const drafts = (await idb.getPendingTransactions()).filter((p) => p.opType === "z_close_draft");
+    expect(drafts.map((d) => d.id)).toEqual(["zdraft-1"]); // census: exactly one, data intact
+    expect((drafts[0].opPayload as { drawerCounted: { cash: number } }).drawerCounted.cash).toBe(260);
+    expect(await idb.getAckedOps()).toEqual([]);
+
+    // reconnect: the handoff parks it; operator resolves; the ack drains it
+    // exactly once — the census partition never doubles or drops the draft.
+    const { markZDraftAwaitingReview, Z_DRAFT_REVIEW_REASON } = await import("@/lib/offline/z-handoff");
+    const entry = drafts[0];
+    expect(await markZDraftAwaitingReview(entry)).toBe(true);
+    expect(await markZDraftAwaitingReview({ ...entry, held: true, lastError: Z_DRAFT_REVIEW_REASON })).toBe(false);
+    expect(await idb.ackPendingOp("zdraft-1", { salesCount: 0, noSaleCount: 0, returnCount: 0, grossCents: 0, refundedCents: 0, tenderCents: {}, unknownCount: 0 })).toBe("acked");
+    expect(await idb.getPendingTransactions()).toEqual([]);
+    expect((await idb.getAckedOps()).map((a) => a.id)).toEqual(["zdraft-1"]);
+  });
+});
