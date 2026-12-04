@@ -170,7 +170,12 @@ for (const mode of modes) {
       await page.goto("/register/astryx-lab");
       await expect(page.getByTestId("lab-root")).toBeVisible();
       await settle(page);
-      await expect(page).toHaveScreenshot(`astryx-lab--${mode}${sfx}.png`, {});
+      // lab-note-marker carries the server boot ms (hmr doc marker) — it
+      // changes on every `next start`, so unmasked it made the lab baselines
+      // boot-id-flaky (found in the RS-3 merged-tree reconciliation).
+      await expect(page).toHaveScreenshot(`astryx-lab--${mode}${sfx}.png`, {
+        mask: [page.getByTestId("lab-note-marker")],
+      });
     });
   });
 }
