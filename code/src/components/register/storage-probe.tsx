@@ -8,25 +8,24 @@
  * mismatch becomes an operator-visible degraded banner. A silently degraded
  * store is an open failure, never a quiet downgrade.
  *
- * Scope note: the mirrored constants below duplicate `src/lib/offline/
- * idb-store.ts` (DB name / version / store list) because this card's touch
- * set is `src/components/register/**` + `src/app/register/**` only. The
- * upgrade path here is the canonical one — it creates exactly the stores
- * `idb-store.ts` would create on a fresh profile and never bumps the version
- * past 2; a database at an unexpected shape is REPORTED, never recreated.
+ * Scope note (OFF-4, t_c2f4fd33): the constants are now IMPORTED from
+ * `src/lib/offline/idb-store.ts` (DB name / version / store list / op-log
+ * index) — the WEB-4-era mirrored copy could drift; the probe now asserts
+ * against the very constants the store opens with. The upgrade path here
+ * remains the canonical one — it creates exactly the stores `idb-store.ts`
+ * would create on a fresh profile and never bumps the version; a database at
+ * an unexpected shape is REPORTED, never recreated.
  */
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-
-/** Mirrored from src/lib/offline/idb-store.ts — keep in sync (see header). */
-const BP_IDB_NAME = 'basicuniformpos';
-// OFF-1 (t_876665e6): v3 — typed op-log (idb-store.ts). The probe provisions
-// the canonical v3 shape on a fresh profile, INCLUDING the byOpType index the
-// store's own upgrade builds — the two schemas must stay in lockstep, and an
-// old register (v2 expectations) reading this store degrades loudly, never
-// recreates (ADR-0002 rule 1).
-const BP_IDB_VERSION = 3;
-const BP_IDB_STORES = ['pendingTransactions', 'catalog', 'cartDrafts'] as const;
+import {
+  DB_NAME as BP_IDB_NAME,
+  DB_VERSION as BP_IDB_VERSION,
+  IDB_STORES as BP_IDB_STORES,
+  OP_LOG_INDEX as BP_OP_LOG_INDEX,
+  readProjectionStamps,
+  type ProjectionStampsView,
+} from '@/lib/offline/idb-store';
 
 /**
  * WEB-9 queue-substrate test (ADR-0002 "no durable queue => no offline
@@ -57,6 +56,10 @@ export interface StorageProbeResult {
   persistGranted: boolean | null;
   quotaBytes: number | null;
   usageBytes: number | null;
+  /** OFF-4: the OFF-1 v3 op-log index the v3 shape must carry. */
+  byOpTypeIndex: boolean | null;
+  /** OFF-4: projection freshness stamps read at session open (read-only). */
+  projections: ProjectionStampsView | null;
 }
 
 const IDLE: StorageProbeResult = {
@@ -68,13 +71,15 @@ const IDLE: StorageProbeResult = {
   persistGranted: null,
   quotaBytes: null,
   usageBytes: null,
+  byOpTypeIndex: null,
+  projections: null,
 };
 
-async function probeIdb(): Promise<{ version: number; stores: string[] } | { error: string }> {
+async function probeIdb(): Promise<{ version: number; stores: string[]; ptxIndexes: string[] } | { error: string }> {
   if (typeof indexedDB === 'undefined') return { error: 'IndexedDB is not available in this browser' };
   return new Promise((resolve) => {
     let settled = false;
-    const done = (r: { version: number; stores: string[] } | { error: string }) => {
+    const done = (r: { version: number; stores: string[]; ptxIndexes: string[] } | { error: string }) => {
       if (!settled) {
         settled = true;
         resolve(r);
@@ -122,8 +127,19 @@ async function probeIdb(): Promise<{ version: number; stores: string[] } | { err
       const db = request.result;
       const stores = Array.from(db.objectStoreNames);
       const version = db.version;
+      // OFF-4: read (never mutate) the op-log store's index census so the
+      // v3 shape assertion covers the OFF-1 byOpType index too.
+      let ptxIndexes: string[] = [];
+      if (stores.includes('pendingTransactions')) {
+        try {
+          const tx = db.transaction('pendingTransactions', 'readonly');
+          ptxIndexes = Array.from(tx.objectStore('pendingTransactions').indexNames);
+        } catch {
+          ptxIndexes = []; // surfaces via the missing-index reason below
+        }
+      }
       db.close();
-      done({ version, stores });
+      done({ version, stores, ptxIndexes });
     };
   });
 }
@@ -145,6 +161,8 @@ async function runProbe(forceUnavailable: boolean): Promise<StorageProbeResult> 
       persistGranted: false,
       quotaBytes: null,
       usageBytes: null,
+      byOpTypeIndex: null,
+      projections: null,
     };
   }
 
@@ -152,6 +170,8 @@ async function runProbe(forceUnavailable: boolean): Promise<StorageProbeResult> 
   const idb = await probeIdb();
   let idbVersion: number | null = null;
   let idbStores: string[] = [];
+  let byOpTypeIndex: boolean | null = null;
+  let projections: ProjectionStampsView | null = null;
   if ('error' in idb) {
     reasons.push(idb.error);
   } else {
@@ -164,6 +184,24 @@ async function runProbe(forceUnavailable: boolean): Promise<StorageProbeResult> 
       if (!idb.stores.includes(store)) {
         reasons.push(`IndexedDB object store "${store}" is missing`);
       }
+    }
+    // OFF-4: the v3 op-log shape includes the byOpType index (ADR-0003
+    // acceptance 5 — the probe covers the op-log store's shape, not just the
+    // pre-OFF-1 store trio). Absent index => degraded banner; never a re-create.
+    if (idb.stores.includes('pendingTransactions') && idb.version === BP_IDB_VERSION) {
+      byOpTypeIndex = idb.ptxIndexes.includes(BP_OP_LOG_INDEX);
+      if (!byOpTypeIndex) {
+        reasons.push(`IndexedDB index "${BP_OP_LOG_INDEX}" on "pendingTransactions" is missing (op-log v3 shape)`);
+      }
+    }
+    // OFF-4: read-only projection-stamp census — recorded, never repaired.
+    // A missing/legacy snapshot is expected history, not degradation; an
+    // UNREADABLE census is (the register could not even state its freshness).
+    try {
+      projections = await readProjectionStamps();
+    } catch (e) {
+      projections = null;
+      reasons.push(`Register projection census unreadable: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
   }
 
@@ -220,6 +258,8 @@ async function runProbe(forceUnavailable: boolean): Promise<StorageProbeResult> 
     persistGranted,
     quotaBytes,
     usageBytes,
+    byOpTypeIndex,
+    projections,
   };
 }
 
@@ -330,6 +370,8 @@ export function StorageProbeStateTag() {
         persistGranted: result.persistGranted,
         quotaBytes: result.quotaBytes,
         usageBytes: result.usageBytes,
+        byOpTypeIndex: result.byOpTypeIndex,
+        projections: result.projections,
       })}
     </span>
   );

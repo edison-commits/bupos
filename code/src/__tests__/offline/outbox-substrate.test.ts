@@ -20,6 +20,11 @@ const okProbe = (over: Partial<StorageProbeResult> = {}): StorageProbeResult => 
   persistGranted: true,
   quotaBytes: 1_000_000,
   usageBytes: 1_000,
+  // OFF-4 (t_c2f4fd33) re-anchor: the probe result grew two recorded fields
+  // (op-log index census + projection stamps). The gate semantics below are
+  // UNCHANGED — version + stores decide; the new fields ride along.
+  byOpTypeIndex: true,
+  projections: null,
   ...over,
 });
 
@@ -73,6 +78,8 @@ describe("WEB-9 outbox substrate gate", () => {
         persistGranted: false,
         quotaBytes: null,
         usageBytes: null,
+        byOpTypeIndex: null,
+        projections: null,
       }),
     ).toBe(false);
   });
@@ -88,6 +95,8 @@ describe("WEB-9 outbox substrate gate", () => {
         persistGranted: null,
         quotaBytes: null,
         usageBytes: null,
+        byOpTypeIndex: null,
+        projections: null,
       }),
     ).toBe(false);
   });

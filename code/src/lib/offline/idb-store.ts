@@ -8,7 +8,13 @@
 
 import { captureOpPreconditions, type OpType, type OpPreconditions } from "./op-log";
 
-const DB_NAME = "basicuniformpos";
+/**
+ * OFF-4 (t_c2f4fd33): the DB identity constants are EXPORTED — the session-open
+ * honesty probe (`storage-probe.tsx`) asserts against the same constants this
+ * module opens with, instead of a mirrored copy that can drift (the WEB-4-era
+ * mirror existed only because that card's touch set excluded this file).
+ */
+export const DB_NAME = "basicuniformpos";
 /**
  * OFF-1 (t_876665e6): v3 — the outbox entry becomes a typed op (ADR-0003
  * §Op-log). One-way migration only (ADR-0002: versioned one-way schema, a
@@ -18,7 +24,13 @@ const DB_NAME = "basicuniformpos";
  * `byOpType` index. The storage probe asserts the version at session open;
  * an old register reading a v3 store degrades loudly, never recreates.
  */
-const DB_VERSION = 3;
+export const DB_VERSION = 3;
+
+/** The object stores the probe asserts at session open (ADR-0002 rule 1). */
+export const IDB_STORES = ["pendingTransactions", "catalog", "cartDrafts"] as const;
+
+/** The OFF-1 v3 op-log index the probe asserts (ADR-0003 acceptance 5). */
+export const OP_LOG_INDEX = "byOpType" as const;
 
 export interface CartDraft {
   key: string;
@@ -78,12 +90,31 @@ export interface PendingTransaction {
   held?: boolean;
 }
 
+/**
+ * OFF-4 per-section freshness stamps (read-models.ts). The extra sections and
+ * stamps are OPTIONAL so snapshot rows written by pre-OFF-4 registers stay
+ * readable — a row without stamps classifies as `unknown` (the staleness
+ * banner stays silent; the probe records what is actually there, never
+ * invents it).
+ */
 export interface CachedCatalog {
   products: unknown[];
   variants: unknown[];
   categories: unknown[];
   inventory: unknown[];
   cachedAt: string;
+  /** OFF-4: customer read model captured alongside the catalog. */
+  customers?: unknown[];
+  /**
+   * OFF-4: customer-display surface config the org hands the register
+   * (display name / welcome / idle copy) — the third projected read model.
+   * Null when the session props did not include it.
+   */
+  customerDisplay?: { displayName?: string; welcomeText?: string; idleMessage?: string } | null;
+  /** OFF-4 stamps. `catalogStamp.capturedAt` mirrors `cachedAt` when present. */
+  catalogStamp?: { capturedAt: string; sourceVersion: string };
+  customerStamp?: { capturedAt: string; sourceVersion: string };
+  customerDisplayStamp?: { capturedAt: string; sourceVersion: string };
 }
 
 // Cache the DB instance to prevent connection leak over long POS sessions.
@@ -360,6 +391,29 @@ export async function cacheCatalog(catalog: CachedCatalog): Promise<void> {
   });
 }
 
+/**
+ * OFF-4: the customer-display surface projects its own config stamp (same
+ * honesty contract, second browser). Stored under its own key in the same
+ * object store — no schema change, no version bump; the probe reads it via
+ * readProjectionStamps. Fire-and-forget from the display client: a display
+ * that never opens simply has no row (probe records null, never invents).
+ */
+export interface CustomerDisplayBrandingRecord {
+  key: "customerDisplayBranding";
+  branding: { displayName?: string; welcomeText?: string; idleMessage?: string };
+  stamp: { capturedAt: string; sourceVersion: string };
+}
+
+export async function cacheCustomerDisplayBranding(record: Omit<CustomerDisplayBrandingRecord, "key">): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("catalog", "readwrite");
+    tx.objectStore("catalog").put({ key: "customerDisplayBranding", ...record });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getCachedCatalog(): Promise<CachedCatalog | null> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -376,6 +430,55 @@ export async function getCachedCatalog(): Promise<CachedCatalog | null> {
       }
     };
     request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * OFF-4: read-only view of the projection stamps for the session-open honesty
+ * probe. Reads the snapshot row as it IS — a missing row or a legacy row
+ * without stamps yields nulls, not a rewrite; the probe records, never
+ * repairs (ADR-0002 rule 1: an unexpected shape is REPORTED).
+ */
+export interface ProjectionStampsView {
+  catalog: { capturedAt: string; sourceVersion: string } | null;
+  customer: { capturedAt: string; sourceVersion: string } | null;
+  customerDisplay: { capturedAt: string; sourceVersion: string } | null;
+  customerDisplayBranding: { capturedAt: string; sourceVersion: string } | null;
+}
+
+export async function readProjectionStamps(): Promise<ProjectionStampsView> {
+  const db = await openDB();
+  const empty: ProjectionStampsView = {
+    catalog: null,
+    customer: null,
+    customerDisplay: null,
+    customerDisplayBranding: null,
+  };
+  return new Promise((resolve) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction("catalog", "readonly");
+    } catch {
+      resolve(empty); // store missing — the probe reports the store itself
+      return;
+    }
+    const store = tx.objectStore("catalog");
+    const snapReq = store.get("current");
+    const brandReq = store.get("customerDisplayBranding");
+    tx.oncomplete = () => {
+      const view: ProjectionStampsView = { ...empty };
+      const snap = snapReq.result as CachedCatalog | undefined;
+      if (snap) {
+        view.catalog = snap.catalogStamp ?? { capturedAt: snap.cachedAt, sourceVersion: "legacy" };
+        view.customer = snap.customerStamp ?? null;
+        view.customerDisplay = snap.customerDisplayStamp ?? null;
+      }
+      const brand = brandReq.result as { stamp?: { capturedAt: string; sourceVersion: string } } | undefined;
+      if (brand?.stamp) view.customerDisplayBranding = brand.stamp;
+      resolve(view);
+    };
+    tx.onerror = () => resolve(empty);
+    tx.onabort = () => resolve(empty);
   });
 }
 
