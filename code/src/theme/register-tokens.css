@@ -119,11 +119,11 @@
   --bp-panel-muted: light-dark(#fafafa, #2b2b2b); /* inset panel fill (zinc-50) */
   --bp-neutralbtn-bg: light-dark(#e4e4e7, #3f3f46); /* secondary (non-brand) button */
   --bp-neutralbtn-bg-hover: light-dark(#d4d4d8, #525252);
-  --bp-headergrad-from: light-dark(#0d9488, #0d9488); /* shared brand gradient, z-draft + customer display (teal-600) */
-  --bp-headergrad-to: light-dark(#0f766e, #0f766e); /* (teal-700) */
+  --bp-headergrad-from: light-dark(#0f766e, #0f766e); /* shared brand gradient, z-draft + customer display (teal-700: white text 4.5+; teal-600 was 3.7) */
+  --bp-headergrad-to: light-dark(#115e59, #115e59); /* (teal-800) */
   --bp-header-fg: light-dark(#ffffff, #ffffff);
   --bp-header-fg-muted: light-dark(#ccfbf1, #ccfbf1); /* (teal-100) */
-  --bp-badge-bg: light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.14)); /* outbox op-type chip; fg inherits the panel tone */
+  --bp-badge-bg: light-dark(rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.12)); /* outbox op-type chip; light wash keeps the inherited dark tone >=4.5 */
   --bp-tone-error-bg: light-dark(#fef2f2, #452020); /* error callout fill (red-50); fg = --bp-tone-error-fg */
 
   /* Customer display (customer-facing dark kiosk surface; dark-in-both by

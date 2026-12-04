@@ -263,6 +263,43 @@ function pairRows(): Pair[] {
     { fg: "--text-primary", bg: "--surface-app", min: 4.5 },
     { fg: "--status-ok", bg: "--surface-panel", min: 4.5 },
     { fg: "--status-alert", bg: "--surface-panel", min: 4.5 },
+
+    // ── RS-3 peripheral surfaces (card t_89230f3a) ──────────────────────────
+    // shared surface header (z-draft panel + customer display chrome)
+    { fg: "--bp-header-fg", bg: "--bp-headergrad-from", min: 4.5, note: "surface header title" },
+    { fg: "--bp-header-fg-muted", bg: "--bp-headergrad-from", min: 4.5, note: "surface header subtitle" },
+    { fg: "--bp-header-fg", bg: "--bp-headergrad-to", min: 4.5, note: "surface header title, gradient end" },
+    { fg: "--bp-header-fg-muted", bg: "--bp-headergrad-to", min: 4.5, note: "surface header subtitle, gradient end" },
+    // error callout fill (z-draft panel / auth forms)
+    { fg: "--bp-tone-error-fg", bg: "--bp-tone-error-bg", min: 4.5, note: "error callout" },
+    // neutral (non-brand) dialog button
+    { fg: "--color-text-primary", bg: "--bp-neutralbtn-bg", min: 4.5, note: "neutral dialog button" },
+    // outbox op-type badge: fg inherits the panel tone, bg = badge wash over the tone
+    ...(["ok", "warn", "info"] as const).flatMap((tone) => [
+      {
+        fg: `--bp-tone-${tone}-fg`,
+        bg: ["--bp-badge-bg", `--bp-tone-${tone}-bg`] as [string, string],
+        min: 4.5,
+        note: `op-type badge (${tone} panel)`,
+      },
+    ]),
+    // customer display (dark kiosk surface, both modes by design)
+    { fg: "--cd-fg", bg: "--cd-bg", min: 4.5, note: "customer display base" },
+    { fg: "--cd-fg", bg: "--cd-card", min: 4.5, note: "customer display card" },
+    { fg: "--cd-fg-soft", bg: "--cd-bg", min: 4.5, note: "customer display secondary" },
+    { fg: "--cd-fg-soft", bg: "--cd-card", min: 4.5, note: "customer display secondary on card" },
+    { fg: "--cd-fg-muted", bg: "--cd-bg", min: 4.5, note: "customer display muted" },
+    { fg: "--cd-fg-muted", bg: "--cd-card", min: 4.5, note: "customer display muted on card" },
+    { fg: "--cd-accent", bg: "--cd-bg", min: 3.0, note: "money emphasis, display-scale" },
+    { fg: "--cd-accent", bg: "--cd-card", min: 3.0, note: "money emphasis on card" },
+    { fg: "--cd-accent-soft", bg: "--cd-bg", min: 4.5, note: "promo/phase label" },
+    { fg: "--cd-discount", bg: "--cd-card", min: 4.5, note: "discount row" },
+    {
+      fg: "--cd-success-fg",
+      bg: ["--cd-success-bg", "--cd-card"] as [string, string],
+      min: 4.5,
+      note: "receipt-sent note",
+    },
   ];
 
   const tones: Pair[] = [];
