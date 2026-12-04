@@ -89,6 +89,7 @@ export function VirtualNumpad({
           <button
             type="button"
             onClick={onClose}
+            data-testid="numpad-done"
             className="rounded-lg px-3 py-1.5 text-sm font-bold text-teal-600 hover:bg-teal-50 transition-colors"
           >
             Done
