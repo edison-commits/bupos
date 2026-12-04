@@ -17,12 +17,12 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4" style={{ background: "var(--surface-app)" }}>
+    <div className="flex min-h-screen flex-col items-center justify-center px-4" style={{ background: "var(--color-background-body, var(--surface-app))" }}>
       <div className="w-full max-w-md">
         {/* Logo / brand */}
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-600">
-            <svg className="h-7 w-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-accent,#0d9488)] text-[color:var(--color-on-accent,#ffffff)]">
+            <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
               <line x1="8" y1="21" x2="16" y2="21" />
               <line x1="12" y1="17" x2="12" y2="21" />
@@ -43,7 +43,7 @@ export default async function LoginPage() {
         {/* Signup CTA */}
         <p className="mt-6 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-medium text-teal-700 hover:text-teal-600">
+          <Link href="/signup" className="font-medium text-[color:var(--color-text-accent,#0f766e)] hover:text-[color:var(--bp-brandhover,#14b8a6)]">
             Create your store
           </Link>
         </p>

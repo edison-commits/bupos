@@ -53,7 +53,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="mt-5 grid gap-4">
-      <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
+      <label className="grid gap-1.5 text-sm font-medium text-[color:var(--color-text-primary,#3f3f46)]">
         <span>Email</span>
         <input
           name="email"
@@ -61,10 +61,10 @@ export function LoginForm() {
           required
           autoComplete="email"
           placeholder="you@yourstore.com"
-          className="rounded-xl border border-zinc-300 bg-white px-4 py-3 text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+          className="rounded-xl border bg-[var(--color-background-card,#ffffff)] px-4 py-3 text-[color:var(--color-text-primary,#18181b)] placeholder:text-[color:var(--bp-fg-muted,#a1a1aa)] focus:border-[color:var(--bp-focus-onsurface,#0f766e)] focus:outline-none focus:ring-2 focus:ring-[color:var(--bp-focus-ring,rgba(20,184,166,0.2))]"
         />
       </label>
-      <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
+      <label className="grid gap-1.5 text-sm font-medium text-[color:var(--color-text-primary,#3f3f46)]">
         <span>Password</span>
         <input
           name="password"
@@ -72,18 +72,18 @@ export function LoginForm() {
           required
           autoComplete="current-password"
           placeholder="••••••••"
-          className="rounded-xl border border-zinc-300 bg-white px-4 py-3 text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+          className="rounded-xl border bg-[var(--color-background-card,#ffffff)] px-4 py-3 text-[color:var(--color-text-primary,#18181b)] placeholder:text-[color:var(--bp-fg-muted,#a1a1aa)] focus:border-[color:var(--bp-focus-onsurface,#0f766e)] focus:outline-none focus:ring-2 focus:ring-[color:var(--bp-focus-ring,rgba(20,184,166,0.2))]"
         />
       </label>
       <button
         type="submit"
         disabled={isPending}
-        className="mt-1 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-500 disabled:opacity-50"
+        className="mt-1 rounded-xl bg-[var(--color-accent,#0d9488)] px-5 py-3 text-sm font-semibold text-[color:var(--color-on-accent,#ffffff)] transition-colors hover:bg-[var(--bp-brandhover,#14b8a6)] disabled:opacity-50"
       >
         {isPending ? "Signing in…" : "Sign in"}
       </button>
       {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+        <p className="rounded-xl bg-[var(--bp-tone-error-bg,#fef2f2)] px-4 py-3 text-sm text-[color:var(--bp-tone-error-fg,#b91c1c)]">{error}</p>
       )}
     </form>
   );
