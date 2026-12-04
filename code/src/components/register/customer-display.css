@@ -1,0 +1,27 @@
+/*
+ * RS-3 (card t_89230f3a): customer-display surface chrome. Colors only —
+ * every value is a var() into the --cd-* / shared header tokens
+ * (src/theme/register-tokens.css, both themes + the astryx variant).
+ * Geometry, layout and order stay in the component's tailwind utilities.
+ */
+
+.cd-hero {
+  background: linear-gradient(to bottom, var(--cd-bg-raise), var(--cd-bg));
+}
+
+.cd-hero-receipt {
+  background: linear-gradient(to bottom, var(--cd-glow), var(--cd-bg));
+}
+
+.cd-header {
+  background: linear-gradient(to right, var(--bp-headergrad-from), var(--bp-headergrad-to));
+  color: var(--bp-header-fg);
+}
+
+.cd-item {
+  background: var(--cd-card);
+  border-color: var(--cd-line);
+}
+.cd-item:hover {
+  border-color: var(--cd-accent);
+}

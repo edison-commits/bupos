@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import type { Cart, CartTotals } from "@/lib/cart/types";
 import { CustomerSignupQr } from "./customer-signup-qr";
+import "./customer-display.css";
 import { formatCurrency } from "@/lib/format";
 
 export interface CustomerDisplayBranding {
@@ -58,7 +59,8 @@ export function CustomerDisplay({
   }, [totals.itemCount, paymentStatus]);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-slate-950 text-white overflow-hidden">
+    <div className="flex flex-col h-screen w-full overflow-hidden"
+      style={{ background: "var(--cd-bg)", color: "var(--cd-fg)" }}>
       {displayMode === "idle" && (
         <IdleScreen storeName={storeName} branding={branding} customerSignupUrl={customerSignupUrl} />
       )}
@@ -93,23 +95,23 @@ export function CustomerDisplay({
  * Idle screen: shows branding and welcome message
  */
 function IdleScreen({ storeName, branding, customerSignupUrl }: { storeName: string; branding?: CustomerDisplayBranding; customerSignupUrl?: string }) {
-  const accentColor = branding?.accentColor || '#14b8a6';
+  const accentColor = branding?.accentColor || 'var(--cd-accent)';
   return (
-    <div className="flex-1 flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 to-slate-950 px-8 text-center">
+    <div className="cd-hero flex-1 flex flex-col items-center justify-center px-8 text-center">
       <div className="mb-8">
         <div className="text-7xl font-bold mb-4" style={{ color: accentColor }}>
           ◆
         </div>
-        <h1 className="text-6xl font-bold text-white mb-4 tracking-tight">
+        <h1 className="text-6xl font-bold mb-4 tracking-tight">
           {branding?.displayName || storeName}
         </h1>
       </div>
 
       <div className="max-w-xl">
-        <p className="text-4xl text-gray-300 mb-6 font-light">
+        <p className="text-4xl mb-6 font-light" style={{ color: "var(--cd-fg-soft)" }}>
           {branding?.welcomeText || 'Welcome'}
         </p>
-        <p className="text-2xl text-gray-400">
+        <p className="text-2xl" style={{ color: "var(--cd-fg-muted)" }}>
           {branding?.idleMessage || 'Ready to checkout'}
         </p>
       </div>
@@ -150,10 +152,10 @@ function ActiveCartScreen({
   const formatCurr = (amount: number) => formatCurrency(amount);
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 overflow-hidden">
+    <div className="flex-1 flex flex-col overflow-hidden" style={{ background: "var(--cd-bg)" }}>
       {/* Header */}
-      <div className="bg-gradient-to-r from-teal-600 to-teal-700 px-8 py-6 shadow-lg">
-        <div className="text-3xl font-bold text-white">
+      <div className="cd-header px-8 py-6 shadow-lg">
+        <div className="text-3xl font-bold">
           {customerName ? `Customer: ${customerName}` : "Current Order"}
         </div>
       </div>
@@ -161,20 +163,20 @@ function ActiveCartScreen({
       {/* Line Items */}
       <div className="flex-1 overflow-y-auto px-8 py-6 space-y-4">
         {cart.items.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-gray-400 text-3xl">
+          <div className="h-full flex items-center justify-center text-3xl" style={{ color: "var(--cd-fg-muted)" }}>
             No items yet
           </div>
         ) : (
           cart.items.map((item) => (
             <div
               key={item.id}
-              className="flex justify-between items-start bg-slate-800 rounded-lg p-6 border border-slate-700 hover:border-teal-500 transition-colors"
+              className="cd-item flex justify-between items-start rounded-lg p-6 border transition-colors"
             >
               <div className="flex-1">
-                <div className="text-2xl font-semibold text-white mb-2">
+                <div className="text-2xl font-semibold mb-2">
                   {item.productName}
                 </div>
-                <div className="text-lg text-gray-400">
+                <div className="text-lg" style={{ color: "var(--cd-fg-muted)" }}>
                   {item.variantName && item.variantName !== item.productName && (
                     <span>{item.variantName} • </span>
                   )}
@@ -183,19 +185,19 @@ function ActiveCartScreen({
               </div>
 
               <div className="text-right ml-6">
-                <div className="text-2xl font-bold text-teal-400 mb-2">
+                <div className="text-2xl font-bold mb-2" style={{ color: "var(--cd-accent)" }}>
                   {formatCurr(item.quantity * (item.overridePrice ?? item.unitPrice))}
                 </div>
-                <div className="text-lg text-gray-400">
+                <div className="text-lg" style={{ color: "var(--cd-fg-muted)" }}>
                   Qty: {item.quantity} × {formatCurr(item.overridePrice ?? item.unitPrice)}
                 </div>
                 {item.modifierTotal > 0 && (
-                  <div className="text-sm text-teal-300 mt-1">
+                  <div className="text-sm mt-1" style={{ color: "var(--cd-accent-soft)" }}>
                     +{formatCurr(item.modifierTotal)} modifiers
                   </div>
                 )}
                 {item.lineDiscount && (
-                  <div className="text-sm text-orange-400 mt-1">
+                  <div className="text-sm mt-1" style={{ color: "var(--cd-discount)" }}>
                     -{formatCurr(item.lineDiscount.value)}
                   </div>
                 )}
@@ -206,17 +208,17 @@ function ActiveCartScreen({
       </div>
 
       {/* Totals Section */}
-      <div className="bg-slate-800 border-t border-slate-700 px-8 py-8 space-y-4">
+      <div className="border-t px-8 py-8 space-y-4" style={{ background: "var(--cd-card)", borderColor: "var(--cd-line)" }}>
         {/* Promos and credits */}
         <div className="space-y-2 text-lg">
           {appliedPromo && (
-            <div className="flex justify-between text-teal-300">
+            <div className="flex justify-between" style={{ color: "var(--cd-accent-soft)" }}>
               <span>Promo Applied:</span>
               <span className="font-semibold">{appliedPromo}</span>
             </div>
           )}
           {exchangeCredit != null && exchangeCredit > 0 && (
-            <div className="flex justify-between text-teal-300">
+            <div className="flex justify-between" style={{ color: "var(--cd-accent-soft)" }}>
               <span>Exchange Credit:</span>
               <span className="font-semibold">{formatCurr(exchangeCredit)}</span>
             </div>
@@ -224,32 +226,32 @@ function ActiveCartScreen({
         </div>
 
         {/* Main totals */}
-        <div className="space-y-3 border-t border-slate-600 pt-6 text-2xl">
-          <div className="flex justify-between text-gray-300">
+        <div className="space-y-3 border-t pt-6 text-2xl" style={{ borderColor: "var(--cd-line)" }}>
+          <div className="flex justify-between" style={{ color: "var(--cd-fg-soft)" }}>
             <span>Subtotal:</span>
             <span>{formatCurr(totals.subtotal)}</span>
           </div>
 
           {totals.discountTotal > 0 && (
-            <div className="flex justify-between text-orange-400">
+            <div className="flex justify-between" style={{ color: "var(--cd-discount)" }}>
               <span>Discount:</span>
               <span>-{formatCurr(totals.discountTotal)}</span>
             </div>
           )}
 
           {totals.modifiersTotal > 0 && (
-            <div className="flex justify-between text-gray-300">
+            <div className="flex justify-between" style={{ color: "var(--cd-fg-soft)" }}>
               <span>Modifiers:</span>
               <span>+{formatCurr(totals.modifiersTotal)}</span>
             </div>
           )}
 
-          <div className="flex justify-between text-gray-300">
+          <div className="flex justify-between" style={{ color: "var(--cd-fg-soft)" }}>
             <span>Tax:</span>
             <span>{formatCurr(totals.taxTotal)}</span>
           </div>
 
-          <div className="flex justify-between text-3xl font-bold text-teal-400 border-t border-slate-600 pt-4">
+          <div className="flex justify-between text-3xl font-bold border-t pt-4" style={{ color: "var(--cd-accent)", borderColor: "var(--cd-line)" }}>
             <span>Total:</span>
             <span>{formatCurr(totals.grandTotal)}</span>
           </div>
@@ -266,14 +268,14 @@ interface PaymentScreenProps {
 function PaymentScreen({ totals }: PaymentScreenProps) {
   const formatCurr = (amount: number) => formatCurrency(amount);
   return (
-    <div className="flex-1 flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 to-slate-950 px-8 text-center">
-      <p className="mb-6 text-2xl font-semibold uppercase tracking-[0.3em] text-teal-300">Payment in progress</p>
-      <h2 className="mb-10 text-6xl font-bold text-white">Almost done</h2>
-      <div className="w-full max-w-xl rounded-3xl border border-teal-500/40 bg-slate-800 p-12 shadow-2xl shadow-teal-950/40">
-        <p className="text-2xl text-gray-300">Amount due</p>
-        <p className="mt-4 text-7xl font-black text-teal-400">{formatCurr(totals.grandTotal)}</p>
+    <div className="cd-hero flex-1 flex flex-col items-center justify-center px-8 text-center">
+      <p className="mb-6 text-2xl font-semibold uppercase tracking-[0.3em]" style={{ color: "var(--cd-accent-soft)" }}>Payment in progress</p>
+      <h2 className="mb-10 text-6xl font-bold">Almost done</h2>
+      <div className="w-full max-w-xl rounded-3xl border p-12 shadow-2xl" style={{ borderColor: "var(--cd-accent-border)", background: "var(--cd-card)" }}>
+        <p className="text-2xl" style={{ color: "var(--cd-fg-soft)" }}>Amount due</p>
+        <p className="mt-4 text-7xl font-black" style={{ color: "var(--cd-accent)" }}>{formatCurr(totals.grandTotal)}</p>
       </div>
-      <p className="mt-10 text-2xl text-gray-400">Please follow the cashier’s instructions.</p>
+      <p className="mt-10 text-2xl" style={{ color: "var(--cd-fg-muted)" }}>Please follow the cashier’s instructions.</p>
     </div>
   );
 }
@@ -292,35 +294,35 @@ function ReceiptScreen({ storeName, totals, customerName, customerSignupUrl }: R
   const formatCurr = (amount: number) => formatCurrency(amount);
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center bg-gradient-to-b from-teal-900/30 to-slate-950 px-8 text-center">
+    <div className="cd-hero-receipt flex-1 flex flex-col items-center justify-center px-8 text-center">
       <div className="mb-10">
         <div className="text-8xl mb-8 animate-bounce">
           ✓
         </div>
-        <h1 className="text-6xl font-bold text-white mb-4">
+        <h1 className="text-6xl font-bold mb-4">
           {customerName ? `Thank you, ${customerName}!` : "Thank You!"}
         </h1>
-        <p className="text-3xl text-teal-400 font-semibold">
+        <p className="text-3xl font-semibold" style={{ color: "var(--cd-accent)" }}>
           Transaction Complete
         </p>
       </div>
 
       <div className="grid w-full max-w-5xl gap-6 md:grid-cols-[1fr_auto] md:items-center">
-        <div className="rounded-3xl bg-slate-800 p-10 shadow-2xl shadow-teal-950/30">
-          <div className="text-4xl font-bold text-teal-400 mb-6">
+        <div className="rounded-3xl p-10 shadow-2xl" style={{ background: "var(--cd-card)" }}>
+          <div className="text-4xl font-bold mb-6" style={{ color: "var(--cd-accent)" }}>
             {formatCurr(totals.grandTotal)}
           </div>
-          <p className="text-2xl text-gray-300">
+          <p className="text-2xl" style={{ color: "var(--cd-fg-soft)" }}>
             Thank you for shopping at {storeName}
           </p>
-          <p className="mt-5 rounded-2xl bg-emerald-500/15 px-4 py-3 text-xl font-semibold text-emerald-200">
+          <p className="mt-5 rounded-2xl px-4 py-3 text-xl font-semibold" style={{ background: "var(--cd-success-bg)", color: "var(--cd-success-fg)" }}>
             Receipt sent — please take your receipt.
           </p>
         </div>
 
         {customerSignupUrl && (
-          <div className="rounded-3xl border border-white/10 bg-white/5 p-4">
-            <p className="mb-3 text-lg font-bold text-white">Save your sizes for next time</p>
+          <div className="rounded-3xl border p-4" style={{ borderColor: "var(--cd-glass-line)", background: "var(--cd-glass-bg)" }}>
+            <p className="mb-3 text-lg font-bold">Save your sizes for next time</p>
             <CustomerSignupQr url={customerSignupUrl} />
           </div>
         )}

@@ -30,8 +30,8 @@ export default function RegisterError({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      background: '#0f172a',
-      color: '#e2e8f0',
+      background: 'var(--color-background-body)',
+      color: 'var(--color-text-primary)',
       padding: '2rem',
     }}>
       <div style={{ textAlign: 'center', maxWidth: '28rem' }}>
@@ -39,7 +39,7 @@ export default function RegisterError({
         <h1 style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>
           Register Error
         </h1>
-        <p style={{ color: '#94a3b8', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+        <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
           The register encountered an error. Please try again.
         </p>
         <button
@@ -48,8 +48,8 @@ export default function RegisterError({
             padding: '0.75rem 1.5rem',
             borderRadius: '0.75rem',
             border: 'none',
-            background: '#3b82f6',
-            color: 'white',
+            background: 'var(--bp-brand)',
+            color: 'var(--color-on-accent)',
             fontSize: '1rem',
             fontWeight: 700,
             cursor: 'pointer',

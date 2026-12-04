@@ -36,16 +36,16 @@ export function ErrorFallback({
 
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-8">
-      <h2 className="text-xl font-bold text-zinc-800">Something went wrong</h2>
-      <p className="text-sm text-zinc-500">
+      <h2 className="text-xl font-bold text-[color:var(--color-text-primary,#27272a)]">Something went wrong</h2>
+      <p className="text-sm text-[color:var(--color-text-secondary,#71717a)]">
         An unexpected error occurred. Please try again.
       </p>
       {error.digest ? (
-        <p className="text-xs text-zinc-400 font-mono">Reference: {error.digest}</p>
+        <p className="text-xs text-[color:var(--color-text-secondary,#a1a1aa)] font-mono">Reference: {error.digest}</p>
       ) : null}
       <button
         onClick={reset}
-        className="rounded-2xl bg-zinc-900 px-5 py-3 text-sm font-bold text-white hover:bg-zinc-800"
+        className="rounded-2xl bg-[var(--bp-brand,#18181b)] px-5 py-3 text-sm font-bold text-[color:var(--color-on-accent,#ffffff)] hover:bg-[var(--bp-brandhover,#3f3f46)]"
       >
         Try again
       </button>
