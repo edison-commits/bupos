@@ -555,7 +555,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             onClick={() => setShowZDraft(true)}
             data-testid="z-draft-open"
             className="bp-link"
-            style={{ background: "none", border: "none", padding: "0 4px", cursor: "pointer", font: "inherit", fontSize: "var(--text-label-size)" }}
+            style={{ background: "none", border: "none", padding: "0 4px", margin: "-9px 0", minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer", font: "inherit", fontSize: "var(--text-label-size)" }}
           >
             Z DRAFT / EOD RECON
           </button>
