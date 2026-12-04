@@ -1,0 +1,8 @@
+▲ Next.js 16.4.6
+- Local:         http://localhost:54332
+- Network:       http://10.88.0.1:54332
+✓ Ready in 57ms
+✓ Running next.config.ts took 19ms
+(node:2361428) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+{"event":"api_route_client_error","reqId":"89f9d2d0-f510-4b78-b49b-77ff070aac17","method":"POST","path":"/api/cash-drawer","status":403,"orgId":"5a1b0000-0000-4000-8000-000000000001","employeeId":"5a1b0000-0000-4000-8000-000000000005","roleKey":"cashier","scope":"register"}

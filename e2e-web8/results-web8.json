@@ -4,22 +4,22 @@
   "branch": "web-register/web8-hardening",
   "server": "next start (prod build) :54332",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-11-28T19:03:36.605Z",
+  "runStart": "2026-12-04T07:06:00.607Z",
   "legs": [
     {
       "name": "00 volatile-state-reset",
       "ok": true,
       "details": {
         "reset": "shifts/sessions reset; E2E SKUs floored 100",
-        "runStart": "2026-11-28T19:03:36.605Z"
+        "runStart": "2026-12-04T07:06:00.607Z"
       }
     },
     {
       "name": "01 cashier-sale-committed",
       "ok": true,
       "details": {
-        "saleNumber": "#4D06C670",
-        "transactionId": "4d06c670-62db-4933-bab8-a41d3c4fccda",
+        "saleNumber": "#91F17B9A",
+        "transactionId": "91f17b9a-116d-44a8-a5a0-fb892b2bd64b",
         "grand": 65.24,
         "receiptTotal": "$65.24"
       }
@@ -28,7 +28,7 @@
       "name": "02 void-via-approval-pad",
       "ok": true,
       "details": {
-        "transactionId": "4d06c670-62db-4933-bab8-a41d3c4fccda",
+        "transactionId": "91f17b9a-116d-44a8-a5a0-fb892b2bd64b",
         "status": "voided",
         "voidRows": 1,
         "void": {
@@ -63,7 +63,7 @@
       "name": "04 voided-sale-gone-from-returns-desk",
       "ok": true,
       "details": {
-        "saleNumber": "4D06C670",
+        "saleNumber": "91F17B9A",
         "refusal": "No completed sale matches that number. Dismiss"
       }
     },
@@ -71,7 +71,7 @@
       "name": "05 no-sale-ledger-and-audit",
       "ok": true,
       "details": {
-        "noSaleId": "5791ef86-0751-50de-09a0-713f5541a4b2",
+        "noSaleId": "cc443b60-81d4-a6ab-2435-0bf0e5663c76",
         "rows": "0->1",
         "auditRows": 1,
         "moneyRows": 0
@@ -81,7 +81,7 @@
       "name": "06 drop-with-approval-lands",
       "ok": true,
       "details": {
-        "dropId": "6b5ffc45-4173-dff5-f81d-e69f189a011c",
+        "dropId": "63868185-768d-2806-c1cc-0a464531be09",
         "direction": "drop",
         "amount": 40,
         "auditRows": 1,
