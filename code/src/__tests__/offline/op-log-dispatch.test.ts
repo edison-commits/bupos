@@ -43,6 +43,14 @@ vi.mock("@/lib/offline/idb-store", () => {
       const row = idb.rows[id];
       if (row) row.held = false;
     },
+    // OFF-2 projection-cache helpers (unused state; present so the committed
+    // sale path's ack-time receipt cache write resolves)
+    saveCachedReceipt: async () => undefined,
+    getCachedReceipt: async () => null,
+    getCachedReceipts: async () => [],
+    clearCachedReceipts: async () => undefined,
+    saveApprovalMatrixCache: async () => undefined,
+    getApprovalMatrixCache: async () => null,
   };
 });
 
@@ -97,6 +105,7 @@ describe("OFF-1 sync-service typed dispatch (legacy, keyless lane)", () => {
     expect(fetchState.calls).toHaveLength(0);
   });
 
+<<<<<<< HEAD
   it("typed ops (return/approval_consume) hold with the structured stub reason — no network, no money path", async () => {
     for (const [i, t] of ["return", "approval_consume"].entries()) {
       idb.rows[`t${i}`] = {
@@ -118,6 +127,46 @@ describe("OFF-1 sync-service typed dispatch (legacy, keyless lane)", () => {
     // held stubs are operator-visible queue state (attempts at MAX); the
     // result's deadLetters list is the pre-run snapshot — the store is the truth.
     expect(res.deadLetters).toEqual([]);
+=======
+  const typedPayload = (t: string): Record<string, unknown> =>
+    t === "return"
+      ? { originSaleId: "s", returnTotal: 1 }
+      : t === "approval_consume"
+        ? { approval: { exceptionCode: "discountOver" }, approvalMatrixVersion: "am" }
+        : { draftTotals: {}, drawerCounted: {} };
+
+  it("OFF-2: return/approval_consume replay through the typed engine (one POST each, removed on commit); z_close_draft keeps the structured hold until OFF-3", async () => {
+    for (const [i, t] of ["return", "approval_consume", "z_close_draft"].entries()) {
+      idb.rows[`t${i}`] = { ...baseEntry, id: `t${i}`, opType: t, opPayload: typedPayload(t) };
+    }
+    const res = await syncPendingTransactions();
+    expect(res.synced).toBe(2);
+    expect(res.failed).toBe(1); // z_close_draft hold
+    expect(fetchState.calls).toHaveLength(2);
+    expect(fetchState.calls.map((c) => c.body.opType).sort()).toEqual(["approval_consume", "return"]);
+    const store = await import("@/lib/offline/idb-store");
+    const rows = await store.getPendingTransactions();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe("t2");
+    expect(rows[0].held).toBe(true);
+    expect(rows[0].lastError).toBe("op_replay_pending:z_close_draft");
+    expect(rows[0].attempts).toBeGreaterThan(0);
+  });
+
+  it("OFF-2: structured server refusals hold the legacy lane with the exact dead-letter reason (no retry loop)", async () => {
+    idb.rows["t9"] = { ...baseEntry, id: "t9", opType: "return", opPayload: typedPayload("return") };
+    globalThis.fetch = (async (_u: unknown, init?: { body?: string }) => {
+      fetchState.calls.push({ url: "/api/offline-sync", body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify({ error: "Return window elapsed", reason: "return_window", retriable: false }), { status: 409 });
+    }) as unknown as typeof fetch;
+    const res = await syncPendingTransactions();
+    expect(res.synced).toBe(0);
+    const store = await import("@/lib/offline/idb-store");
+    const [row] = await store.getPendingTransactions();
+    expect(row.held).toBe(true);
+    expect(row.lastError).toBe("return_window");
+    expect(fetchState.calls).toHaveLength(1); // one attempt per pass — never a loop
+>>>>>>> e31c35a6 (off2: fixtures — typed-replay engine pins (one-shot, verbatim dead-letter reasons, R34-D6 scrub), OFF-2 dispatch re-anchor (return/approval_consume replay live, z_close hold intact), route replay fixtures (approval burn symmetry + matrix gate + idempotent op id; return window/manager-gate/cross-location/verbatim-total/idempotent off2ret))
   });
 
   // OFF-3 (t_0f3c3eee) re-anchor: the OFF-1 z_close_draft stub is replaced by
@@ -179,13 +228,26 @@ describe("OFF-1 reconciler typed hold (WEB-9 keyed lane)", () => {
     expect(idb.rows["k1"]).toBeUndefined();
   });
 
-  it("keyed typed ops hold with the structured stub reason — never a sale-shaped commit", async () => {
+  it("OFF-2: keyed typed ops replay through the typed engine — never a sale-shaped commit", async () => {
     idb.rows["k2"] = { ...baseEntry, id: "k2", idempotencyKey: "web6:o:c2", opType: "return", opPayload: { originSaleId: "x", returnTotal: 3 } };
     const res = await reconcileOutbox();
-    expect(res.held).toBe(1);
-    expect(checkoutState.calls).toHaveLength(0);
-    expect(idb.rows["k2"].held).toBe(true);
-    expect(idb.rows["k2"].lastError).toBe("op_replay_pending:return");
+    expect(res.committed).toBe(1);
+    expect(res.confirmedTransactionIds).toEqual(["k2"]);
+    expect(checkoutState.calls).toHaveLength(0); // sale engine untouched
+    expect(idb.rows["k2"]).toBeUndefined();
+  });
+
+  it("OFF-2: keyed structured refusals hold with the exact reason; duplicate acks also resolve", async () => {
+    idb.rows["k5"] = { ...baseEntry, id: "k5", idempotencyKey: "web6:o:c5", opType: "approval_consume", opPayload: { approval: {}, approvalMatrixVersion: "am" } };
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: "matrix rotated", reason: "approval_matrix_changed", retriable: false }), { status: 409 })) as unknown as typeof fetch;
+    const held = await reconcileOutbox();
+    expect(held.held).toBe(1);
+    expect(idb.rows["k5"].held).toBe(true);
+    expect(idb.rows["k5"].lastError).toBe("approval_matrix_changed");
+    globalThis.fetch = (async () => new Response(JSON.stringify({ duplicate: true }), { status: 200 })) as unknown as typeof fetch;
+    const dup = await reconcileOutbox({ includeHeld: true });
+    expect(dup.resolved).toBe(1);
+    expect(idb.rows["k5"]).toBeUndefined();
   });
 
   it("keyed unknown tags hold with unknown_op_type", async () => {

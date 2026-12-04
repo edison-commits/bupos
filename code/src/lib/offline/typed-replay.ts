@@ -44,7 +44,7 @@ export async function replayTypedOp(entry: PendingTransaction): Promise<TypedRep
   const serialized = serializeOpForReplay(entry);
   if (!serialized.ok) return { kind: "held", reason: serialized.reason };
   let res: Response;
-    try {
+  try {
     res = await fetch("/api/offline-sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -56,7 +56,7 @@ export async function replayTypedOp(entry: PendingTransaction): Promise<TypedRep
   if (res.ok) {
     const body = (await res.json().catch(() => ({}))) as { duplicate?: boolean };
     return body.duplicate ? { kind: "duplicate" } : { kind: "committed" };
-    }
+  }
   const body = (await res.json().catch(() => ({}))) as { error?: unknown; reason?: unknown; retriable?: unknown };
   const message = typeof body.error === "string" ? body.error : `Replay failed (${res.status})`;
   if (typeof body.reason === "string" && body.retriable === false) {
