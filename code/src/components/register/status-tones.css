@@ -1,0 +1,84 @@
+/*
+ * RS-1 (card t_6f17007e): status-tone color classes for the offline banner
+ * (offline-status-bar.tsx) and the outbox panel (outbox-panel.tsx).
+ *
+ * Replaces the hardcoded tailwind palette classes (emerald/amber/blue-* 50
+ * through 900) with the --bp-tone-* tokens from src/theme/register-tokens.css,
+ * so both surfaces pass AA in BOTH modes and follow the register theme
+ * (color-scheme) instead of frozen light-only hexes. Geometry classes stay in
+ * the components' tailwind utilities — this sheet carries colors only; no
+ * box, spacing, or order changes.
+ *
+ * Light values are the exact tailwind hexes the utilities resolved to
+ (visual delta limited to the AA fixes noted in docs/evidence/rs1-tokens.md);
+ * dark values come from the RS-1 dark theme. Pair assertions:
+ * src/__tests__/theme/register-token-contrast.test.ts.
+ */
+
+.bp-tone-ok {
+  background-color: var(--bp-tone-ok-bg);
+  color: var(--bp-tone-ok-fg);
+  border-color: var(--bp-tone-ok-border);
+}
+
+.bp-tone-warn {
+  background-color: var(--bp-tone-warn-bg);
+  color: var(--bp-tone-warn-fg);
+  border-color: var(--bp-tone-warn-border);
+}
+
+.bp-tone-info {
+  background-color: var(--bp-tone-info-bg);
+  color: var(--bp-tone-info-fg);
+  border-color: var(--bp-tone-info-border);
+}
+
+.bp-tone-ok-dot { background-color: var(--bp-tone-ok-dot); }
+.bp-tone-warn-dot { background-color: var(--bp-tone-warn-dot); }
+.bp-tone-info-dot { background-color: var(--bp-tone-info-dot); }
+
+/* dimmed labels inside a tone panel (were opacity-60/70 on the panel fg) */
+.bp-tone-ok-muted-fg { color: var(--bp-tone-ok-fg-muted); }
+.bp-tone-warn-muted-fg { color: var(--bp-tone-warn-fg-muted); }
+.bp-tone-info-muted-fg { color: var(--bp-tone-info-fg-muted); }
+
+.bp-tone-error-fg { color: var(--bp-tone-error-fg); }
+
+/* entry rows / inline chips inside a tone panel */
+.bp-tone-entry {
+  background-color: var(--bp-tone-entry-bg);
+}
+
+/* action buttons: tone-scoped so one class serves all three panels */
+.bp-tone-action {
+  background-color: var(--bp-tone-action-bg);
+}
+
+.bp-tone-ok .bp-tone-action {
+  background-color: var(--bp-tone-ok-btn-bg);
+  color: var(--bp-tone-ok-btn-fg);
+}
+.bp-tone-ok .bp-tone-action:hover {
+  background-color: var(--bp-tone-ok-btn-bg-hover);
+}
+
+.bp-tone-warn .bp-tone-action {
+  background-color: var(--bp-tone-warn-btn-bg);
+  color: var(--bp-tone-warn-btn-fg);
+}
+.bp-tone-warn .bp-tone-action:hover {
+  background-color: var(--bp-tone-warn-btn-bg-hover);
+}
+
+.bp-tone-info .bp-tone-action {
+  background-color: var(--bp-tone-info-btn-bg);
+  color: var(--bp-tone-info-btn-fg);
+}
+.bp-tone-info .bp-tone-action:hover {
+  background-color: var(--bp-tone-info-btn-bg-hover);
+}
+
+/* disabled action: theme disabled token — AA-asserted on panel surfaces */
+.bp-tone-action:disabled {
+  color: var(--color-text-disabled);
+}

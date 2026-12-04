@@ -20,6 +20,8 @@
 
 import { useMemo } from "react";
 import { useOutbox } from "@/lib/offline/use-outbox";
+
+import "./status-tones.css";
 import { formatCurrency } from "@/lib/format";
 import type { PendingTransaction } from "@/lib/offline/idb-store";
 import { opAmount, opTypeOf, OP_LABELS } from "@/lib/offline/op-log";
@@ -72,11 +74,13 @@ export function OutboxPanel() {
   const held = entries.filter((e) => e.held).length;
   const quiet = pending === 0 && held === 0 && !reconciling && !lastResult;
 
+  // RS-1: tone colors live in the --bp-tone-* tokens (status-tones.css) —
+  // AA in both modes; class swap is color-only, geometry utilities untouched.
   const stateTone = held > 0
-    ? { border: "border-amber-300 bg-amber-50 text-amber-900", dot: "bg-amber-500" }
+    ? { panel: "bp-tone-warn", dot: "bp-tone-warn-dot", muted: "bp-tone-warn-muted-fg" }
     : pending > 0 || reconciling
-      ? { border: "border-blue-300 bg-blue-50 text-blue-900", dot: "bg-blue-500" }
-      : { border: "border-emerald-200 bg-emerald-50/60 text-emerald-800", dot: "bg-emerald-500" };
+      ? { panel: "bp-tone-info", dot: "bp-tone-info-dot", muted: "bp-tone-info-muted-fg" }
+      : { panel: "bp-tone-ok", dot: "bp-tone-ok-dot", muted: "bp-tone-ok-muted-fg" };
 
   const confirmedNote = useMemo(() => {
     if (!lastResult) return null;
@@ -93,14 +97,14 @@ export function OutboxPanel() {
       data-testid="outbox-panel"
       data-pending={pending}
       data-held={held}
-      className={`rounded-xl border px-4 py-1 ${stateTone.border}`}
+      className={`rounded-xl border px-4 py-1 ${stateTone.panel}`}
     >
       <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-current">
         <span className={`relative flex h-2.5 w-2.5 shrink-0`}>
           {reconciling ? (
             <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${stateTone.dot} opacity-60`} />
           ) : null}
-          <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${held > 0 ? "bg-amber-500" : pending > 0 ? "bg-blue-500" : "bg-emerald-500"}`} />
+          <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${stateTone.dot}`} />
         </span>
         <span data-testid="outbox-strip">
           {reconciling
@@ -111,13 +115,13 @@ export function OutboxPanel() {
                 ? `${pending} queued sale${pending === 1 ? "" : "s"} — replays automatically`
                 : "Offline queue ready — nothing pending"}
         </span>
-        {confirmedNote ? <span className="text-xs font-medium opacity-80" data-testid="outbox-confirmed">{confirmedNote}</span> : null}
-        {!quiet ? <span className="ml-auto text-xs font-medium opacity-60">details</span> : null}
+        {confirmedNote ? <span className={`text-xs font-medium ${stateTone.muted}`} data-testid="outbox-confirmed">{confirmedNote}</span> : null}
+        {!quiet ? <span className={`ml-auto text-xs font-medium ${stateTone.muted}`}>details</span> : null}
       </summary>
 
       <div className="flex flex-col gap-2 pb-2 pt-1">
         {entries.length === 0 ? (
-          <p className="text-xs opacity-70">
+          <p className={`text-xs ${stateTone.muted}`}>
             No queued sales. Offline commits land here and replay FIFO through the
             checkout path under their own idempotency key — once each, never a
             double charge.
@@ -128,7 +132,7 @@ export function OutboxPanel() {
               key={e.id}
               data-testid="outbox-entry"
               data-held={e.held ? "true" : "false"}
-              className="rounded-lg border border-current/20 bg-white/70 px-3 py-2 text-xs"
+              className={`bp-tone-entry rounded-lg border border-current/20 px-3 py-2 text-xs ${stateTone.panel}`}
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
                 <span>{new Date(e.timestamp).toLocaleTimeString()}</span>
@@ -141,22 +145,22 @@ export function OutboxPanel() {
                 </span>
                 <span data-testid="outbox-entry-age" className="font-normal opacity-60">{entryAge(e.timestamp)} old</span>
                 <span>{entryTotals(e)}</span>
-                <span className="opacity-70">#{e.id.slice(-6)}</span>
-                {e.idempotencyKey ? <span className="opacity-60">key {e.idempotencyKey.slice(-12)}</span> : null}
+                <span className={stateTone.muted}>#{e.id.slice(-6)}</span>
+                {e.idempotencyKey ? <span className={stateTone.muted}>key {e.idempotencyKey.slice(-12)}</span> : null}
                 {e.held ? (
-                  <span className="rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-900" data-testid="outbox-held-badge">
+                  <span className="bp-tone-entry rounded bg-clip-padding px-1.5 py-0.5 font-bold bp-tone-warn" data-testid="outbox-held-badge">
                     HELD — needs attention
                   </span>
                 ) : (
-                  <span className="opacity-60">attempt {e.attempts + 1}</span>
+                  <span className={stateTone.muted}>attempt {e.attempts + 1}</span>
                 )}
               </div>
               {entrySlipRefs(e).length > 0 ? (
-                <div className="mt-0.5 opacity-80">slip ref: {entrySlipRefs(e).join(", ")}</div>
+                <div className={`mt-0.5 ${stateTone.muted}`}>slip ref: {entrySlipRefs(e).join(", ")}</div>
               ) : null}
-              {e.employeeName ? <div className="opacity-60">cashier {e.employeeName}</div> : null}
+              {e.employeeName ? <div className={stateTone.muted}>cashier {e.employeeName}</div> : null}
               {e.lastError ? (
-                <div className="mt-0.5 font-medium text-red-700" data-testid="outbox-entry-error">
+                <div className="bp-tone-error-fg mt-0.5 font-medium" data-testid="outbox-entry-error">
                   {e.held ? "held: " : "last error: "}{e.lastError}
                 </div>
               ) : null}
@@ -170,11 +174,11 @@ export function OutboxPanel() {
             onClick={syncNow}
             disabled={reconciling}
             data-testid="outbox-sync-now"
-            className="min-h-[44px] rounded-lg border border-current/30 bg-white px-3 py-1.5 text-xs font-black shadow-sm transition-colors hover:bg-black/5 disabled:opacity-40"
+            className="bp-tone-action min-h-[44px] rounded-lg border border-current/30 px-3 py-1.5 text-xs font-black shadow-sm transition-colors"
           >
             {reconciling ? "Syncing…" : "Sync now"}
           </button>
-          <span className="text-xs opacity-60">
+          <span className={`text-xs ${stateTone.muted}`}>
             Reconnect and tab focus also sync. Held sales retry on those — or release them here once the cause is fixed.
           </span>
         </div>

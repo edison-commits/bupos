@@ -56,6 +56,8 @@
   --bp-tone-ok-dot: light-dark(#10b981, #34d399);
   --bp-tone-ok-btn-bg: light-dark(#d1fae5, #1d4d3d);
   --bp-tone-ok-btn-fg: light-dark(#065f46, #a7f3d0);
+  --bp-tone-ok-btn-bg-hover: light-dark(#a7f3d0, #23604c);
+  --bp-tone-action-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.1));
 
   --bp-tone-warn-bg: light-dark(#fffbeb, #332606);
   --bp-tone-warn-fg: light-dark(#92400e, #fcd34d);
@@ -64,6 +66,7 @@
   --bp-tone-warn-dot: light-dark(#f59e0b, #fbbf24);
   --bp-tone-warn-btn-bg: light-dark(#fde68a, #57430f);
   --bp-tone-warn-btn-fg: light-dark(#92400e, #fde68a);
+  --bp-tone-warn-btn-bg-hover: light-dark(#fcd34d, #6b5414);
 
   --bp-tone-info-bg: light-dark(#eff6ff, #172642);
   --bp-tone-info-fg: light-dark(#1e40af, #93c5fd);
@@ -72,6 +75,7 @@
   --bp-tone-info-dot: light-dark(#3b82f6, #60a5fa);
   --bp-tone-info-btn-bg: light-dark(#bfdbfe, #2a4470);
   --bp-tone-info-btn-fg: light-dark(#1e40af, #dbeafe);
+  --bp-tone-info-btn-bg-hover: light-dark(#93c5fd, #3a5f9e);
 
   --bp-tone-error-fg: light-dark(#b91c1c, #fca5a5);
 

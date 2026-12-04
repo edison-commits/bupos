@@ -29,6 +29,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { describe, expect, test } from "vitest";
+
 import { buposTheme } from "@/theme/buposTheme";
 
 const ROOT = path.resolve(__dirname, "../../..");
@@ -40,14 +42,17 @@ function srgbToLin(c: number): number {
   return v;
 }
 
-function luminance(rgb: [number, number, number]): number {
-  const [r, g, b] = rgb.map((v) => srgbToLin(v / 255)) as [number, number, number];
+function luminance(rgb: readonly number[]): number {
+  const [r, g, b] = [rgb[0], rgb[1], rgb[2]].map((v) => srgbToLin(v / 255));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function contrast(a: [number, number, number], b: [number, number, number]): number {
-  const la = luminance(a);
-  const lb = luminance(b);
+export function contrast(
+  a: [number, number, number] | [number, number, number, number],
+  b: [number, number, number] | [number, number, number, number],
+): number {
+  const la = luminance(a as [number, number, number]);
+  const lb = luminance(b as [number, number, number]);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
@@ -193,8 +198,6 @@ type Pair = {
   note?: string;
 };
 
-const large = 3.0; // >= 24px regular per WCAG 1.4.3 large-text exception
-
 function pairRows(): Pair[] {
   const core: Pair[] = [
     // Astryx token layer — primary reading surfaces
@@ -253,9 +256,9 @@ function pairRows(): Pair[] {
       },
       {
         fg: `--bp-tone-${tone}-btn-fg`,
-        bg: `--bp-tone-${tone}-btn-bg`,
+        bg: [`--bp-tone-${tone}-btn-bg`, `--bp-tone-${tone}-bg`] as [string, string],
         min: 4.5,
-        note: `${tone} action button`,
+        note: `${tone} action button (bg composited over panel)`,
       },
     );
   }
