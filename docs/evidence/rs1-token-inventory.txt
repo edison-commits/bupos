@@ -1,0 +1,11 @@
+consumed tokens : 72
+defined (light) : 300
+defined (dark)  : 177
+
+== consumed but NEVER defined (0) ==
+
+== mode-invariant (geometry/type/motion — no dark side needed): 11 consumed ==
+
+== consumed, color, light-only — NO dark value (0) ==
+
+result: CLEAN

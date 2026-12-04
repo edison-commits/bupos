@@ -1,0 +1,340 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/home/kanban/workspaces/t_6f17007e/repo/code
+
+(node:2341494) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/theme/register-token-contrast.test.ts (94 tests | 42 failed) 14ms
+       × --color-text-disabled on --color-background-card >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3) 3ms
+       × --color-text-disabled on --color-background-muted >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3) 0ms
+       × --color-on-accent on --bp-brandhover >= 4.5 (accent button hover) 0ms
+       × --color-on-accent on --bp-brandpressed >= 4.5 (accent button pressed) 0ms
+       × --bp-fg-muted on --color-background-card >= 4.5 (dimmed labels (was opacity-60/70/80)) 0ms
+       × --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok banner) 0ms
+       × --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok banner secondary) 0ms
+       × --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok entry row) 0ms
+       × --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok entry row secondary) 0ms
+       × --bp-tone-ok-btn-fg on --bp-tone-ok-btn-bg >= 4.5 (ok action button) 0ms
+       × --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn banner) 0ms
+       × --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn banner secondary) 0ms
+       × --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn entry row) 0ms
+       × --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn entry row secondary) 0ms
+       × --bp-tone-warn-btn-fg on --bp-tone-warn-btn-bg >= 4.5 (warn action button) 0ms
+       × --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info banner) 0ms
+       × --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info banner secondary) 0ms
+       × --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info entry row) 0ms
+       × --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info entry row secondary) 0ms
+       × --bp-tone-info-btn-fg on --bp-tone-info-btn-bg >= 4.5 (info action button) 0ms
+       × --bp-tone-error-fg on --bp-tone-ok-bg >= 4.5 (entry error text on ok panel) 0ms
+       × --color-text-disabled on --color-background-card >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3) 0ms
+       × --color-text-disabled on --color-background-muted >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3) 0ms
+       × --color-on-accent on --bp-brandhover >= 4.5 (accent button hover) 0ms
+       × --color-on-accent on --bp-brandpressed >= 4.5 (accent button pressed) 0ms
+       × --bp-fg-muted on --color-background-card >= 4.5 (dimmed labels (was opacity-60/70/80)) 0ms
+       × --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok banner) 0ms
+       × --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok banner secondary) 0ms
+       × --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok entry row) 0ms
+       × --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok entry row secondary) 0ms
+       × --bp-tone-ok-btn-fg on --bp-tone-ok-btn-bg >= 4.5 (ok action button) 0ms
+       × --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn banner) 0ms
+       × --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn banner secondary) 0ms
+       × --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn entry row) 0ms
+       × --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn entry row secondary) 0ms
+       × --bp-tone-warn-btn-fg on --bp-tone-warn-btn-bg >= 4.5 (warn action button) 0ms
+       × --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info banner) 0ms
+       × --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info banner secondary) 0ms
+       × --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info entry row) 0ms
+       × --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info entry row secondary) 0ms
+       × --bp-tone-info-btn-fg on --bp-tone-info-btn-bg >= 4.5 (info action button) 0ms
+       × --bp-tone-error-fg on --bp-tone-ok-bg >= 4.5 (entry error text on ok panel) 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 42 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --color-text-disabled on --color-background-card >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --color-text-disabled on --color-background-card >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3)
+AssertionError: expected 2.5088253945946346 to be greater than or equal to 4.5
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:303:36
+    301|           // stacked fg: translucent fg over its declared under-layer,…
+    302|           const fg = Array.isArray(p.fg) ? composite(fgColor, composit…
+    303|           expect(contrast(fg, bg)).toBeGreaterThanOrEqual(p.min);
+       |                                    ^
+    304|         });
+    305|       }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --color-text-disabled on --color-background-muted >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --color-text-disabled on --color-background-muted >= 4.5 (disabled states in scope per RESTYLE-BRIEF §3)
+AssertionError: expected 2.488546862508549 to be greater than or equal to 4.5
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:303:36
+    301|           // stacked fg: translucent fg over its declared under-layer,…
+    302|           const fg = Array.isArray(p.fg) ? composite(fgColor, composit…
+    303|           expect(contrast(fg, bg)).toBeGreaterThanOrEqual(p.min);
+       |                                    ^
+    304|         });
+    305|       }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --color-on-accent on --bp-brandhover >= 4.5 (accent button hover)
+Error: token --bp-brandhover undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --color-on-accent on --bp-brandpressed >= 4.5 (accent button pressed)
+Error: token --bp-brandpressed undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-fg-muted on --color-background-card >= 4.5 (dimmed labels (was opacity-60/70/80))
+Error: token --bp-fg-muted undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:300:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok entry row secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-error-fg on --bp-tone-ok-bg >= 4.5 (entry error text on ok panel)
+Error: token --bp-tone-ok-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-ok-btn-fg on --bp-tone-ok-btn-bg >= 4.5 (ok action button)
+Error: token --bp-tone-ok-btn-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn entry row secondary)
+Error: token --bp-tone-warn-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-warn-btn-fg on --bp-tone-warn-btn-bg >= 4.5 (warn action button)
+Error: token --bp-tone-warn-btn-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info entry row secondary)
+Error: token --bp-tone-info-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: light > --bp-tone-info-btn-fg on --bp-tone-info-btn-bg >= 4.5 (info action button)
+Error: token --bp-tone-info-btn-bg undefined in light
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --color-on-accent on --bp-brandhover >= 4.5 (accent button hover)
+Error: token --bp-brandhover undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --color-on-accent on --bp-brandpressed >= 4.5 (accent button pressed)
+Error: token --bp-brandpressed undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-fg-muted on --color-background-card >= 4.5 (dimmed labels (was opacity-60/70/80))
+Error: token --bp-fg-muted undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:300:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-ok-fg on --bp-tone-ok-bg >= 4.5 (ok entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-ok-fg-muted on --bp-tone-ok-bg >= 4.5 (ok entry row secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-error-fg on --bp-tone-ok-bg >= 4.5 (entry error text on ok panel)
+Error: token --bp-tone-ok-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-ok-btn-fg on --bp-tone-ok-btn-bg >= 4.5 (ok action button)
+Error: token --bp-tone-ok-btn-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-warn-fg on --bp-tone-warn-bg >= 4.5 (warn entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-warn-fg-muted on --bp-tone-warn-bg >= 4.5 (warn entry row secondary)
+Error: token --bp-tone-warn-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-warn-btn-fg on --bp-tone-warn-btn-bg >= 4.5 (warn action button)
+Error: token --bp-tone-warn-btn-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info banner)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info banner secondary)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-info-fg on --bp-tone-info-bg >= 4.5 (info entry row)
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-info-fg-muted on --bp-tone-info-bg >= 4.5 (info entry row secondary)
+Error: token --bp-tone-info-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/42]⎯
+
+ FAIL  src/__tests__/theme/register-token-contrast.test.ts > register token AA contrast (RS-1) > mode: dark > --bp-tone-info-btn-fg on --bp-tone-info-btn-bg >= 4.5 (info action button)
+Error: token --bp-tone-info-btn-bg undefined in dark
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:161:34
+    159|     if (depth > 8) throw new Error(`var() too deep at ${name}`);
+    160|     const raw = map.get(name);
+    161|     if (raw === undefined) throw new Error(`token ${name} undefined in…
+       |                                  ^
+    162|     const value = raw.trim();
+    163|     const alias = value.match(/^var\((--[a-zA-Z0-9_-]+)\)$/);
+ ❯ src/__tests__/theme/register-token-contrast.test.ts:298:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/42]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  42 failed | 52 passed (94)
+   Start at  22:57:03
+   Duration  352ms (transform 67ms, setup 0ms, import 193ms, tests 14ms, environment 0ms)
+
