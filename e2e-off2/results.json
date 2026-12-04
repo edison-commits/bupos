@@ -1,0 +1,72 @@
+{
+  "card": "t_c83bcb8d",
+  "base": "0f0bb4e0",
+  "branch": "web-register/off2-t_c83bcb8d",
+  "server": "next start (prod build) :54333; lifecycle + client offline driven in-process",
+  "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
+  "runStart": "2026-12-04 14:33:11",
+  "coverage": {
+    "burnSymmetric": "leg 01 — offline pad op replays FIRST, sale replay burns pending→consumed, R49 audit same-tx",
+    "verbatimReturn": "leg 02 — offline return vs cached receipt; server-rederived refund = negative tender; restock +1",
+    "stockExhausted": "leg 03 — replay 409 → HELD, reason operator-visible, release drains exactly one tx",
+    "matrixChanged_window": "unit fixtures (offline-sync-off2-replay.test.ts) — exact-string dead-letter pins"
+  },
+  "legs": [
+    {
+      "name": "00 reset-pin-and-warm",
+      "ok": true,
+      "details": {
+        "stock": 100,
+        "mgrPin": "rotated(654321)",
+        "outbox": {
+          "pending": 0,
+          "held": 0
+        }
+      }
+    },
+    {
+      "name": "01 offline-approval-pad-burn-symmetric",
+      "ok": true,
+      "details": {
+        "approvalOpId": "eb269179-dd6a-4545-81f5-03aaba143fd3",
+        "exceptionStatus": "consumed",
+        "approvedAmount": "24.99",
+        "grand": 27.18,
+        "burn": "pending→consumed by paired sale replay; R49 audit same-tx"
+      }
+    },
+    {
+      "name": "02 offline-return-desk-verbatim-parity",
+      "ok": true,
+      "details": {
+        "returnId": "8c71f1ad-5ef2-4ee3-a90a-865a228dbd6e",
+        "refund": 13.04,
+        "tender": "cash",
+        "restock": "98->99",
+        "claim": 24.99
+      }
+    },
+    {
+      "name": "03 stock-exhausted-held-then-release",
+      "ok": true,
+      "details": {
+        "heldReason": "stock_exhausted",
+        "releasedTo": "54.35",
+        "panelAtRest": {
+          "pending": 0,
+          "held": 0
+        }
+      }
+    },
+    {
+      "name": "04 ledger-invariants",
+      "ok": true,
+      "details": {
+        "runTransactions": 2,
+        "invariant": "SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green"
+      }
+    }
+  ],
+  "passed": 5,
+  "total": 5
+}
