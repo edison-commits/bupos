@@ -705,18 +705,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         />
       )}
 
-      {returnDeskOpen && (
-        <ReturnDesk
-          open
-          onClose={closeReturnDesk}
-          scopeKey={`${registerSession.id}:${employee.id}`}
-          cartItems={cart.items}
-          cartTotals={totals}
-          cartExchangeable={cartExchangeable}
-          onCommitted={handleReturnCommitted}
-        />
-      )}
-
+      {/* Exactly ONE return surface mounts: online = ReturnDesk, offline = the
+          OFF-2 op-log desk. The 381f5d06 merge union kept BOTH the legacy
+          unconditional ReturnDesk and the paired branch, stacking two full-
+          screen dialogs offline — the duplicate desk's row sat on top and the
+          off2 e2e row-click looped on it (legs 02-04; found on rs3). */}
       {returnDeskOpen &&
         (isOnline ? (
           <ReturnDesk
