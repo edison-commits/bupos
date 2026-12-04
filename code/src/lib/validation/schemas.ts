@@ -616,6 +616,10 @@ export const offlineSyncSchema = z.object({
   timestamp: optionalString,
   registerSessionId: uuid.optional(),
   approvedExceptions: z.array(z.string()).optional(),
+  // OFF-1: typed op-log discriminant. Optional — absence means the legacy
+  // sale body; known-value enforcement lives in the route (structured
+  // unknown-type rejection, not a generic zod parse error).
+  opType: optionalString,
 });
 
 // ---------------------------------------------------------------------------

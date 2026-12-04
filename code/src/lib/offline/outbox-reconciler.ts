@@ -34,6 +34,7 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
+import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
 
 /** Consecutive failed replays before an entry is held for operator eyes. */
 export const POISON_ATTEMPTS = 3;
@@ -124,6 +125,20 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
         result.skippedHeld++;
         continue;
       }
+    }
+
+    // OFF-1 (t_876665e6): the checkout-action replay is sale-shaped. Typed
+    // ops (return / approval_consume / z_close_draft) and unknown tags do NOT
+    // go through it — a non-sale op committed as a sale would be a silent
+    // double-books. They hold with a structured reason (operator-visible;
+    // the replay wiring lands with OFF-2/3). record-retry ≠ charge-retry:
+    // no money path runs in this hold. sale/no_sale/legacy fall through.
+    const opType = opTypeOf(entry);
+    if (opType === null || opType === "return" || opType === "approval_consume" || opType === "z_close_draft") {
+      const reason = opType === null ? OP_DEAD_LETTER_REASONS.unknownOpType(entry.opType) : OP_DEAD_LETTER_REASONS.replayPending(opType);
+      await savePendingTransaction({ ...entry, attempts: entry.attempts + 1, held: true, lastError: reason });
+      result.held++;
+      continue;
     }
 
     const cart = entry.cart as Cart;

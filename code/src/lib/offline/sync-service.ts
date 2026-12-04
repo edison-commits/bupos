@@ -6,6 +6,7 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
+import { OP_DEAD_LETTER_REASONS, opTypeOf, serializeOpForReplay, type OpType } from "./op-log";
 
 const MAX_RETRY_ATTEMPTS = 10;
 const BASE_DELAY_MS = 1000;
@@ -66,6 +67,35 @@ export async function syncPendingTransactions(): Promise<{
     }
   }
 
+  /**
+   * OFF-1 (t_876665e6): typed dispatch. One queue, one engine per entry shape
+   * — the op discriminant picks the branch, it never changes the entry.
+     *
+     *   sale / no_sale        → the legacy route replay below (byte-identical
+     *                           body — the online/bypass contract, ADR-0003
+     *                           acceptance 4, is untouched);
+     *   return /              → OFF-1 stub: the entry serializes cleanly
+     *   approval_consume /      against the route contract (proven in tests);
+     *   z_close_draft         the replay wiring itself lands with OFF-2/3.
+     *                           Held with a structured reason — operator
+     *                           visible, never a silent sale-shaped commit of
+     *                           a non-sale op. record-retry ≠ charge-retry:
+     *                           no money path runs in a stub.
+     *   unknown tag           → structured dead-letter; a shape the dispatch
+     *                           does not understand is never coerced to sale.
+   */
+  const dispatchOpType = (txn: PendingTransaction): OpType | null => opTypeOf(txn);
+
+  const holdWithReason = async (txn: PendingTransaction, reason: string): Promise<void> => {
+    await savePendingTransaction({
+      ...txn,
+      attempts: MAX_RETRY_ATTEMPTS,
+      held: true,
+      lastError: reason,
+    });
+    failed++;
+  };
+
   // R32-H9: serialize sync. Prior CONCURRENCY = 4 with Promise.all
   // could dispatch a VOID after its underlying SALE but see them
   // finish in either order (parallel fetch completions are not
@@ -80,6 +110,21 @@ export async function syncPendingTransactions(): Promise<{
   const syncOne = async (txn: PendingTransaction): Promise<void> => {
     if (txn.attempts > 0) {
       await sleep(backoffDelay(txn.attempts));
+    }
+    const opType = dispatchOpType(txn);
+    if (opType === null) {
+      await holdWithReason(txn, OP_DEAD_LETTER_REASONS.unknownOpType(txn.opType));
+      return;
+    }
+    if (opType !== "sale" && opType !== "no_sale") {
+      const serialized = serializeOpForReplay(txn);
+      await holdWithReason(
+        txn,
+        serialized.ok
+          ? OP_DEAD_LETTER_REASONS.replayPending(opType)
+          : serialized.reason,
+      );
+      return;
     }
     try {
       const res = await fetch("/api/offline-sync", {

@@ -17,6 +17,7 @@ import { safeErr } from "@/lib/logging/safe-err";
 import { waitUntilOrAwait } from "@/lib/runtime/wait-until";
 import type { CartLineItem, CartPayload, OfflineTender } from "./payload";
 import { validateOfflineSyncPayload } from "./payload";
+import { OP_TYPES } from "@/lib/offline/op-log";
 /**
  * Distinguishes a "cart is no longer valid" condition from a generic
  * server error. Offline-sync retries indefinitely on 5xx; it needs a 4xx
@@ -50,6 +51,16 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
     const v = validateBody(offlineSyncSchema, raw);
     if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 });
     const body = v.data;
+    // OFF-1 (t_876665e6): typed-op acknowledgment. An op type the route does
+    // not know is a structured, non-retryable rejection — the client
+    // dead-letters on `reason` — never a guessed sale-shaped commit.
+    // Absent opType = legacy sale body (pre-OFF-1 clients, byte-identical).
+    if (body.opType !== undefined && !(OP_TYPES as readonly string[]).includes(body.opType)) {
+      return NextResponse.json(
+        { error: `Unknown offline op type: ${body.opType}`, reason: "unknown_op_type", opType: body.opType },
+        { status: 400 },
+      );
+    }
     const { id, timestamp: rawTimestamp, registerSessionId, approvedExceptions: rawApprovedExceptions = [] } = body;
     const cart = body.cart as CartPayload;
     const tenders = body.tenders as OfflineTender[];
