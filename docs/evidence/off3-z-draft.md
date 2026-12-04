@@ -1,7 +1,7 @@
 # OFF-3 evidence — offline Z draft + EOD tie-out (t_0f3c3eee)
 
 Card: `[BUPOS-web OFF-3]` · ADR: `docs/web-register/ADR-0003-full-offline-register.md` §Z-close · Plan: `docs/web-register/PHASE-PLAN-full-offline.md` §OFF-3
-Branch: `web-register/off1-t_876665e6` (continuation; local-only, Atlas gates/merges/pushes) · Base: OFF-1 head `0f0bb4e` on `origin/master dbcc9f7`
+Branch: `web-register/off3-t_0f3c3eee` (continuation lane; local-only, Atlas gates/merges/pushes) · Base: OFF-1 head `0f0bb4e` on `origin/master dbcc9f7`
 Worker workspace: `/srv/hermes/home/kanban/workspaces/t_0f3c3eee/work`
 
 ## Commits (this task, oldest→newest)
