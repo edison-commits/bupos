@@ -29,6 +29,7 @@ import type { ReactNode } from "react";
 
 import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
 import { OutboxPanel } from "./outbox-panel";
+import { ZDraftPanel } from "./z-draft-panel";
 import { BpButton } from "./bp-button";
 import { BpTouchInput } from "./bp-touch-input";
 import { LineDiscountModal } from "./line-discount-modal";
@@ -124,6 +125,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // Server-refusal notice (checkout redirects with ?error=…). Local dismiss so
   // the cashier can clear it without a navigation.
   const [commitNoticeDismissed, setCommitNoticeDismissed] = useState(false);
+  // OFF-3 (t_0f3c3eee): the Z draft / reconciliation surface — reachable from
+  // the status strip; the draft never server-closes, the recon gate drives
+  // the production close action.
+  const [showZDraft, setShowZDraft] = useState(false);
   const commitNotice = props.commitNotice && !commitNoticeDismissed ? props.commitNotice : null;
 
   // Keep the selection valid as lines come and go; default to the first row
@@ -525,6 +530,20 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             40px collapsed strip keeps the WEB-5 sell geometry intact. */}
         <OutboxPanel />
 
+        {/* OFF-3: Z draft entry — sits under the outbox strip, same
+            plain-element house rule; one slim row keeps the sell geometry. */}
+        <div style={{ marginTop: 2, textAlign: "right" }}>
+          <button
+            type="button"
+            onClick={() => setShowZDraft(true)}
+            data-testid="z-draft-open"
+            className="bp-link"
+            style={{ background: "none", border: "none", padding: "0 4px", cursor: "pointer", font: "inherit", fontSize: "var(--text-label-size)" }}
+          >
+            Z DRAFT / EOD RECON
+          </button>
+        </div>
+
         <div className="bp-tenderscroll" data-testid="tender-strip">
           <div className="bp-label">TENDER — PAYMENT PAD</div>
           <p className="bp-tenderhint">
@@ -645,6 +664,14 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           onNewSale={handleNewSale}
           onVoid={() => setVoidSaleOpen(true)}
           voiding={voiding}
+        />
+      )}
+
+      {showZDraft && (
+        <ZDraftPanel
+          cashierName={employee.displayName}
+          openingFloat={activeShift?.openingFloat ?? 0}
+          onCancel={() => setShowZDraft(false)}
         />
       )}
 

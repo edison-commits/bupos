@@ -45,12 +45,11 @@ import {
   type ZReconRow,
 } from "@/lib/offline/z-day";
 import { opTypeOf } from "@/lib/offline/op-log";
+import { closeShiftEnhancedAction } from "@/app/register/shift-actions";
 
 interface ZDraftPanelProps {
   cashierName: string;
   openingFloat: number;
-  /** The production server close (console handleCloseShift) — the ONLY close path this panel drives. */
-  onCloseDay: (declaredCash: number, note: string) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -70,7 +69,7 @@ export function serverZFromReport(report: {
   };
 }
 
-export function ZDraftPanel({ cashierName, openingFloat, onCloseDay, onCancel }: ZDraftPanelProps) {
+export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanelProps) {
   const { entries } = useOutbox();
   const { isOnline } = useOnlineStatus();
   const [acked, setAcked] = useState<AckedOpRow[]>([]);
@@ -80,6 +79,9 @@ export function ZDraftPanel({ cashierName, openingFloat, onCloseDay, onCancel }:
   const [recorded, setRecorded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverZ, setServerZ] = useState<ServerZLines | null>(null);
+    const [lastReport, setLastReport] = useState<
+    { expectedCash?: number; salesCount: number; salesAmount: number; refundsCount: number; refundsAmount: number; tenderBreakdown: { type: string; count: number; amount: number }[] } | null
+  >(null);
   const [zFetchError, setZFetchError] = useState<string | null>(null);
   const [varianceNote, setVarianceNote] = useState("");
   const [closing, setClosing] = useState(false);
@@ -137,6 +139,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCloseDay, onCancel }:
         if (!body.report) throw new Error("no Z report in response");
         if (!cancelled) {
           setServerZ(serverZFromReport(body.report));
+          setLastReport(body.report);
           setZFetchError(null);
         }
       } catch (e) {
@@ -207,13 +210,24 @@ export function ZDraftPanel({ cashierName, openingFloat, onCloseDay, onCancel }:
     setClosing(true);
     setError(null);
     try {
+      if (!serverZ) throw new Error("Server Z not loaded");
+      const expectedCash = lastReport?.expectedCash;
+      if (typeof expectedCash !== "number") throw new Error("Server Z missing expected cash");
       const noteTail = blockingRows
         .map((r) => `${r.label}: reg ${r.projected?.toFixed(2) ?? "—"} vs z ${r.server?.toFixed(2) ?? "—"}`)
         .join("; ");
       const note = varianceNote.trim()
         ? `${varianceNote.trim()} [off3 recon: ${noteTail || "none"}]`
         : `Reconciled with server Z [off3: ${noteTail || "clean"}]`;
-      await onCloseDay(counted, note);
+      // The production server close — the ONLY close path (the existing
+      // closeShiftEnhancedAction; the recon gate lives purely in this UI).
+      const result = await closeShiftEnhancedAction({
+        declaredCash: counted,
+        expectedCash,
+        note,
+        blindClose: false,
+      });
+      if (!result.success) throw new Error(result.error ?? "Failed to close shift");
       // The server close is the only close; resolving the draft acks the ops
       // out of the queue through the atomic census boundary (their money
       // contribution is nil — the sales they summarize already acked).

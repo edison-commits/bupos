@@ -530,14 +530,6 @@ export function RegisterConsoleClient({
           <ZDraftPanel
             cashierName={context.employee.displayName}
             openingFloat={context.activeShift.openingFloat}
-            onCloseDay={async (declaredCash, note) => {
-              const input: CloseShiftInput = { declaredCash, expectedCash, note, blindClose: false };
-              const result = await closeShiftEnhancedAction(input);
-              if (!result.success) {
-                throw new Error(result.error ?? "Failed to close shift");
-              }
-              setShowZDraft(false);
-            }}
             onCancel={() => setShowZDraft(false)}
           />
         )}
