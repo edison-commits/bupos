@@ -203,12 +203,12 @@ async function seedLegacyV2(): Promise<void> {
   });
 }
 
-describe("OFF-1 IDB v3 one-way migration", () => {
+describe("OFF-1/3 IDB one-way migration (v2→v3→v4)", () => {
     beforeEach(async () => {
     await freshIdb();
   });
 
-  it("v2 store → v3: legacy rows stamped sale, data intact, byOpType index present, version 3", async () => {
+  it("v2 store → v4: legacy rows stamped sale, data intact, byOpType index present, v4 stores created (OFF-3 chain 2→3→4)", async () => {
     await seedLegacyV2();
     const { idb } = await freshModules();
 
@@ -228,7 +228,7 @@ describe("OFF-1 IDB v3 one-way migration", () => {
       };
       req.onerror = () => reject(req.error);
     });
-    expect(meta.version).toBe(3);
+    expect(meta.version).toBe(4); // OFF-3: the one-way chain lands at the current pin
         expect(meta.indexNames).toContain("byOpType");
   });
 
@@ -277,20 +277,21 @@ describe("OFF-1 IDB v3 one-way migration", () => {
 
   it("onversionchange: the cached connection releases on a newer-version request — the upgrade completes unblocked (R76-FE-M pin)", async () => {
     const { idb } = await freshModules();
-    await idb.getPendingTransactions(); // force the module's connection open (v3)
+    await idb.getPendingTransactions(); // force the module's connection open (v4)
 
-    // Behavior pin: a v4 upgrade request must complete while the module still
-    // holds its cached v3 connection — possible only if the onversionchange
-    // handler released it (R76-FE-M). A missing handler blocks the upgrade
-    // (fake-indexeddb queues until every old connection closes) and the
-    // onblocked rejection below fires.
+    // Behavior pin (re-anchored OFF-3: the module pin is now v4, so the
+    // newer-version probe is v5): a v5 upgrade request must complete while
+    // the module still holds its cached v4 connection — possible only if the
+    // onversionchange handler released it (R76-FE-M). A missing handler
+    // blocks the upgrade (fake-indexeddb queues until every old connection
+    // closes) and the onblocked rejection below fires.
     const upgraded = new Promise<number>((resolve, reject) => {
-      const req = indexedDB.open("basicuniformpos", 4);
-      req.onupgradeneeded = () => { /* v4 shape change: none needed for the pin */ };
+      const req = indexedDB.open("basicuniformpos", 5);
+      req.onupgradeneeded = () => { /* v5 shape change: none needed for the pin */ };
       req.onsuccess = () => { const db = req.result; const v = db.version; db.close(); resolve(v); };
       req.onerror = () => reject(req.error ?? new Error("upgrade failed"));
       req.onblocked = () => reject(new Error("upgrade blocked — onversionchange handler did not release the old connection"));
     });
-    await expect(upgraded).resolves.toBe(4);
+    await expect(upgraded).resolves.toBe(5);
   });
 });

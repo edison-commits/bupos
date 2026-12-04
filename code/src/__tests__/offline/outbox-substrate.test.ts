@@ -11,11 +11,12 @@ import { outboxSubstrateOk, type StorageProbeResult } from "@/components/registe
 const okProbe = (over: Partial<StorageProbeResult> = {}): StorageProbeResult => ({
   state: "ok",
   reasons: [],
-  // OFF-1 re-anchor (t_876665e6): the store version moved 2→3 for the typed
-  // op-log; the expected shape moves WITH the store (schema knowledge, not a
-  // loosened oracle — a wrong version still refuses the queue below).
-  idbVersion: 3,
-  idbStores: ["pendingTransactions", "catalog", "cartDrafts"],
+  // OFF-1 re-anchor (t_876665e6): 2→3 typed op-log. OFF-3 re-anchor
+  // (t_0f3c3eee): 3→4 day-projection substrate. The expected shape moves WITH
+  // the store (schema knowledge, not a loosened oracle — a wrong version
+  // still refuses the queue below).
+  idbVersion: 4,
+  idbStores: ["pendingTransactions", "catalog", "cartDrafts", "ackedOps", "zMeta"],
   persistSupported: true,
   persistGranted: true,
   quotaBytes: 1_000_000,
@@ -47,8 +48,8 @@ describe("WEB-9 outbox substrate gate", () => {
     expect(outboxSubstrateOk(p)).toBe(true);
   });
 
-  it("wrong IDB version => no queue (schema the queue code does not understand) — re-anchored OFF-1: expected is now 3", () => {
-    expect(outboxSubstrateOk(okProbe({ idbVersion: 4, state: "degraded", reasons: ["IndexedDB version is 4, expected 3"] }))).toBe(false);
+  it("wrong IDB version => no queue (schema the queue code does not understand) — re-anchored OFF-3: expected is now 4", () => {
+    expect(outboxSubstrateOk(okProbe({ idbVersion: 5, state: "degraded", reasons: ["IndexedDB version is 5, expected 4"] }))).toBe(false);
   });
 
   it("missing object store => no queue", () => {

@@ -18,6 +18,11 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+// Mirror lineage (OFF-3): v4 — day-projection substrate (`ackedOps` ack
+// census, `zMeta` day-baseline side records). Constants are IMPORTED from
+// idb-store.ts (OFF-4 single-source refactor) — the two schemas stay in
+// lockstep because there is exactly one definition; an old register reading
+// a newer store degrades loudly, never recreates (ADR-0002 rule 1).
 import {
   DB_NAME as BP_IDB_NAME,
   DB_VERSION as BP_IDB_VERSION,
@@ -118,13 +123,13 @@ async function probeIdb(): Promise<{ version: number; stores: string[]; ptxIndex
       if (request.transaction) request.transaction.onabort = () => done({ error: 'IndexedDB upgrade aborted' });
       for (const store of BP_IDB_STORES) {
         if (!db.objectStoreNames.contains(store)) {
-          db.createObjectStore(store, { keyPath: store === 'pendingTransactions' ? 'id' : 'key' });
+          db.createObjectStore(store, { keyPath: store === 'pendingTransactions' || store === 'ackedOps' ? 'id' : 'key' });
         }
       }
-      // Mirror idb-store v3 exactly: a profile provisioned here (probe fires
+      // Mirror idb-store v3+ exactly: a profile provisioned here (probe fires
       // before the register's first queue op) must carry the byOpType index,
-      // else the store's no-op v3 open never adds it (same version = no
-      // upgrade transaction).
+      // else the store's no-op same-version open never adds it (same version
+      // = no upgrade transaction).
       const ptx = request.transaction?.objectStore('pendingTransactions');
       if (ptx && !ptx.indexNames.contains('byOpType')) {
         ptx.createIndex('byOpType', 'opType');

@@ -23,11 +23,28 @@ export const DB_NAME = "basicuniformpos";
  * `opType:"sale"` (legacy entries were sales by construction) and adds the
  * `byOpType` index. The storage probe asserts the version at session open;
  * an old register reading a v3 store degrades loudly, never recreates.
+ *
+ * OFF-3 (t_0f3c3eee): v4 — the day-projection substrate (ADR-0003 §Z-close):
+ *   - `ackedOps`     one row per op the server has acked, carrying the op's
+ *                    money contribution — written in the SAME transaction
+ *                    that drains the op from `pendingTransactions`, so the
+ *                    acked+pending partition is census-exact under kill/cut
+ *                    (a crash lands on one side, never both, never neither);
+ *   - `zMeta`        key/value side records — the day baseline (the server Z
+ *                    lines as captured at last online sync, version-stamped).
+ *                  Both are display/cache projections: never books-of-record.
+ * v3→v4 adds stores only; no data migration (fresh empty stores).
  */
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /** The object stores the probe asserts at session open (ADR-0002 rule 1). */
-export const IDB_STORES = ["pendingTransactions", "catalog", "cartDrafts"] as const;
+export const IDB_STORES = [
+  "pendingTransactions",
+  "catalog",
+  "cartDrafts",
+  "ackedOps",
+  "zMeta",
+] as const;
 
 /** The OFF-1 v3 op-log index the probe asserts (ADR-0003 acceptance 5). */
 export const OP_LOG_INDEX = "byOpType" as const;
@@ -97,6 +114,21 @@ export interface PendingTransaction {
  * banner stays silent; the probe records what is actually there, never
  * invents it).
  */
+
+/**
+ * OFF-3: durable census row for one acked op — the money contribution the
+ * day projection may still count after the op leaves the pending queue.
+ * Pure display/cache projection (ADR-0003: the browser is never a
+ * books-of-record); the server Z remains the only truth the day closes against.
+ */
+export interface AckedOpRow {
+  /** The op id, verbatim from the pending entry. */
+  id: string;
+  opType: OpType;
+  /** ISO instant of the ack — the drain moment, used to delta against the baseline capture. */
+  ackedAt: string;
+  contribution: import("./z-day").OpContribution;
+}
 export interface CachedCatalog {
   products: unknown[];
   variants: unknown[];
@@ -138,6 +170,13 @@ function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains("cartDrafts")) {
         db.createObjectStore("cartDrafts", { keyPath: "key" });
+      }
+      // OFF-3 v4: day-projection stores (created empty; no data migration).
+      if (!db.objectStoreNames.contains("ackedOps")) {
+        db.createObjectStore("ackedOps", { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains("zMeta")) {
+        db.createObjectStore("zMeta", { keyPath: "key" });
       }
       // OFF-1 one-way migration v2→v3: stamp legacy rows as sales, then add
       // the byOpType index. Runs inside the upgrade transaction — same
@@ -493,6 +532,142 @@ export async function clearCatalog(): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction("catalog", "readwrite");
     tx.objectStore("catalog").delete("current");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ─── OFF-3: day-projection substrate (acked census + day baseline) ──────────
+
+/**
+ * OFF-3, the ack boundary made atomic: record the op's money contribution
+ * into `ackedOps` and drain it from `pendingTransactions` in ONE idb
+ * transaction. Kill/cut between the sides lands exactly once — the census
+ * (acked rows + pending rows == every op ever enqueued) can never double
+ * count or lose an op at the partition seam. This is the durability twin of
+ * the enqueue put: the projection may claim an acked op only after this
+ * commits, and the queue UI reflects the drain only after it (the shared
+ * OUTBOX_CHANGED_EVENT fires on transaction completion).
+ */
+export async function ackPendingOp(
+  id: string,
+  contribution: import("./z-day").OpContribution,
+): Promise<"acked" | "already-acked" | "missing"> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["pendingTransactions", "ackedOps"], "readwrite");
+    const pending = tx.objectStore("pendingTransactions");
+    const acked = tx.objectStore("ackedOps");
+    const getReq = pending.get(id);
+    let outcome: "acked" | "already-acked" | "missing" = "missing";
+    getReq.onsuccess = () => {
+      const entry = getReq.result as PendingTransaction | undefined;
+      const t = entry ? entry.opType ?? "sale" : null;
+      const ackedGet = acked.get(id);
+      ackedGet.onsuccess = () => {
+        if (ackedEntryPresent(ackedGet.result)) {
+          // Idempotent twin-ack (two engines converging on one op): the
+          // census stays single-row; the pending drain below still runs.
+          outcome = "already-acked";
+        } else if (entry) {
+          acked.put({
+            id,
+            opType: t as OpType,
+            ackedAt: new Date().toISOString(),
+            contribution,
+          });
+          outcome = "acked";
+        }
+        if (entry) pending.delete(id);
+      };
+    };
+    tx.oncomplete = () => {
+      notifyOutboxChanged();
+      resolve(outcome);
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function ackedEntryPresent(v: unknown): boolean {
+  return v !== undefined && v !== null;
+}
+
+export async function getAckedOps(): Promise<AckedOpRow[]> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("ackedOps", "readonly");
+    const request = tx.objectStore("ackedOps").getAll();
+    request.onsuccess = () => resolve((request.result ?? []) as AckedOpRow[]);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/** purgeStaleDeadLetters' acked-side twin: census rows age out with the letters (30d default). */
+export async function purgeStaleAckedOps(maxAgeDays = 30): Promise<number> {
+  const cutoff = Date.now() - maxAgeDays * 86_400_000;
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("ackedOps", "readwrite");
+    const store = tx.objectStore("ackedOps");
+    const getAll = store.getAll();
+    getAll.onsuccess = () => {
+      let purged = 0;
+      for (const row of (getAll.result ?? []) as AckedOpRow[]) {
+        const ts = Date.parse(row.ackedAt);
+        if (Number.isFinite(ts) && ts > 0 && ts < cutoff) {
+          store.delete(row.id);
+          purged++;
+        }
+      }
+      tx.oncomplete = () => resolve(purged);
+      tx.onerror = () => reject(tx.error);
+    };
+    getAll.onerror = () => reject(getAll.error);
+  });
+}
+
+// ─── OFF-3: day baseline (the server Z, cached at last online sync) ─────────
+
+const DAY_BASELINE_KEY = "dayBaseline";
+
+export async function saveDayBaseline(baseline: import("./z-day").DayBaseline): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("zMeta", "readwrite");
+    tx.objectStore("zMeta").put({ key: DAY_BASELINE_KEY, ...baseline });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function getDayBaseline(): Promise<import("./z-day").DayBaseline | null> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("zMeta", "readonly");
+    const request = tx.objectStore("zMeta").get(DAY_BASELINE_KEY);
+    request.onsuccess = () => {
+      const row = request.result as (import("./z-day").DayBaseline & { key: string }) | undefined;
+      if (!row) return resolve(null);
+      const { key: _key, ...baseline } = row;
+      resolve(baseline);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * R46-M3 discipline, OFF-3 surface: cross-cashier/cross-tenant logout clears
+ * the money PROJECTIONS this device cached (baseline + acked census) along
+ * with the synced sale rows — the next session re-baselines from the server
+ * instead of showing the previous session's day.
+ */
+export async function clearDayProjection(): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["zMeta", "ackedOps"], "readwrite");
+    tx.objectStore("zMeta").clear();
+    tx.objectStore("ackedOps").clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

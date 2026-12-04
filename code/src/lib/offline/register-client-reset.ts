@@ -39,7 +39,7 @@
  * supported.
  */
 
-import { getPendingTransactions, removePendingTransaction, clearCatalog } from "./idb-store";
+import { getPendingTransactions, removePendingTransaction, clearCatalog, clearDayProjection } from "./idb-store";
 
 export async function clearLocalRegisterState(): Promise<void> {
   try {
@@ -53,6 +53,16 @@ export async function clearLocalRegisterState(): Promise<void> {
   // inventory to the next cashier in offline mode. Best-effort.
   try {
     await clearCatalog();
+  } catch {
+    // IDB blocked or module failed; best-effort.
+  }
+
+  // OFF-3: the day projection (Z baseline + acked census) is the previous
+  // session's money view — the next cashier re-baselines from the server
+  // instead of inheriting it. Unsynced pending ops are kept (money; the
+  // block below handles the synced/unsynced split).
+  try {
+    await clearDayProjection();
   } catch {
     // IDB blocked or module failed; best-effort.
   }
