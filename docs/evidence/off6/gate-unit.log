@@ -1,0 +1,14 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/home/kanban/workspaces/t_50050ca4/work/code
+
+(node:352506) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ Test Files  128 passed (128)
+      Tests  1817 passed (1817)
+   Start at  07:59:50
+   Duration  3.65s (transform 18.65s, setup 0ms, import 24.99s, tests 9.64s, environment 8ms)
+

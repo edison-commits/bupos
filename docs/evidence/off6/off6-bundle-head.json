@@ -1,0 +1,79 @@
+{
+ "code": "code",
+ "files": 14,
+ "rawBytes": 622779,
+ "gzBytes": 198800,
+ "gzKiB": 194.1,
+ "perChunk": [
+  {
+   "chunk": "038z1pgevxcts.js",
+   "raw": 108870,
+   "gz": 34289
+  },
+  {
+   "chunk": "0ug1c6si5nj4y.js",
+   "raw": 33078,
+   "gz": 10717
+  },
+  {
+   "chunk": "16ikc_5g8ijwm.js",
+   "raw": 473,
+   "gz": 272
+  },
+  {
+   "chunk": "17m6l8c8-o9mx.js",
+   "raw": 46491,
+   "gz": 17880
+  },
+  {
+   "chunk": "1j1qr1kcgg_il.js",
+   "raw": 1466,
+   "gz": 816
+  },
+  {
+   "chunk": "1s8f6fhn7xc3-.js",
+   "raw": 20131,
+   "gz": 6354
+  },
+  {
+   "chunk": "21brbe_5q56ju.js",
+   "raw": 209138,
+   "gz": 63240
+  },
+  {
+   "chunk": "2jzy5fya0ix6f.js",
+   "raw": 1403,
+   "gz": 810
+  },
+  {
+   "chunk": "2t170cj9d2lf7.js",
+   "raw": 34367,
+   "gz": 10266
+  },
+  {
+   "chunk": "2vpl_rxjllir0.js",
+   "raw": 106498,
+   "gz": 35978
+  },
+  {
+   "chunk": "2xot73y5gzdcp.js",
+   "raw": 36218,
+   "gz": 10070
+  },
+  {
+   "chunk": "3j42ndu8oecg5.js",
+   "raw": 2404,
+   "gz": 1088
+  },
+  {
+   "chunk": "3qq8v4_v1ifo1.js",
+   "raw": 14380,
+   "gz": 3718
+  },
+  {
+   "chunk": "3zt_16xndew4w.js",
+   "raw": 7862,
+   "gz": 3302
+  }
+ ]
+}

@@ -172,6 +172,8 @@ async function replayApprovalConsumeOp(
     }
     // Idempotency: the op id IS the exception row id — a replayed op finds
     // its own row and no-ops instead of double-inserting.
+    // check-pool-org-filter: scoped-by-register-session-op-id — op.id is the
+    // uuid this register's outbox minted for the replayed approval; PK probe.
     const { rows: existing } = await client.query(
       `SELECT id FROM register_session_exceptions WHERE id = $1 LIMIT 1`,
       [op.id],
