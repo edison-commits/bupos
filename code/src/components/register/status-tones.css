@@ -82,3 +82,28 @@
 .bp-tone-action:disabled {
   color: var(--color-text-disabled);
 }
+
+/* ── RS-3 (card t_89230f3a): peripheral-surface tone additions ────────────
+   The z-draft panel's error row wash, and shared button grammar for the
+   brand/neutral CTAs (hover floors included; the inline-style version of
+   this panel had none). Same token sources as every class above. */
+.bp-tone-error-row {
+  background-color: var(--bp-tone-error-bg);
+  color: var(--bp-tone-error-fg);
+}
+
+.bp-btn-brand {
+  background-color: var(--bp-brand);
+  color: var(--color-on-accent);
+}
+.bp-btn-brand:hover:not(:disabled) {
+  background-color: var(--bp-brandhover);
+}
+
+.bp-btn-neutral {
+  background-color: var(--bp-neutralbtn-bg);
+  color: var(--color-text-primary);
+}
+.bp-btn-neutral:hover:not(:disabled) {
+  background-color: var(--bp-neutralbtn-bg-hover);
+}

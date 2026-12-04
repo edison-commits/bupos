@@ -244,30 +244,30 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
   const blocked = recon !== null && !recon.ok;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Z draft" data-testid="z-draft-panel" data-mode={draftOps.length > 0 ? "reconciliation" : "composer"} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
-        <div className="border-b border-zinc-200 bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-5 text-white">
+    <div role="dialog" aria-modal="true" aria-label="Z draft" data-testid="z-draft-panel" data-mode={draftOps.length > 0 ? "reconciliation" : "composer"} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--bp-overlay)" }}>
+      <div className="w-full max-w-2xl rounded-2xl shadow-2xl" style={{ background: "var(--color-background-card)", color: "var(--color-text-primary)" }}>
+        <div className="border-b px-6 py-5" style={{ borderColor: "var(--bp-panel-line)", background: "linear-gradient(to right, var(--bp-headergrad-from), var(--bp-headergrad-to))", color: "var(--bp-header-fg)" }}>
           <h2 className="text-2xl font-bold">Z draft — end of day</h2>
-          <p className="mt-1 text-sm font-semibold tracking-wide text-teal-100" data-testid="z-draft-label">
+          <p style={{ color: "var(--bp-header-fg-muted)" }} data-testid="z-draft-label">
             Z DRAFT — NOT SUBMITTED · the day closes on the server only
           </p>
         </div>
 
         <div className="max-h-[70vh] space-y-4 overflow-y-auto p-6">
           {/* Day-so-far projection */}
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-4" data-testid="z-projection">
-            <p className="text-sm font-semibold text-zinc-700">Day so far — projection (display only)</p>
-            <p className="mt-1 text-xs text-zinc-500">
+          <div className="rounded-2xl border px-4 py-4" style={{ borderColor: "var(--bp-panel-line)", background: "var(--bp-panel-muted)" }} data-testid="z-projection">
+            <p className="text-sm font-semibold">Day so far — projection (display only)</p>
+            <p className="mt-1 text-xs" style={{ color: "var(--color-text-secondary)" }}>
               server baseline {baseline ? `captured ${new Date(baseline.capturedAt).toLocaleTimeString()}` : "none yet"} ·{" "}
               {projection.basis.ackedSinceCount} acked since · {projection.basis.pendingCount} pending
             </p>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-sm" data-testid="z-projection-lines">
-              <div><dt className="text-zinc-500">Sales</dt><dd className="font-semibold">{projection.totals.salesCount}</dd></div>
-              <div><dt className="text-zinc-500">Gross</dt><dd className="font-semibold">{formatCurrency(projection.totals.grossCents / 100)}</dd></div>
-              <div><dt className="text-zinc-500">Refunded</dt><dd className="font-semibold">{formatCurrency(projection.totals.refundedCents / 100)}</dd></div>
-              <div><dt className="text-zinc-500">No-sales</dt><dd className="font-semibold">{projection.totals.noSaleCount}</dd></div>
+              <div><dt style={{ color: "var(--color-text-secondary)" }}>Sales</dt><dd className="font-semibold">{projection.totals.salesCount}</dd></div>
+              <div><dt style={{ color: "var(--color-text-secondary)" }}>Gross</dt><dd className="font-semibold">{formatCurrency(projection.totals.grossCents / 100)}</dd></div>
+              <div><dt style={{ color: "var(--color-text-secondary)" }}>Refunded</dt><dd className="font-semibold">{formatCurrency(projection.totals.refundedCents / 100)}</dd></div>
+              <div><dt style={{ color: "var(--color-text-secondary)" }}>No-sales</dt><dd className="font-semibold">{projection.totals.noSaleCount}</dd></div>
               {Object.entries(projection.totals.tenderCents).map(([kind, cents]) => (
-                <div key={kind}><dt className="text-zinc-500">Tender {kind}</dt><dd className="font-semibold">{formatCurrency((cents ?? 0) / 100)}</dd></div>
+                <div key={kind}><dt style={{ color: "var(--color-text-secondary)" }}>Tender {kind}</dt><dd className="font-semibold">{formatCurrency((cents ?? 0) / 100)}</dd></div>
               ))}
             </dl>
           </div>
@@ -276,7 +276,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
               durable); it renders in BOTH modes because the outbox event flips
               the panel to reconciliation the moment the draft is durably queued. */}
           {recorded && (
-            <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" data-testid="z-draft-recorded">
+            <p className="rounded-2xl px-4 py-3 text-sm font-medium bp-tone-ok" data-testid="z-draft-recorded">
               Draft recorded — it will wait for reconciliation once you&apos;re back online.
             </p>
           )}
@@ -284,7 +284,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
           {/* COMPOSER */}
           {draftOps.length === 0 && (
             <div className="space-y-3" data-testid="z-draft-composer">
-              <p className="text-sm text-zinc-600">
+              <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
                 Cash seen in today&apos;s ops: <strong>{formatCurrency(projectedCashDelta)}</strong> (opening float{" "}
                 {formatCurrency(openingFloat)} is added by the server close)
               </p>
@@ -295,20 +295,20 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                 label="Counted drawer cash"
                 prefix="$"
               />
-              <p className="text-sm text-zinc-600">
+              <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
                 Vs ops cash:{" "}
-                <span className={`font-semibold ${Math.abs(toCents(drawerVariance)) > 0 ? "text-amber-700" : "text-emerald-700"}`} data-testid="z-draft-variance">
+                <span className="font-semibold" style={{ color: Math.abs(toCents(drawerVariance)) > 0 ? "var(--bp-tone-warn-fg-muted)" : "var(--bp-tone-ok-fg)" }} data-testid="z-draft-variance">
                   {drawerVariance >= 0 ? "+" : ""}
                   {formatCurrency(drawerVariance)}
                 </span>
               </p>
-              {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+              {error && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: "var(--bp-tone-error-bg)", color: "var(--bp-tone-error-fg)" }}>{error}</p>}
               <button
                 type="button"
                 onClick={recordDraft}
                 disabled={recording || declaredCash === ""}
                 data-testid="z-record-draft"
-                className="touch-button w-full rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                className="touch-button bp-btn-brand w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-50"
               >
                 {recording ? "Recording…" : "Record Z draft"}
               </button>
@@ -318,21 +318,21 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
           {/* RECONCILIATION */}
           {draftOps.length > 0 && (
             <div className="space-y-3" data-testid="z-reconciliation">
-              <p className="text-sm font-semibold text-zinc-700">
+              <p className="text-sm font-semibold">
                 {draftOps.length} draft{draftOps.length > 1 ? "s" : ""} awaiting reconciliation
                 {!isOnline && " — reconnect to reconcile"}
               </p>
-              {isOnline && zFetchError && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{zFetchError}</p>}
+              {isOnline && zFetchError && <p className="rounded-2xl px-4 py-3 text-sm bp-tone-warn">{zFetchError}</p>}
               {recon && (
                 <>
-                  <div className="overflow-hidden rounded-2xl border border-zinc-200">
+                  <div className="overflow-hidden rounded-2xl border" style={{ borderColor: "var(--bp-panel-line)" }}>
                     <table className="w-full">
-                      <thead className="bg-zinc-50 border-b border-zinc-200">
+                      <thead className="border-b" style={{ background: "var(--bp-panel-muted)", borderColor: "var(--bp-panel-line)" }}>
                         <tr>
-                          <th className="px-3 py-2 text-left text-xs font-semibold text-zinc-600">Z line</th>
-                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Register</th>
-                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Server Z</th>
-                          <th className="px-3 py-2 text-right text-xs font-semibold text-zinc-600">Diff</th>
+                          <th className="px-3 py-2 text-left text-xs font-semibold">Z line</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold">Register</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold">Server Z</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold">Diff</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -341,12 +341,12 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                             key={r.label}
                             data-testid="z-recon-row"
                             data-blocking={r.blocking ? "true" : "false"}
-                            className={`border-b border-zinc-100 text-sm ${r.blocking ? "bg-red-50" : ""}`}
+                            className={`border-b text-sm ${r.blocking ? "bp-tone-error-row" : ""}`} style={{ borderColor: "var(--bp-line-faint)" }}
                           >
-                            <td className="px-3 py-2 font-medium text-zinc-800">{r.label}</td>
+                            <td className="px-3 py-2 font-medium">{r.label}</td>
                             <td className="px-3 py-2 text-right">{r.projected === null ? "—" : formatCurrency(r.projected)}</td>
                             <td className="px-3 py-2 text-right">{r.server === null ? "—" : formatCurrency(r.server)}</td>
-                            <td className={`px-3 py-2 text-right ${r.blocking ? "font-bold text-red-700" : "text-zinc-500"}`}>
+                            <td className="px-3 py-2 text-right" style={r.blocking ? { fontWeight: 700, color: "var(--bp-tone-error-fg)" } : { color: "var(--color-text-secondary)" }}>
                               {r.diff >= 0 ? "+" : ""}
                               {formatCurrency(r.diff)}
                             </td>
@@ -356,12 +356,12 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                     </table>
                   </div>
                   {blocked && (
-                    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3" data-testid="z-recon-blocking">
-                      <p className="text-sm font-bold text-amber-900">
+                    <div className="rounded-2xl border-2 bp-tone-warn px-4 py-3" style={{ borderColor: "var(--bp-tone-warn-border)" }} data-testid="z-recon-blocking">
+                      <p className="text-sm font-bold">
                         Server close BLOCKED — {blockingRows.length} variance row{blockingRows.length > 1 ? "s" : ""} beyond tolerance (
                         {formatCurrency(Z_RECON_TOLERANCE)}). Resolve below.
                       </p>
-                      <ul className="mt-1 list-disc pl-5 text-xs text-amber-900">
+                      <ul className="mt-1 list-disc pl-5 text-xs">
                         {blockingRows.map((r) => (
                           <li key={r.label}>{r.label}: register {r.projected?.toFixed(2) ?? "—"} vs Z {r.server?.toFixed(2) ?? "—"}</li>
                         ))}
@@ -374,7 +374,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                       onClick={rebaseline}
                       disabled={!serverZ}
                       data-testid="z-rebaseline"
-                      className="touch-button flex-1 rounded-2xl bg-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-300 disabled:opacity-50"
+                      className="touch-button bp-btn-neutral flex-1 rounded-2xl px-3 py-2 text-sm font-semibold disabled:opacity-50"
                     >
                       Adopt server Z as baseline
                     </button>
@@ -385,7 +385,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                       onChange={(e) => setVarianceNote(e.target.value)}
                       placeholder="Explain the variance to proceed (required to close over a blocking row)…"
                       data-testid="z-variance-note"
-                      className="min-h-20 w-full rounded-2xl border border-zinc-300 px-3 py-2 text-sm"
+                      className="min-h-20 w-full rounded-2xl border px-3 py-2 text-sm" style={{ borderColor: "var(--bp-panel-line)", background: "var(--color-background-card)", color: "var(--color-text-primary)" }}
                     />
                   )}
                   <button
@@ -393,23 +393,23 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
                     onClick={closeDayOnServer}
                     disabled={closing || (blocked && !canProceedPastBlocking)}
                     data-testid="z-close-day"
-                    className="touch-button w-full rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                    className="touch-button bp-btn-brand w-full rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-50"
                   >
                     {closing ? "Closing…" : blocked ? "Resolve & close day on server" : "Close day on server"}
                   </button>
-                  {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+                  {error && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: "var(--bp-tone-error-bg)", color: "var(--bp-tone-error-fg)" }}>{error}</p>}
                 </>
               )}
             </div>
           )}
         </div>
 
-        <div className="flex gap-3 border-t border-zinc-200 bg-zinc-50 px-6 py-4">
+        <div className="flex gap-3 border-t px-6 py-4" style={{ borderColor: "var(--bp-panel-line)", background: "var(--bp-panel-muted)" }}>
           <button
             type="button"
             onClick={onCancel}
             data-testid="z-draft-close"
-            className="touch-button flex-1 rounded-2xl bg-zinc-200 px-4 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-300"
+            className="touch-button bp-btn-neutral flex-1 rounded-2xl px-4 py-3 text-sm font-semibold"
           >
             Done
           </button>

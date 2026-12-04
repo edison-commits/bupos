@@ -145,7 +145,7 @@ export function OutboxPanel() {
                 <span
                   data-testid="outbox-entry-type"
                   data-op-type={entryOpTypeAttr(e)}
-                  className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide"
+                  className="rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide" style={{ background: "var(--bp-badge-bg)" }}
                 >
                   {entryOpLabel(e)}
                 </span>
