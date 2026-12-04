@@ -1,0 +1,50 @@
+{
+  "00 setup": "ok",
+  "A probe-census": {
+    "probeState": "degraded",
+    "reasons": [
+      "Persistent storage not granted — the browser may evict register data under quota pressure"
+    ],
+    "idbVersion": 3,
+    "byOpTypeIndex": true,
+    "catalog": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;n=48;max=2026-12-04T09:34:07.626093+00:00"
+    },
+    "customer": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;n=0;max=-"
+    },
+    "customerDisplay": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;h=8a0bb07e"
+    },
+    "persistGranted": false,
+    "quotaBytes": 10739398795
+  },
+  "B staleness-stale-light": {
+    "capturedAt": "2026-12-01T02:39:52.039Z",
+    "bannerHead": "Register data is stale | This register has not refreshed prices or customer details for 3 days ago. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.",
+    "sections": [
+      "Prices & inventory: last captured 3 days ago (v1;n=48;max=2026-12-04T09:34:07.626093+00:00)",
+      "Customer details: last captured 3 days ago (v1;n=0;max=-)",
+      "Customer-display messaging: last captured 3 days ago (v1;h=8a0bb07e)",
+      "Customer-display branding (second screen): no local snapshot yet"
+    ]
+  },
+  "C staleness-aging-dark": {
+    "theme": "dark",
+    "level": "aging",
+    "head": "Register data is aging"
+  },
+  "D degraded-banner-both-themes": {
+    "visibleBothThemes": true,
+    "darkApplied": true,
+    "head": "Register storage is degraded"
+  },
+  "E kiosk-persistent-profile-standin": {
+    "deviceIdStable": true,
+    "probeAfterRestart": "degraded",
+    "catalogCapturedAt": "2026-12-04T10:39:59.717Z"
+  }
+}

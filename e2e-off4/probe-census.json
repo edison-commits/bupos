@@ -1,0 +1,32 @@
+{
+  "state": "degraded",
+  "reasons": [
+    "Persistent storage not granted — the browser may evict register data under quota pressure"
+  ],
+  "idbVersion": 3,
+  "idbStores": [
+    "cartDrafts",
+    "catalog",
+    "pendingTransactions"
+  ],
+  "persistSupported": true,
+  "persistGranted": false,
+  "quotaBytes": 10739398795,
+  "usageBytes": 1980555,
+  "byOpTypeIndex": true,
+  "projections": {
+    "catalog": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;n=48;max=2026-12-04T09:34:07.626093+00:00"
+    },
+    "customer": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;n=0;max=-"
+    },
+    "customerDisplay": {
+      "capturedAt": "2026-12-04T10:39:48.714Z",
+      "sourceVersion": "v1;h=8a0bb07e"
+    },
+    "customerDisplayBranding": null
+  }
+}

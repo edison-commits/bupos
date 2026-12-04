@@ -1,0 +1,11 @@
+{
+  "first": {
+    "deviceId": "5fa839c7-1c46-4cdb-8c22-8e33504894d4",
+    "probeState": "degraded"
+  },
+  "second": {
+    "deviceId": "5fa839c7-1c46-4cdb-8c22-8e33504894d4",
+    "probeState": "degraded",
+    "catalogCapturedAt": "2026-12-04T10:39:59.717Z"
+  }
+}

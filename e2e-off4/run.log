@@ -1,0 +1,145 @@
+▲ Next.js 16.4.6
+- Local:         http://localhost:54334
+- Network:       http://10.88.0.1:54334
+✓ Ready in 56ms
+✓ Running next.config.ts took 33ms
+[driver 2026-12-04T09:59:14.534Z] 00 setup PASS "ok"
+[driver 2026-12-04T09:59:14.542Z] A probe-census FAIL Error: catalog stamp not captured
+    at file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:164:38
+    at async leg (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:157:1
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:04:36.777Z] 00 setup PASS "ok"
+[driver 2026-12-04T10:04:38.778Z] A probe-census PASS {"probeState":"degraded","reasons":["Persistent storage not granted — the browser may evict register data under quota pressure"],"idbVersion":3,"byOpTypeIndex":true,"catalog":{"capturedAt":"2026-12-04T10:04:35.322Z","sourceVersion":"v1;n=48;max=2026-12-04T09:34:07.626093+00:00"},"customer":{"capturedAt":"2026-12-04T10:04:35.322Z","sourceVersion":"v1;n=0;max=-"},"customerDisplay":{"capturedAt":"2026-12-04T10:04:35.322Z","sourceVersion":"v1;h=8a0bb07e"},"persistGranted":false,"quotaBytes":10739398795}
+[driver 2026-12-04T10:04:38.778Z] B staleness-stale-light FAIL ReferenceError: dbName is not defined
+    at ageStamps (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:127:25)
+    at file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:189:20
+    at leg (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:28)
+    at file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:188:7
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:09:39.357Z] 00 setup PASS "ok"
+[driver 2026-12-04T10:09:41.353Z] A probe-census PASS {"probeState":"degraded","reasons":["Persistent storage not granted — the browser may evict register data under quota pressure"],"idbVersion":3,"byOpTypeIndex":true,"catalog":{"capturedAt":"2026-12-04T10:09:37.892Z","sourceVersion":"v1;n=48;max=2026-12-04T09:34:07.626093+00:00"},"customer":{"capturedAt":"2026-12-04T10:09:37.892Z","sourceVersion":"v1;n=0;max=-"},"customerDisplay":{"capturedAt":"2026-12-04T10:09:37.892Z","sourceVersion":"v1;h=8a0bb07e"},"persistGranted":false,"quotaBytes":10739398795}
+[driver 2026-12-04T10:09:41.669Z] B staleness-stale-light PASS {"capturedAt":"2026-12-01T02:09:41.356Z","bannerHead":"Register data is stale | This register has not refreshed prices or customer details for 3 days ago. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.","sections":["Prices & inventory: last captured 3 days ago (v1;n=48;max=2026-12-04T09:34:07.626093+00:00)","Customer details: last captured 3 days ago (v1;n=0;max=-)","Customer-display messaging: last captured 3 days ago (v1;h=8a0bb07e)","Customer-display branding (second screen): no local snapshot yet"]}
+[driver 2026-12-04T10:09:43.587Z] C staleness-aging-dark PASS {"theme":"dark","level":"aging","head":"Register data is aging"}
+[driver 2026-12-04T10:09:45.546Z] D degraded-banner-both-themes PASS {"visibleBothThemes":true,"darkApplied":true,"head":"Register storage is degraded"}
+[driver 2026-12-04T10:10:19.252Z] E kiosk-persistent-profile-standin FAIL page.reload: Timeout 30000ms exceeded.
+Call log:
+  - waiting for navigation until "domcontentloaded"
+
+    at grab (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:241:13)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:250:19
+    at async leg (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:232:1
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:16:55.417Z] 00 setup FAIL Error: server not ready
+    at waitReady (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:75:44)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:153:3
+    at async leg (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:147:1
+▲ Next.js 16.4.6
+- Local:         http://localhost:54334
+- Network:       http://10.88.0.1:54334
+✓ Ready in 59ms
+✓ Running next.config.ts took 23ms
+[driver 2026-12-04T10:24:18.325Z] 00 setup PASS "ok"
+[driver 2026-12-04T10:24:20.333Z] A probe-census PASS {"probeState":"degraded","reasons":["Persistent storage not granted — the browser may evict register data under quota pressure"],"idbVersion":3,"byOpTypeIndex":true,"catalog":{"capturedAt":"2026-12-04T10:24:16.869Z","sourceVersion":"v1;n=48;max=2026-12-04T09:34:07.626093+00:00"},"customer":{"capturedAt":"2026-12-04T10:24:16.869Z","sourceVersion":"v1;n=0;max=-"},"customerDisplay":{"capturedAt":"2026-12-04T10:24:16.869Z","sourceVersion":"v1;h=8a0bb07e"},"persistGranted":false,"quotaBytes":10739398795}
+[driver 2026-12-04T10:24:20.839Z] B staleness-stale-light PASS {"capturedAt":"2026-12-01T02:24:20.335Z","bannerHead":"Register data is stale | This register has not refreshed prices or customer details for 3 days ago. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.","sections":["Prices & inventory: last captured 3 days ago (v1;n=48;max=2026-12-04T09:34:07.626093+00:00)","Customer details: last captured 3 days ago (v1;n=0;max=-)","Customer-display messaging: last captured 3 days ago (v1;h=8a0bb07e)","Customer-display branding (second screen): no local snapshot yet"]}
+[driver 2026-12-04T10:24:22.990Z] C staleness-aging-dark PASS {"theme":"dark","level":"aging","head":"Register data is aging"}
+[driver 2026-12-04T10:24:24.811Z] D degraded-banner-both-themes PASS {"visibleBothThemes":true,"darkApplied":true,"head":"Register storage is degraded"}
+[finishRegisterClockIn] employee already clocked in; auto-open skipped
+[driver 2026-12-04T10:25:03.414Z] E kiosk-persistent-profile-standin FAIL locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-testid="clock-in-name"]').filter({ hasText: 'Casey' }).first()
+
+    at grab (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:239:84)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:257:18
+    at async leg (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:232:1
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:26:15.345Z] 00 setup PASS "ok"
+[driver 2026-12-04T10:26:17.366Z] A probe-census PASS {"probeState":"degraded","reasons":["Persistent storage not granted — the browser may evict register data under quota pressure"],"idbVersion":3,"byOpTypeIndex":true,"catalog":{"capturedAt":"2026-12-04T10:26:13.895Z","sourceVersion":"v1;n=48;max=2026-12-04T09:34:07.626093+00:00"},"customer":{"capturedAt":"2026-12-04T10:26:13.895Z","sourceVersion":"v1;n=0;max=-"},"customerDisplay":{"capturedAt":"2026-12-04T10:26:13.895Z","sourceVersion":"v1;h=8a0bb07e"},"persistGranted":false,"quotaBytes":10739398795}
+[driver 2026-12-04T10:26:17.927Z] B staleness-stale-light PASS {"capturedAt":"2026-12-01T02:26:17.369Z","bannerHead":"Register data is stale | This register has not refreshed prices or customer details for 3 days ago. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.","sections":["Prices & inventory: last captured 3 days ago (v1;n=48;max=2026-12-04T09:34:07.626093+00:00)","Customer details: last captured 3 days ago (v1;n=0;max=-)","Customer-display messaging: last captured 3 days ago (v1;h=8a0bb07e)","Customer-display branding (second screen): no local snapshot yet"]}
+[driver 2026-12-04T10:26:19.828Z] C staleness-aging-dark PASS {"theme":"dark","level":"aging","head":"Register data is aging"}
+[driver 2026-12-04T10:26:22.331Z] D degraded-banner-both-themes PASS {"visibleBothThemes":true,"darkApplied":true,"head":"Register storage is degraded"}
+[driver 2026-12-04T10:27:33.966Z] E kiosk-persistent-profile-standin FAIL page.reload: Timeout 60000ms exceeded.
+Call log:
+  - waiting for navigation until "domcontentloaded"
+
+    at grab (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:249:15)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:259:19
+    at async leg (/srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:232:1
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:34:17.039Z] 00 setup FAIL Error: server not ready
+    at waitReady (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:75:44)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:153:3
+    at async leg (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:133:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:147:1
+[driver 2026-12-04T10:35:25.453Z] reaped stale server pid 3147541
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54334
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54334
+}
+[driver 2026-12-04T10:36:25.915Z] 00 setup FAIL Error: server not ready
+    at waitReady (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:87:44)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:166:3
+    at async leg (file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:145:22)
+    at async file:///srv/hermes/home/kanban/workspaces/t_c2f4fd33/repo/e2e-off4/run.mjs:159:1
+▲ Next.js 16.4.6
+- Local:         http://localhost:54334
+- Network:       http://10.88.0.1:54334
+✓ Ready in 55ms
+✓ Running next.config.ts took 29ms
+[driver 2026-12-04T10:39:50.288Z] 00 setup PASS "ok"
+[driver 2026-12-04T10:39:52.036Z] A probe-census PASS {"probeState":"degraded","reasons":["Persistent storage not granted — the browser may evict register data under quota pressure"],"idbVersion":3,"byOpTypeIndex":true,"catalog":{"capturedAt":"2026-12-04T10:39:48.714Z","sourceVersion":"v1;n=48;max=2026-12-04T09:34:07.626093+00:00"},"customer":{"capturedAt":"2026-12-04T10:39:48.714Z","sourceVersion":"v1;n=0;max=-"},"customerDisplay":{"capturedAt":"2026-12-04T10:39:48.714Z","sourceVersion":"v1;h=8a0bb07e"},"persistGranted":false,"quotaBytes":10739398795}
+[driver 2026-12-04T10:39:52.334Z] B staleness-stale-light PASS {"capturedAt":"2026-12-01T02:39:52.039Z","bannerHead":"Register data is stale | This register has not refreshed prices or customer details for 3 days ago. Before selling, double-check prices on high-value or manually-adjusted items with the customer — the server re-checks every price when the sale commits and flags any difference for resolution.","sections":["Prices & inventory: last captured 3 days ago (v1;n=48;max=2026-12-04T09:34:07.626093+00:00)","Customer details: last captured 3 days ago (v1;n=0;max=-)","Customer-display messaging: last captured 3 days ago (v1;h=8a0bb07e)","Customer-display branding (second screen): no local snapshot yet"]}
+[driver 2026-12-04T10:39:54.433Z] C staleness-aging-dark PASS {"theme":"dark","level":"aging","head":"Register data is aging"}
+[driver 2026-12-04T10:39:56.084Z] D degraded-banner-both-themes PASS {"visibleBothThemes":true,"darkApplied":true,"head":"Register storage is degraded"}
+[finishRegisterClockIn] employee already clocked in; auto-open skipped
+[driver 2026-12-04T10:40:08.313Z] E kiosk-persistent-profile-standin PASS {"deviceIdStable":true,"probeAfterRestart":"degraded","catalogCapturedAt":"2026-12-04T10:39:59.717Z"}
