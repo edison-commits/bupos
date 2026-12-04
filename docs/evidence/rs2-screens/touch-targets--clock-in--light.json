@@ -1,0 +1,28 @@
+{
+ "clock-in--light": {
+  "url": "http://localhost:3102/register?store=rs1.5a1b0000-0000-4000-8000-000000000001.36KZIpaHQ4pOYmWYrOHwYsECiTOkEFNOymPY-Z-NY_k",
+  "elements": [
+   {
+    "selector": "button[data-testid=clock-in-name]",
+    "label": "clock-in-name",
+    "w": 281,
+    "h": 80,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=clock-in-name]",
+    "label": "clock-in-name",
+    "w": 281,
+    "h": 80,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=clock-in-name]",
+    "label": "clock-in-name",
+    "w": 281,
+    "h": 60,
+    "violation": null
+   }
+  ]
+ }
+}

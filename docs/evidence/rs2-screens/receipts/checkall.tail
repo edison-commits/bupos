@@ -1,0 +1,3 @@
+
+✓ check-prod-drift self-test passed (detects missing columns + missing tables, clean is clean)
+→ check-prod-drift: skipped (no PROD_DATABASE_URL) — self-test only.

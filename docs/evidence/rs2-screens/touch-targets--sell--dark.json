@@ -1,0 +1,112 @@
+{
+ "sell--dark": {
+  "url": "http://localhost:3102/register?notice=Clocked+in",
+  "elements": [
+   {
+    "selector": "input[data-testid=scan-box]",
+    "label": "scan-box",
+    "w": 224,
+    "h": 48,
+    "violation": null
+   },
+   {
+    "selector": "input[data-testid=filter-box]",
+    "label": "filter-box",
+    "w": 224,
+    "h": 48,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=tile-classic-crew-tee]",
+    "label": "Add Classic Crew Tee",
+    "w": 170,
+    "h": 110,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=tile-heavyweight-hoodie]",
+    "label": "Add Heavyweight Hoodie",
+    "w": 170,
+    "h": 110,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=tile-straight-jean]",
+    "label": "Add Straight Jean",
+    "w": 170,
+    "h": 110,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=tile-canvas-chore-pant]",
+    "label": "Add Canvas Chore Pant",
+    "w": 170,
+    "h": 110,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=tile-wool-beanie]",
+    "label": "Add Wool Beanie",
+    "w": 170,
+    "h": 110,
+    "violation": null
+   },
+   {
+    "selector": "button",
+    "label": "Remove selected line",
+    "w": 172,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button",
+    "label": "Discount the selected line",
+    "w": 150,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=action-discount-sale]",
+    "label": "Discount sale",
+    "w": 237,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=open-returns]",
+    "label": "Returns and exchanges",
+    "w": 195,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button",
+    "label": "Clear cart",
+    "w": 120,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=action-reprint-receipt]",
+    "label": "Reprint receipt",
+    "w": 217,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=take-payment]",
+    "label": "Take payment",
+    "w": 376,
+    "h": 64,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=outbox-sync-now]",
+    "label": "outbox-sync-now",
+    "w": 47,
+    "h": 57,
+    "violation": null
+   }
+  ]
+ }
+}
