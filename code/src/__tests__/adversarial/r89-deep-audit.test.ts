@@ -73,7 +73,9 @@ describe("AUDIT9-3: expenses + payment_status zod mirror the DB CHECK", () => {
 
 describe("AUDIT9-4: dropped cache cascades are awaited", () => {
   it("returns/process awaits invalidateInventoryCache", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     expect(src).toMatch(/await invalidateInventoryCache\(orgId\);\n\s*return NextResponse\.json\(\{\s*\n\s*return_id/);
   });
   it("offline-sync !inserted branch awaits invalidateInventoryCache", () => {

@@ -134,7 +134,9 @@ describe("R75 audit fixes — round 19 (HIGH streak ended)", () => {
       expect(src).toMatch(/UPDATE customers SET store_credit_balance = store_credit_balance \+ \$1[\s\S]{0,200}AND is_active = true/);
     });
     it("/api/returns/process store-credit lookup FOR UPDATE has is_active=true", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/SELECT id, store_credit_balance FROM customers[\s\S]{0,200}AND is_active = true[\s\S]{0,50}FOR UPDATE/);
     });
     it("register/return-action.ts store-credit UPDATE has is_active=true", () => {

@@ -97,7 +97,9 @@ describe("SIM-AUDIT8-F: return reason is enum-validated (clean 400, not a DB-CHE
 });
 
 describe("SIM-AUDIT8-G: returns/process refund cap + rate-limit calibration", () => {
-  const src = read("src/app/api/returns/process/route.ts");
+  // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
   it("caps the refund at the server-computed amount instead of hard-rejecting on mismatch", () => {
     expect(src).toMatch(/refund_amount = Math\.min\(refund_amount, computedRefundTotal\)/);
     // the brittle exact-match reject is gone

@@ -58,7 +58,9 @@ describe("R44 audit fixes", () => {
       expect(src).toMatch(/cross-shift/i);
     });
     it("/api/returns/process adds the same cross-shift-plus-window logic", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/R45-C1/);
       expect(src).toMatch(/inShiftWindow = sameSession && origCreatedAt >= openShiftOpenedAt/);
       expect(src).toMatch(/INSERT INTO pay_in_outs[\s\S]*?'pay_out'/);
@@ -95,9 +97,16 @@ describe("R44 audit fixes", () => {
   });
 
   describe("R44-MED: /api/returns/process audits return_completed", () => {
-    const src = read("src/app/api/returns/process/route.ts");
-    it("inserts an audit_events row before COMMIT", () => {
-      expect(src).toMatch(/INSERT INTO audit_events[\s\S]*?'return_completed'[\s\S]*?COMMIT/);
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
+    it("inserts an audit_events row in-tx; the caller COMMITs only on the core's ok", () => {
+      // OFF-2 (t_c83bcb8d) re-anchor: the core writes the audit row inside the
+      // open tx; COMMIT ownership moved to the callers (route + offline replay),
+      // which commit ONLY after the core reports ok — the invariant (audit and
+      // books commit atomically together) is pinned across both halves.
+      expect(src).toMatch(/INSERT INTO audit_events[\s\S]*?'return_completed'/);
+      expect(src).toMatch(/if \(!commit\.ok\)[\s\S]*?await client\.query\('COMMIT'\)/);
     });
   });
 

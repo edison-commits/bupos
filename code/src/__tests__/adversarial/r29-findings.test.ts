@@ -83,7 +83,9 @@ describe("R29 findings", () => {
       expect(src).toMatch(/newCumulativeAbs \/ origGrandTotal/);
     });
     it("admin returns/process prorates from points_earned", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/origPointsEarned/);
       // R40-2: cumulative-share clamp — priorRefundTotal includes both
       // admin-side (returns table) and register-side (transactions with
@@ -150,7 +152,9 @@ describe("R29 findings", () => {
   });
 
   describe("L1 admin returns/process rejects store_credit without customer", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("refuses with 400 when no customer can be resolved", () => {
       expect(src).toMatch(/Store-credit refund requires a customer on the original transaction/);
     });

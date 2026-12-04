@@ -55,7 +55,9 @@ describe("R38 findings", () => {
   });
 
   describe("R38-A-F3: /api/returns/process enforces return threshold", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("reads returnWithoutManagerOver + checks role", () => {
       expect(src).toMatch(/returnWithoutManagerOver/);
       expect(src).toMatch(/refund_amount >= returnThreshold && !isManagerRole/);

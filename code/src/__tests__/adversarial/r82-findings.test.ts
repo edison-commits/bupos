@@ -53,7 +53,9 @@ describe("R82 audit fixes — round 26", () => {
       expect(src).toMatch(/wasPriorFullyRefunded[\s\S]{0,400}isNowFullyRefunded[\s\S]{0,400}visitCountDelta/);
     });
     it("/api/returns/process reverses total_spend + visit_count on full refund", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/SET total_spend = GREATEST\(0, total_spend - \$1\)[\s\S]{0,200}visit_count = GREATEST\(0, visit_count - \$2\)/);
     });
   });

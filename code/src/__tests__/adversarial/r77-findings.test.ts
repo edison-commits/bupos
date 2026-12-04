@@ -94,7 +94,9 @@ describe("R77 audit fixes — round 21", () => {
       expect(src).toMatch(/SELECT id, register_session_id, opened_at FROM shifts[\s\S]{0,400}status = 'open'[\s\S]{0,300}FOR UPDATE SKIP LOCKED/);
     });
     it("/api/returns/process uses FOR UPDATE SKIP LOCKED on open shift SELECT", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/SELECT id, register_session_id, opened_at FROM shifts[\s\S]{0,400}status = 'open'[\s\S]{0,300}FOR UPDATE SKIP LOCKED/);
     });
   });
@@ -124,7 +126,9 @@ describe("R77 audit fixes — round 21", () => {
   });
 
   describe("R77-DB-M2 MED: returns/process restock uses UPSERT", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("INSERT ... ON CONFLICT DO UPDATE replaces UPDATE-then-INSERT", () => {
       expect(src).toMatch(/INSERT INTO inventory_levels[\s\S]{0,400}ON CONFLICT \(product_variant_id, location_id\)\s+DO UPDATE SET on_hand = inventory_levels\.on_hand \+ EXCLUDED\.on_hand/);
     });

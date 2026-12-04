@@ -130,7 +130,9 @@ describe("R28 fixes", () => {
     });
 
     it("admin /api/returns/process reverses points too", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       // R29-H1 + R40-2: prorated from origPointsEarned via cumulative share.
       expect(src).toMatch(/Math\.round\(origPointsEarned \* newCumulativeShare\)/);
       expect(src).toMatch(

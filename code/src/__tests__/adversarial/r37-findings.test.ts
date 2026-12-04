@@ -29,7 +29,9 @@ describe("R37 findings", () => {
 
   describe("R37-H2: admin refund paths include modifier upcharges + correct denominator", () => {
     it("/api/returns/process tracks paidModifierTotal + uses origTaxableBase", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/paidModifierTotal/);
       expect(src).toMatch(/const origTaxableBase = origSubtotal \+ origModifiersTotal/);
       expect(src).toMatch(/weightedModifierUnit/);

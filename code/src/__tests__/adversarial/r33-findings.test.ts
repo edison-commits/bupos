@@ -89,7 +89,9 @@ describe("R33 findings", () => {
   });
 
   describe("R33-H5: step-up on cash refunds", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("requires step-up for cash/original_tender refunds", () => {
       expect(src).toMatch(/returns-process-stepup/);
       expect(src).toMatch(/refund_method === 'cash' \|\|/);

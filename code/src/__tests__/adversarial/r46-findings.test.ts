@@ -67,7 +67,9 @@ describe("R46 audit fixes", () => {
   });
 
   describe("R46-M1: /api/returns/process rejects cash refund when no open shift", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("emits 409 when openShift is undefined", () => {
       expect(src).toMatch(/if \(!openShift\)[\s\S]*?'Cash refund requires an open shift/);
     });

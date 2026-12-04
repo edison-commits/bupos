@@ -114,7 +114,9 @@ describe("R47 audit fixes", () => {
   });
 
   describe("R47-M4: returns/process resolves original_tender to real dominant tender", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("effectiveTenderType + effectiveMethod derived from actual sale tenders", () => {
       expect(src).toMatch(/let effectiveTenderType/);
       expect(src).toMatch(/let effectiveMethod/);

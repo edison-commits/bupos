@@ -84,7 +84,8 @@ describe("R40 deferred fixes", () => {
 
   describe("R40-2: loyalty reversal cumulative-share clamp", () => {
     const reg = read("src/app/register/return-action.ts");
-    const admin = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: admin tx body now in the shared commit core.
+    const admin = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("register path uses cumulative-share formula (not per-refund round)", () => {
       expect(reg).toMatch(/priorExpectedReverse = Math\.round\(origPointsEarned \* priorShare\)/);
       expect(reg).toMatch(/newExpectedReverse = Math\.round\(origPointsEarned \* newCumulativeShare\)/);

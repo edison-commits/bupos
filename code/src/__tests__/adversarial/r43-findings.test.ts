@@ -79,7 +79,9 @@ describe("R43 audit fixes", () => {
       expect(src).toMatch(/ROLLBACK TO SAVEPOINT sp_loyalty/);
     });
     it("/api/returns/process wraps loyalty in SAVEPOINT sp_loyalty", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/SAVEPOINT sp_loyalty[\s\S]*?RELEASE SAVEPOINT sp_loyalty/);
       expect(src).toMatch(/ROLLBACK TO SAVEPOINT sp_loyalty/);
     });
@@ -124,7 +126,9 @@ describe("R43 audit fixes", () => {
   });
 
   describe("R43-M4: /api/returns/process loyalty priorReturnRows excludes self", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("priorReturnRows SELECT has AND id <> $3", () => {
       expect(src).toMatch(/FROM returns[\s\S]*?AND id <> \$3/);
     });
@@ -136,7 +140,9 @@ describe("R43 audit fixes", () => {
       expect(src).toMatch(/tender_type NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
     });
     it("/api/returns/process cap excludes loyalty", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/tender_type NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
     });
   });

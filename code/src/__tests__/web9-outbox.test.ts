@@ -46,6 +46,14 @@ vi.mock("@/lib/offline/idb-store", () => {
       const row = idb.rows[id];
       if (row) row.held = false;
     },
+    // OFF-2 projection-cache exports (no-op state): the ack-time receipt
+    // cache write resolves against the mocked store
+    saveCachedReceipt: async () => undefined,
+    getCachedReceipt: async () => null,
+    getCachedReceipts: async () => [],
+    clearCachedReceipts: async () => undefined,
+    saveApprovalMatrixCache: async () => undefined,
+    getApprovalMatrixCache: async () => null,
     // type-only export; the reconciler imports the type statically
   };
 });

@@ -93,7 +93,9 @@ describe("R31 findings", () => {
 
   describe("R31-H5: admin refund paths use shared advisory lock", () => {
     it("/api/returns/process acquires pg_advisory_xact_lock on return:<txn>", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/pg_advisory_xact_lock/);
       expect(src).toMatch(/`return:\$\{transaction_id\}`/);
     });
@@ -131,7 +133,9 @@ describe("R31 findings", () => {
       expect(src).toMatch(/paidShare = Math\.min\(line\.quantity, paidRemaining\)/);
     });
     it("returns/process.ts uses weighted paidSubtotal / paidQuantity", () => {
-      const src = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       expect(src).toMatch(/paidSubtotal/);
       expect(src).toMatch(/weightedPaidUnit = orig\.paidQuantity > 0 \? orig\.paidSubtotal \/ orig\.paidQuantity/);
     });
@@ -149,7 +153,9 @@ describe("R31 findings", () => {
   });
 
   describe("R31-H11: admin returns/process location gate", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("non-manager blocked when origLocationId not in locationIds", () => {
       expect(src).toMatch(/Return must be processed at the originating location, or by a manager/);
     });

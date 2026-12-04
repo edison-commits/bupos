@@ -87,7 +87,9 @@ describe("R30 findings", () => {
       expect(src).toMatch(/clampedCartDiscountAmount/);
     });
     it("refund paths clamp discountFactor at [0, 1]", () => {
-      const a = read("src/app/api/returns/process/route.ts");
+      // OFF-2 (t_c83bcb8d) re-anchor: register-process path's tx body moved
+      // verbatim into the shared commit core.
+      const a = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       const b = read("src/app/api/returns/route.ts");
       const c = read("src/app/register/return-action.ts");
       // R37-H2 ported the register-side R36-H3 denominator upgrade to
@@ -124,7 +126,9 @@ describe("R30 findings", () => {
   });
 
   describe("H1 admin returns/process restocks at origLocation", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("pulls location_id from the original transaction", () => {
       expect(src).toMatch(/cart_snapshot, location_id/);
     });
@@ -226,14 +230,18 @@ describe("R30 findings", () => {
   });
 
   describe("H10 admin returns/process filters by status='completed'", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("transaction SELECT requires status = 'completed'", () => {
       expect(src).toMatch(/WHERE id = \$1 AND organization_id = \$2 AND status = 'completed'/);
     });
   });
 
   describe("H11 admin returns/process zero free-item refund", () => {
-    const src = read("src/app/api/returns/process/route.ts");
+    // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
+// shared commit core (single replay authority); pins scan route + core.
+const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
     it("tracks paidQuantity separately from quantity", () => {
       expect(src).toMatch(/paidQuantity:/);
     });
