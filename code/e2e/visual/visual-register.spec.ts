@@ -194,6 +194,9 @@ test.describe("register touch-target audit — restyled", () => {
       await setMode(page, mode);
       await cashierSellPage(page, request);
       await settle(page);
+      // The sell panel mounts async after the shell; without this the audit
+      // can evaluate while the roster is still the visible DOM (t_f710b1cc).
+      await expect(page.getByTestId("scan-box")).toBeVisible();
       const report = await auditTouchTargets(page);
       const violations = report.elements.filter((e) => e.violation);
       await attachAudit(report, `sell--${mode}`);
