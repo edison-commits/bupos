@@ -1,0 +1,69 @@
+
+> basicuniformpos@0.1.0 check:all
+> npm run lint && npm run typecheck && npm run check:schema && npm run check:rls && npm run check:pool && npm run check:pool-org-filter && npm run check:logs && npm run check:ci-wiring && npm run check:selftest-coverage && npm run check:eslint-guard && npm run check:prod-drift
+
+
+> basicuniformpos@0.1.0 lint
+> eslint
+
+
+/srv/hermes/home/kanban/workspaces/t_6c9aa2a8/work/code/e2e/visual/global-setup-visual.ts
+  10:8  warning  'path' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+/srv/hermes/home/kanban/workspaces/t_6c9aa2a8/work/code/src/lib/offline/sync-service.ts
+  9:44  warning  'serializeOpForReplay' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (0 errors, 2 warnings)
+
+
+> basicuniformpos@0.1.0 typecheck
+> tsc --noEmit
+
+
+> basicuniformpos@0.1.0 check:schema
+> node scripts/check-schema-drift-selftest.mjs && node scripts/check-schema-drift-ci.mjs
+
+✓ check-schema-drift detector self-test passed (clean + drift fixtures)
+✓ Schema drift check passed (293 columns across 62 tables, 30 functions, 571 source files)
+
+> basicuniformpos@0.1.0 check:rls
+> node scripts/check-rls-force-matching-selftest.mjs && node scripts/check-rls-force-matching.mjs
+
+✓ check-rls-force detector self-test passed (clean + missing-FORCE fixtures)
+✓ RLS force-matching check passed (62 tables enabled, all also forced; 55 with policies)
+
+> basicuniformpos@0.1.0 check:pool
+> node scripts/check-no-raw-pool-query.mjs
+
+✓ No-raw-pool-query check passed (26 files allowlisted)
+
+> basicuniformpos@0.1.0 check:pool-org-filter
+> node scripts/check-pool-query-org-filter.mjs
+
+✓ all 119 scanned files have org filters or SECDEF scoping
+
+> basicuniformpos@0.1.0 check:logs
+> node scripts/check-no-raw-err-log.mjs
+
+✓ no raw-err log sites (self-test + scan)
+
+> basicuniformpos@0.1.0 check:ci-wiring
+> node scripts/check-ci-wiring.mjs
+
+✓ all 9 check:* scripts wired into CI
+
+> basicuniformpos@0.1.0 check:selftest-coverage
+> node scripts/check-selftest-coverage.mjs
+
+✓ all check-* guardrails have a self-test
+
+> basicuniformpos@0.1.0 check:eslint-guard
+> node scripts/check-eslint-config-guard.mjs
+
+✓ ESLint-config guardrail passed (3 custom rules pinned at "error")
+
+> basicuniformpos@0.1.0 check:prod-drift
+> node scripts/check-prod-drift.mjs
+
+✓ check-prod-drift self-test passed (detects missing columns + missing tables, clean is clean)
+→ check-prod-drift: skipped (no PROD_DATABASE_URL) — self-test only.

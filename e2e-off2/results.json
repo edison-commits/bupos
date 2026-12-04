@@ -4,7 +4,7 @@
   "branch": "web-register/off2-t_c83bcb8d",
   "server": "next start (prod build) :54333; lifecycle + client offline driven in-process",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-12-04 14:33:11",
+  "runStart": "2026-12-04 16:40:21",
   "coverage": {
     "burnSymmetric": "leg 01 — offline pad op replays FIRST, sale replay burns pending→consumed, R49 audit same-tx",
     "verbatimReturn": "leg 02 — offline return vs cached receipt; server-rederived refund = negative tender; restock +1",
@@ -28,7 +28,7 @@
       "name": "01 offline-approval-pad-burn-symmetric",
       "ok": true,
       "details": {
-        "approvalOpId": "eb269179-dd6a-4545-81f5-03aaba143fd3",
+        "approvalOpId": "5708a669-9bde-4165-bf72-2cedd10cb0ec",
         "exceptionStatus": "consumed",
         "approvedAmount": "24.99",
         "grand": 27.18,
@@ -37,36 +37,44 @@
     },
     {
       "name": "02 offline-return-desk-verbatim-parity",
-      "ok": true,
+      "ok": false,
       "details": {
-        "returnId": "8c71f1ad-5ef2-4ee3-a90a-865a228dbd6e",
-        "refund": 13.04,
-        "tender": "cash",
-        "restock": "98->99",
-        "claim": 24.99
+        "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('[data-testid=\"offline-return-sale-20bbc5\"]')\n    - locator resolved to <button type=\"button\" data-testid=\"offline-return-sale-20bbc5\" class=\"flex w-full items-center justify-between border-b border-gray-100 px-3 py-2.5 text-left text-sm hover:bg-amber-50\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling in",
+        "vital": {
+          "sellError": null,
+          "pad": false,
+          "approvalPad": false,
+          "returnModal": true
+        }
       }
     },
     {
       "name": "03 stock-exhausted-held-then-release",
-      "ok": true,
+      "ok": false,
       "details": {
-        "heldReason": "stock_exhausted",
-        "releasedTo": "54.35",
-        "panelAtRest": {
-          "pending": 0,
-          "held": 0
+        "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('[data-testid=\"tile-classic-crew-tee\"]')\n    - locator resolved to <button type=\"button\" data-size=\"md\" data-elevation=\"none\" data-variant=\"secondary\" data-astryx-pressable=\"\" aria-label=\"Add Classic Crew Tee\" data-testid=\"tile-classic-crew-tee\" class=\"astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod x1jxw6zd xjb2p0i xcr08ib x1kq",
+        "vital": {
+          "sellError": null,
+          "pad": false,
+          "approvalPad": false,
+          "returnModal": true
         }
       }
     },
     {
       "name": "04 ledger-invariants",
-      "ok": true,
+      "ok": false,
       "details": {
-        "runTransactions": 2,
-        "invariant": "SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green"
+        "error": "expected >=2 run transactions, got 1",
+        "vital": {
+          "sellError": null,
+          "pad": false,
+          "approvalPad": false,
+          "returnModal": true
+        }
       }
     }
   ],
-  "passed": 5,
+  "passed": 2,
   "total": 5
 }

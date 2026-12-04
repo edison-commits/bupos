@@ -1,0 +1,52 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 /srv/hermes/home/kanban/workspaces/t_6c9aa2a8/work/code
+
+(node:346283) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ❯ src/__tests__/offline/degradation-matrix.test.ts (0 test)
+ ❯ src/__tests__/offline/offline-surface-gate.test.tsx (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/offline/degradation-matrix.test.ts [ src/__tests__/offline/degradation-matrix.test.ts ]
+Error: Transform failed with 1 error:
+
+[PARSE_ERROR] Expected `=>` but found `{`
+     ╭─[ src/__tests__/offline/degradation-matrix.test.ts:161:110 ]
+     │
+ 161 │   it("dead-letter rows resolve by operator action only — every reason has an operator-facing resolution", () {
+     │                                                                                                              ┬  
+     │                                                                                                              ╰── `=>` expected
+─────╯
+
+  Plugin: vite:oxc
+  File: /srv/hermes/home/kanban/workspaces/t_6c9aa2a8/work/code/src/__tests__/offline/degradation-matrix.test.ts
+ ❯ transformWithOxc node_modules/vite/dist/node/chunks/node.js:7249:19
+ ❯ TransformPluginContext.transform node_modules/vite/dist/node/chunks/node.js:7323:26
+ ❯ TransformPluginContext.<anonymous> node_modules/vite/dist/node/chunks/node.js:34813:27
+ ❯ EnvironmentPluginContainer.transform node_modules/vite/dist/node/chunks/node.js:8764:51
+ ❯ loadAndTransform node_modules/vite/dist/node/chunks/node.js:19302:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/__tests__/offline/offline-surface-gate.test.tsx [ src/__tests__/offline/offline-surface-gate.test.tsx ]
+Error: Cannot find package '@/components/register/offline-surface-gate' imported from /srv/hermes/home/kanban/workspaces/t_6c9aa2a8/work/code/src/__tests__/offline/offline-surface-gate.test.tsx
+ ❯ src/__tests__/offline/offline-surface-gate.test.tsx:19:1
+     17| }));
+     18|
+     19| import { OfflineSurfaceGate, useOfflineGate } from "@/components/regis…
+       | ^
+     20| import { StorageProbeContext, type StorageProbeResult } from "@/compon…
+     21| import { DB_VERSION, IDB_STORES } from "@/lib/offline/idb-store";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  no tests
+   Start at  07:57:57
+   Duration  199ms (transform 65ms, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+

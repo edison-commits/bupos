@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { NumpadInput } from "./numpad-input";
 import { formatCurrency } from "@/lib/format";
+import { OfflineSurfaceGate } from "./offline-surface-gate";
 
 interface DenominationRow {
   label: string;
@@ -42,7 +43,7 @@ interface ShiftCloseModalProps {
   processing?: boolean;
 }
 
-export function ShiftCloseModal({
+function ShiftCloseBody({
   expectedCash,
   openingFloat,
   shiftOpenedAt,
@@ -372,6 +373,17 @@ export function ShiftCloseModal({
         </div>
       </div>
     </div>
+  );
+}
+
+export function ShiftCloseModal(props: ShiftCloseModalProps) {
+  // OFF-5 (t_6c9aa2a8): session close is a server row — no local ledger of
+  // record. Offline, the modal body becomes the matrix blocking state with
+  // the exact operator reason; Close/Esc still dismiss the modal.
+  return (
+    <OfflineSurfaceGate surface="session_close" onClose={props.onCancel}>
+      <ShiftCloseBody {...props} />
+    </OfflineSurfaceGate>
   );
 }
 

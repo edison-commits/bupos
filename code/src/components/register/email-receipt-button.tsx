@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { OfflineSurfaceGate } from './offline-surface-gate';
 
 interface EmailReceiptButtonProps {
   customerEmail?: string;
@@ -93,7 +94,11 @@ export function EmailReceiptButton({
   };
 
   if (!isOpen) {
+    // OFF-5 (t_6c9aa2a8): the email send is a server round-trip — offline
+    // the entry point renders the matrix hard-block with its reason, never
+    // a button that fails after the operator fills the form.
     return (
+      <OfflineSurfaceGate surface="receipt_email">
       <button
         onClick={() => setIsOpen(true)}
         className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-zinc-300 rounded-lg hover:bg-gray-50 active:bg-gray-100 transition-colors"
@@ -102,6 +107,7 @@ export function EmailReceiptButton({
         <span>✉</span>
         <span>Email receipt</span>
       </button>
+      </OfflineSurfaceGate>
     );
   }
 

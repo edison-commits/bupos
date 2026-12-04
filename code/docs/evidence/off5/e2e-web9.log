@@ -1,0 +1,14 @@
+PASS 00 reset-and-seed :: {"stock":100,"outbox":{"pending":0,"held":0},"runStart":"2026-12-04 16:25:55"}
+PASS 01 online-baseline-sale :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:9b897a35-6025-4ec9-ab7e-4eee7c60d514","txId":"fce0c673-3e86-4481-ac2d-b6c3ac7c51cf","grand":"27.18","changeDue":"0.00","tenderRows":"1","sum":"27.18","cut":"(c) online sale — nothing queued"}
+PASS 02 cut-a-offline-sale-queued :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:25aafd34-82f1-4738-b42a-cd31c56f1b33","attempts":0,"receiptTotal":"$27.18","panelPending":1,"cut":"(a) local-ack durable, server dark"}
+PASS 03 cut-a-replay-commits-once :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:25aafd34-82f1-4738-b42a-cd31c56f1b33","txId":"fd9fec0f-0cbd-4312-afea-5982a4afc4e6","grand":"27.18","sum":"27.18","status":"completed","instances":1,"autoDrain":true,"strip":"Offline queue ready — nothing pending","cut":"(a) replay lands ONE tx"}
+PASS 04 replay-shape-parity :: {"rows":1,"parity":"type+amount+metadata-keys identical; change_due equal","onlineTx":"fce0c673-3e86-4481-ac2d-b6c3ac7c51cf","replayedTx":"fd9fec0f-0cbd-4312-afea-5982a4afc4e6"}
+PASS 05 cut-b-mid-replay-idempotent :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:1d015bdd-1be2-4310-af75-c2ac6f4e3037","txId":"29ae70a0-b606-469e-bc7a-62cf8398c1a9","tenderRows":1,"txDelta":1,"grand":"27.18","instances":1,"cut":"(b) kill mid-replay → idempotent, no partial, no dup"}
+PASS 06 online-sale-queues-nothing :: {"queue":0,"receiptTotal":"$27.18","cut":"(c) normal sale → nothing queued"}
+PASS 07 offline-card-slip-gate :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:50a93d70-5456-4aea-b54f-c8aa6f1106fb","slip":"SBX-E2E-0917","due":27.18,"refusal":"Slip reference required — enter the terminal slip's referenc","receiptTotal":"$27.18"}
+PASS 08 card-replay-terminal-ref :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:50a93d70-5456-4aea-b54f-c8aa6f1106fb","txId":"9012607d-cf56-4377-bb11-a7e92a0b0c22","terminal_ref":"SBX-E2E-0917","tenderRow":"card 27.18"}
+PASS 09 poison-hold-then-drain :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:08325326-776b-4178-841b-cc8cab368ba2","attemptsToHold":3,"heldBadgeWhileHeld":true,"drainTx":"f85b8581-30d6-4297-b307-4a7891847278","delta":1,"dupInstances":1,"heldAfterDrain":0}
+PASS 10 storage-degraded-refused :: {"refusal":"Offline sale not queued — local storage is degraded (Forced unavailable fixture (storage lab) — this is the degraded banner). Reconnect or r","queue":0,"receiptShown":false,"padStillUp":true,"due":27.18}
+PASS 11 final-hygiene-money-invariant :: {"strip":"Offline queue ready — nothing pending","runTransactions":6,"invariant":"SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green","foreignRows":0,"consoleErrors":44}
+
+12/12 legs passed; results -> e2e-web9/results.json

@@ -7,6 +7,7 @@ import type { Cart, CartTotals } from "@/lib/cart/types";
 import type { TenderEntry } from "./tender-panel";
 import { formatReceipt, type ReceiptData } from "@/lib/receipt/format-receipt";
 import { formatCurrency } from "@/lib/format";
+import { OfflineSurfaceGate } from "./offline-surface-gate";
 
 interface ReceiptViewProps {
   transactionId: string;
@@ -57,6 +58,10 @@ export function ReceiptView({
   }, [onNewSale]);
 
   return (
+    // OFF-5 (t_6c9aa2a8): reprint is degraded-read-only offline — the
+    // matrix advisory banner (cached-copy provenance) rides above the
+    // receipt; the print path itself is device-local and stays usable.
+    <OfflineSurfaceGate surface="receipt_reprint">
     <div role="dialog" aria-modal="true" aria-label="Receipt" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" id="receipt-modal">
       <style>{`
         @keyframes checkmark-bounce {
@@ -298,6 +303,7 @@ export function ReceiptView({
         </div>
       </div>
     </div>
+    </OfflineSurfaceGate>
   );
 }
 

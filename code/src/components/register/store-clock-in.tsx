@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { clockInAction } from "@/app/register/actions";
+import { OfflineSurfaceGate } from "@/components/register/offline-surface-gate";
 
 /**
  * "Tap your name" register sign-in: pick a store, then tap your name to
@@ -127,6 +128,10 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
     const keyClass =
       "touch-button rounded-xl border border-zinc-200 bg-white py-5 text-2xl font-semibold text-zinc-800 shadow-sm transition hover:border-[var(--surface-accent)] hover:shadow active:scale-[0.98] disabled:opacity-50";
     return (
+      // OFF-5: session open is a server row (no local ledger of record) —
+      // offline the unlock renders the matrix blocking reason, never a
+      // dead submit button.
+      <OfflineSurfaceGate surface="session_open">
       <div className="grid gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -201,11 +206,16 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
           </button>
         </form>
       </div>
+      </OfflineSurfaceGate>
     );
   }
 
   // ── Step 2: tap your name ──
   return (
+    // OFF-5: same session_open contract for the cashier lane — every
+    // clock-in form here is a server action; offline shows the block, not
+    // a dead form.
+    <OfflineSurfaceGate surface="session_open">
     <div className="grid gap-4">
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
         <span className="font-semibold">Step 2 of 2:</span> choose your name and this register is ready to sell.
@@ -290,5 +300,6 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
         </p>
       ) : null}
     </div>
+    </OfflineSurfaceGate>
   );
 }
