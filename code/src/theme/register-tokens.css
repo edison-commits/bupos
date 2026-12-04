@@ -1,11 +1,23 @@
 /*
  * BUPOS register-scoped raw tokens — the --bp-* extras with no Astryx theme
- * slot: hub band, tile hover/pressed, and the D2 focus-ring pair, plus the
- * remaining raw tokens the spike's composition consumed.
+ * slot: hub band, tile hover/pressed, focus-ring pair, status tones, and the
+ * remaining raw tokens the register compositions consume.
  *
- * Values are the buposRawTokens literals from ./buposTheme.ts (single source:
- * bupos-clean src/BuposClean.Shell/Theme/Palette.xaml @ main f346b488), kept
- * in sync by hand — WEB-2, card t_cfadb264. Scoped to .bp-register-scope,
+ * RS-1 (card t_6f17007e): every token now carries BOTH modes as a
+ * light-dark(A, B) pair — the light side is byte-identical to the pre-RS-1
+ * value (WEB-2/WEB-3 era, from bupos-clean Palette.xaml @ main f346b488), the
+ * dark side is the RS-1 dark theme (dark surfaces aligned with the app-wide
+ * .dark palette in src/app/globals.css; AA-checked by
+ * src/__tests__/theme/register-token-contrast.test.ts).
+ *
+ * Mode switching: the register follows the app theme toggle's `dark` class on
+ * <html> (src/components/register/theme-toggle.tsx). The scope pins
+ * `color-scheme` per mode so every light-dark() in this sheet, in the bupos
+ * theme tokens, and inside Astryx components resolves deterministically —
+ * the register never follows the OS preference against the toggle.
+ *
+ * Values are kept in sync by hand with buposTheme.ts / Palette.xaml —
+ * WEB-2, card t_cfadb264; RS-1, card t_6f17007e. Scoped to .bp-register-scope,
  * which ONLY the register route-group layout (src/app/register/layout.tsx)
  * puts on its root, so no non-register route ever sees these names.
  *
@@ -17,19 +29,124 @@
 @stylex;
 
 .bp-register-scope {
-  /* Brand primary (SurfaceBrandPrimaryBrush) — hover/pressed tints land in
-     WEB-3's BpButton; the base token ships now so the scope is complete. */
-  --bp-brand: #0f766e;
+  color-scheme: light;
+
+  /* ── Brand / accent ──────────────────────────────────────────────────── */
+  /* Brand primary (SurfaceBrandPrimaryBrush) + hover/pressed
+     (SurfaceBrandHoverBrush / ...PressedBrush) — BpButton accent variant. */
+  --bp-brand: light-dark(#0f766e, #14b8a6);
+  --bp-brandhover: light-dark(#115e59, #2dd4bf);
+  --bp-brandpressed: light-dark(#134e4a, #0d9488);
   /* Hub band (SurfaceHubBandBrush — Ready chip). */
-  --bp-hubband: #c8e2de;
+  --bp-hubband: light-dark(#c8e2de, #28413c);
   /* Tile hover / pressed (SurfaceTileHoverBrush / SurfaceTilePressedBrush). */
+  --bp-tilehover: light-dark(#d8eee9, #2e4b46);
+  --bp-tilepressed: light-dark(#afd3cd, #243935);
+  /* Focus-ring pair (D2): on-surface vs on-brand. */
+  --bp-focus-onsurface: light-dark(#0f766e, #2dd4bf);
+  --bp-focus-onbrand: light-dark(#ffffff, #071e1a);
+
+  /* ── Status tones (offline banner / outbox panel / status chips) ───────
+     Light values = the pre-RS-1 tailwind classes these tones replace
+     (emerald/amber/blue/red 50–800); dark values are the RS1 dark theme. */
+  --bp-tone-ok-bg: light-dark(#ecfdf5, #11302a);
+  --bp-tone-ok-fg: light-dark(#047857, #6ee7b7);
+  --bp-tone-ok-fg-muted: light-dark(#047857, #a7e3c8);
+  --bp-tone-ok-border: light-dark(#a7f3d0, #2b5d4a);
+  --bp-tone-ok-dot: light-dark(#10b981, #34d399);
+  --bp-tone-ok-btn-bg: light-dark(#d1fae5, #1d4d3d);
+  --bp-tone-ok-btn-fg: light-dark(#065f46, #a7f3d0);
+
+  --bp-tone-warn-bg: light-dark(#fffbeb, #332606);
+  --bp-tone-warn-fg: light-dark(#92400e, #fcd34d);
+  --bp-tone-warn-fg-muted: light-dark(#b45309, #fbbf24);
+  --bp-tone-warn-border: light-dark(#fcd34d, #8a6a1d);
+  --bp-tone-warn-dot: light-dark(#f59e0b, #fbbf24);
+  --bp-tone-warn-btn-bg: light-dark(#fde68a, #57430f);
+  --bp-tone-warn-btn-fg: light-dark(#92400e, #fde68a);
+
+  --bp-tone-info-bg: light-dark(#eff6ff, #172642);
+  --bp-tone-info-fg: light-dark(#1e40af, #93c5fd);
+  --bp-tone-info-fg-muted: light-dark(#1e40af, #bfdbfe);
+  --bp-tone-info-border: light-dark(#bfdbfe, #33518a);
+  --bp-tone-info-dot: light-dark(#3b82f6, #60a5fa);
+  --bp-tone-info-btn-bg: light-dark(#bfdbfe, #2a4470);
+  --bp-tone-info-btn-fg: light-dark(#1e40af, #dbeafe);
+
+  --bp-tone-error-fg: light-dark(#b91c1c, #fca5a5);
+
+  /* Entry rows inside a tone panel (was bg-white/70 over the tone bg). */
+  --bp-tone-entry-bg: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.06));
+  /* Neutral dimmed label on any panel (was opacity-60/70/80 text). */
+  --bp-fg-muted: light-dark(rgba(27, 26, 25, 0.72), rgba(255, 255, 255, 0.75));
+
+  /* ── Screen-requested aliases (consumed with hardcoded fallbacks before
+     RS-1; now first-class tokens so the fallback hexes are dead) ─────── */
+  --color-card: var(--color-background-card);
+  --color-body: var(--color-text-primary);
+  --color-supporting: var(--color-text-secondary);
+  --color-muted: light-dark(#edebe9, #3d3d3d);
+  --color-teal-muted: light-dark(#e3f2ef, #243d38);
+
+  /* Legacy (pre-RS-1) light values, for the astryx-lab old/new review frame
+     only — .bp-tokens-legacy re-pins the consumed subset to the WEB-2/3
+     look. Not used by any register screen. */
+  /*
+  .bp-tokens-legacy — see the block below (kept out of the scope block so the
+  legacy frame also pins its own color-scheme).
+  */
+
+  /* Remaining raw tokens used by the register compositions. */
+  --bp-success: light-dark(#107c10, #54b054); /* SuccessTextBrush */
+  --bp-shortcut: light-dark(#605e5c, #a8a6a3); /* ShortcutHintTextBrush */
+  --bp-radius-card: 8px; /* CardCornerRadius — geometry, mode-invariant */
+}
+
+/* Legacy frame for the astryx-lab old/new compare: pre-RS-1 light values,
+   color-scheme pinned light so light-dark() never flips inside it. */
+.bp-tokens-legacy {
+  color-scheme: light;
+  --bp-brand: #0f766e;
+  --bp-brandhover: #115e59;
+  --bp-brandpressed: #134e4a;
+  --bp-hubband: #c8e2de;
   --bp-tilehover: #d8eee9;
   --bp-tilepressed: #afd3cd;
-  /* Focus-ring pair (D2): on-surface vs on-brand. */
   --bp-focus-onsurface: #0f766e;
   --bp-focus-onbrand: #ffffff;
-  /* Remaining raw tokens used by the spike composition. */
-  --bp-success: #107c10; /* SuccessTextBrush */
-  --bp-shortcut: #605e5c; /* ShortcutHintTextBrush */
-  --bp-radius-card: 8px; /* CardCornerRadius */
+  --bp-success: #107c10;
+  --bp-shortcut: #605e5c;
+  --bp-radius-card: 8px;
+  --color-card: #ffffff;
+  --color-body: #201f1e;
+  --color-supporting: #605e5c;
+  --color-muted: #edebe9;
+  --color-teal-muted: #e3f2ef;
+  --color-background-body: #f3f3f3;
+  --color-background-card: #ffffff;
+  --color-background-muted: #faf9f8;
+  --color-background-teal: #c8e2de;
+  --color-accent: #0f766e;
+  --color-on-accent: #ffffff;
+  --color-text-accent: #0f766e;
+  --color-text-primary: #1b1a19;
+  --color-text-secondary: #605e5c;
+  --color-text-disabled: rgba(27, 26, 25, 0.4);
+  --color-icon-disabled: rgba(27, 26, 25, 0.4);
+  --color-success: #107c10;
+  --color-text-success: #107c10;
+  --color-error: #a4262c;
+  --color-text-error: #a4262c;
+  --color-warning: #7a4b00;
+  --color-warning-muted: #fff4e0;
+  --color-border: #c8c6c4;
+  --color-border-emphasized: #1b1a19;
+}
+
+/* Dark mode: the app toggle's `dark` class on <html> is the single source of
+   register mode. Pinning color-scheme here makes every light-dark() token —
+   this sheet's --bp-*, the bupos theme tokens, and Astryx's own — resolve to
+   their dark side; no component or screen rule needs a dark variant. */
+.dark .bp-register-scope {
+  color-scheme: dark;
 }
