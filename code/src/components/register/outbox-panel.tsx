@@ -18,13 +18,14 @@
  * the established pattern in this tree's chrome).
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useOutbox } from "@/lib/offline/use-outbox";
 
 import "./status-tones.css";
 import { formatCurrency } from "@/lib/format";
 import type { PendingTransaction } from "@/lib/offline/idb-store";
-import { opAmount, opTypeOf, OP_LABELS } from "@/lib/offline/op-log";
+import { DEAD_LETTER_RESOLUTIONS, opAmount, opTypeOf, OP_LABELS } from "@/lib/offline/op-log";
+import { releaseHeldEntry } from "@/lib/offline/outbox-reconciler";
 
 /**
  * OFF-1 (t_876665e6): the queue is mixed-type now (ADR-0003: one queue, one
@@ -69,6 +70,11 @@ function entrySlipRefs(entry: PendingTransaction): string[] {
 
 export function OutboxPanel() {
   const { entries, lastResult, reconciling, syncNow } = useOutbox();
+  // OFF-2 (t_c83bcb8d): operator resolution, reachable FROM the dead-letter
+  // row (ADR-0003 acceptance 3). reasonOpen = the row being explained;
+  // confirmArm = two-tap discard (the slip/paper drill's queue half).
+  const [resolveId, setResolveId] = useState<string | null>(null);
+  const [discardArmedId, setDiscardArmedId] = useState<string | null>(null);
 
   const pending = entries.filter((e) => !e.held).length;
   const held = entries.filter((e) => e.held).length;
@@ -162,6 +168,64 @@ export function OutboxPanel() {
               {e.lastError ? (
                 <div className="bp-tone-error-fg mt-0.5 font-medium" data-testid="outbox-entry-error">
                   {e.held ? "held: " : "last error: "}{e.lastError}
+                </div>
+              ) : null}
+              {e.held && e.lastError && DEAD_LETTER_RESOLUTIONS[e.lastError] ? (
+                <div className="mt-1" data-testid="outbox-resolve">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResolveId(resolveId === e.id ? null : e.id);
+                      setDiscardArmedId(null);
+                    }}
+                    className="rounded bg-black/10 px-2 py-0.5 text-[11px] font-bold"
+                    data-testid="outbox-resolve-toggle"
+                  >
+                    {resolveId === e.id ? "Hide resolution" : "Resolve"}
+                  </button>
+                  {resolveId === e.id ? (
+                    <div className="mt-1 rounded-lg border border-amber-300 bg-amber-50 p-2" data-testid="outbox-resolve-panel">
+                      <div className="text-[11px] font-black uppercase tracking-wide text-amber-900">
+                        {DEAD_LETTER_RESOLUTIONS[e.lastError].title}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-amber-900/80">
+                        {DEAD_LETTER_RESOLUTIONS[e.lastError].detail}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDiscardArmedId(discardArmedId === e.id ? null : e.id)}
+                          className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900"
+                          data-testid="outbox-resolve-discard"
+                        >
+                          {discardArmedId === e.id ? "Confirm discard" : "Discard entry"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void releaseHeldEntry(e.id)}
+                          className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900"
+                          data-testid="outbox-resolve-retry"
+                        >
+                          Retry now
+                        </button>
+                        {discardArmedId === e.id ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const { removePendingTransaction } = await import("@/lib/offline/idb-store");
+                              await removePendingTransaction(e.id);
+                              setResolveId(null);
+                              setDiscardArmedId(null);
+                            }}
+                            className="rounded bg-amber-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                            data-testid="outbox-resolve-discard-confirm"
+                          >
+                            Yes — remove from queue
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

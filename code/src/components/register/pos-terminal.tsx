@@ -19,6 +19,11 @@ import { TenderPanel } from "./tender-panel";
 import { VoidReasonModal } from "./void-reason-modal";
 import { ReceiptView } from "./receipt-view";
 import { ApprovalModal } from "./approval-modal";
+import { OfflineApprovalPad } from "./offline-approval-pad";
+import { OfflineReturnModal } from "./offline-return-modal";
+import { useOnlineStatus } from "@/lib/offline/use-online-status";
+import { cacheApprovalMatrix } from "@/lib/offline/idb-store";
+import { approvalMatrixVersionOf } from "@/lib/config/approval-matrix-version";
 import { CustomerSearchModal } from "./customer-search-modal";
 import { ReturnModal } from "./return-modal";
 import { LayawayModal } from "./layaway-modal";
@@ -208,6 +213,22 @@ export function POSTerminal(props: POSTerminalProps) {
     return () => document.removeEventListener("keydown", h);
   }, [returnResult, layawayResult, showHeldCarts, setReturnResult, setLayawayResult, setShowHeldCarts]);
   const openCustomerSearch = useCallback(() => setShowCustomerSearch(true), [setShowCustomerSearch]);
+  // OFF-2 (t_c83bcb8d): the pad/modal lane choice follows the live link —
+  // same button, offline-capable behavior (ADR-0001 G8 amended).
+  const { isOnline: linkUp } = useOnlineStatus();
+  // OFF-2: session-start cache of the approval matrix + version stamp
+  // (ADR-0003 §Offline approvals — "same probe discipline" arrives with
+  // OFF-4's staleness UX; here the cache must simply EXIST and be
+  // refreshable). Re-cached on every mount of a live session: cheap one-put,
+  // always the config THIS session was served.
+  useEffect(() => {
+    const thresholds = registerConfig.approvalThresholds;
+    if (!thresholds) return;
+    void cacheApprovalMatrix(
+      thresholds as unknown as Record<string, number>,
+      approvalMatrixVersionOf(thresholds),
+    ).catch(() => undefined);
+  }, [registerConfig]);
   const openReturnModal = useCallback(() => setShowReturnModal(true), [setShowReturnModal]);
   const openExchangeModal = useCallback(() => setShowExchangeModal(true), [setShowExchangeModal]);
   const openPromoModal = useCallback(() => setShowPromoModal(true), [setShowPromoModal]);
@@ -474,15 +495,24 @@ export function POSTerminal(props: POSTerminalProps) {
       )}
 
       {/* Return modal */}
-      {showReturnModal && (
-        <ReturnModal
-          transactionEvents={transactionEvents}
-          transactionTenders={transactionTenders}
-          variantDirectory={variantDirectory}
-          onConfirm={handleReturnConfirm}
-          onCancel={() => setShowReturnModal(false)}
-        />
-      )}
+      {showReturnModal &&
+        (linkUp ? (
+          <ReturnModal
+            transactionEvents={transactionEvents}
+            transactionTenders={transactionTenders}
+            variantDirectory={variantDirectory}
+            onConfirm={handleReturnConfirm}
+            onCancel={() => setShowReturnModal(false)}
+          />
+        ) : (
+          // OFF-2 (t_c83bcb8d): offline, the return desk runs on the op-log —
+          // cached receipts in, queued `return` op out; server authority at replay.
+          <OfflineReturnModal
+            isManagerRole={employee.roleKey === "manager" || employee.roleKey === "owner"}
+            onQueued={() => setShowReturnModal(false)}
+            onCancel={() => setShowReturnModal(false)}
+          />
+        ))}
 
       {/* Promo code modal */}
       {showPromoModal && (
@@ -626,13 +656,20 @@ export function POSTerminal(props: POSTerminalProps) {
       )}
 
       {/* Manager approval modal */}
-      {approvalRequest && (
-        <ApprovalModal
-          request={approvalRequest}
-          onApproved={handleApprovalResult}
-          onDenied={handleApprovalDenied}
-        />
-      )}
+      {approvalRequest &&
+        (linkUp ? (
+          <ApprovalModal
+            request={approvalRequest}
+            onApproved={handleApprovalResult}
+            onDenied={handleApprovalDenied}
+          />
+        ) : (
+          <OfflineApprovalPad
+            request={approvalRequest}
+            onApproved={handleApprovalResult}
+            onDenied={handleApprovalDenied}
+          />
+        ))}
 
       {/* Held carts overlay */}
       {showHeldCarts && (

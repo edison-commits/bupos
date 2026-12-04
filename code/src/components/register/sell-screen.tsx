@@ -546,10 +546,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
 
         <div className="bp-tenderscroll" data-testid="tender-strip">
           <div className="bp-label">TENDER — PAYMENT PAD</div>
-          <p className="bp-tenderhint">
+          <p className="bp-tenderhint" data-testid="register-offline-help">
             CASH AMOUNT numpad · CREDIT (external terminal) · GIFT CARD · applied
             tenders · balance due — the pad opens with TAKE PAYMENT and commits
-            once through the cash path.
+            once through the cash path. Offline: sales, no-sales, returns and
+            manager approvals queue and replay on reconnect — approvals use the
+            rules cached at session start and never apply stale ones (ADR-0003).
           </p>
         </div>
       </div>

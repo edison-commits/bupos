@@ -9,7 +9,7 @@ import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
-import { savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
+import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
 import { useRouter } from "next/navigation";
 import { useStorageProbeResult, outboxSubstrateOk } from "./storage-probe";
@@ -743,12 +743,10 @@ export function usePOSTerminal({
     // must raise the pad here, or the server refuses a sale the client
     // believed was clean.
     if (discountAmt >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
-      // WEB-9: approvals are online-only (ADR-0001 G8) — inline discounts
-      // included. Offline the pad cannot raise; say so, keep the cart.
-      if (!isOnline) {
-        setError("Approvals are online-only while offline — reconnect to apply this discount.");
-        return;
-      }
+      // OFF-2 (t_c83bcb8d): G8 amended (ADR-0003 §Offline approvals) — the
+      // pad raises OFFLINE too; the offline pad consumes against the cached
+      // matrix and queues the approval_consume op. Online, the unchanged
+      // server-verified pad path runs.
       approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "discount_threshold",
@@ -773,7 +771,7 @@ export function usePOSTerminal({
       return next;
     });
     setLineDiscountLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, isOnline]);
+  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
 
   const handleLineDiscountClear = useCallback((lineItemId: string) => {
     setCart((prev) => setLineDiscount(prev, lineItemId, undefined));
@@ -849,12 +847,8 @@ export function usePOSTerminal({
 
     // Check if override exceeds threshold and needs approval
     if (overrideAmount > thresholds.manualPriceOverrideOver && !approvedExceptions.includes("price_override")) {
-      // WEB-9: approvals are online-only (ADR-0001 G8). Offline, refuse the
-      // pad raise and keep the line at its rung price.
-      if (!isOnline) {
-        setError("Approvals are online-only while offline — reconnect to override this price.");
-        return;
-      }
+      // OFF-2 (t_c83bcb8d): G8 amended — the pad raises offline against the
+      // cached matrix (offline-approval-pad.tsx); online path unchanged.
       approvalOriginRef.current = "inline";
       setApprovalRequest({
         actionType: "price_override",
@@ -878,7 +872,7 @@ export function usePOSTerminal({
       return next;
     });
     setPriceOverrideLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, isOnline]);
+  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
 
   const handlePriceOverrideClear = useCallback((lineItemId: string) => {
     setCart((prev) => setPriceOverride(prev, lineItemId, undefined));
@@ -1084,13 +1078,10 @@ export function usePOSTerminal({
       ? Number((discountBase * Math.min(100, cart.discountAmount) / 100).toFixed(2))
       : cart.discountAmount;
     if (cartDiscountEffective >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
-      // WEB-9 degraded-mode matrix (ADR-0002): approvals are ONLINE-ONLY
-      // (ADR-0001 G8). Offline, the pad cannot raise — say so instead of
-      // failing mid-action; the cashier sells at the standard price or waits.
-      if (!isOnline) {
-        setError("Approvals are online-only while offline — reconnect to apply this discount, or check out at the standard price.");
-        return;
-      }
+      // OFF-2 (t_c83bcb8d): G8 amended (ADR-0003 §Offline approvals) —
+      // offline the pad records the approval against the CACHED matrix and
+      // queues approval_consume; the replay burns server-side before this
+      // sale's own replay (FIFO, same engine). Online path unchanged.
       approvalOriginRef.current = "checkout";
       setApprovalRequest({
         actionType: "discount_threshold",
@@ -1114,7 +1105,7 @@ export function usePOSTerminal({
     });
     setScreen("tender");
     setError(null);
-  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit, isOnline]);
+  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit]);
 
   // WEB-8 G2: the void commit — approval pad path resumes here with the
   // exception id; the manager/owner path calls it directly. The store
@@ -1271,6 +1262,23 @@ export function usePOSTerminal({
           loyaltyPointsEarned: result.loyaltyPointsEarned ?? 0,
           loyaltyPointsRedeemed: result.loyaltyPointsRedeemed ?? 0,
         });
+        // OFF-2 (t_c83bcb8d): cache the server-committed sale for the offline
+        // return desk — the receipt the register JUST issued, verbatim (server
+        // grandTotal / tender truth), keyed by the server transaction id.
+        // Best-effort: a failed cache write must never fail a completed sale.
+        void saveCachedReceipt({
+          transactionId: result.transactionId,
+          soldAt: new Date().toISOString(),
+          total: committedTotal,
+          employeeName: employee.displayName,
+          lines: cart.items.map((i) => ({
+            variantId: i.productVariantId,
+            bundleId: i.bundleId,
+            name: i.variantName ? `${i.productName} — ${i.variantName}` : i.productName,
+            quantity: i.quantity,
+            unitPrice: i.overridePrice ?? i.unitPrice,
+          })),
+        }).catch(() => undefined);
         // Post-commit: clear the cart (the receipt carries its own snapshot),
         // so returning to selling never shows a sold cart.
         setCart(freshCart());
