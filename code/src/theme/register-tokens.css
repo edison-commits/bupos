@@ -45,6 +45,7 @@
   /* Focus-ring pair (D2): on-surface vs on-brand. */
   --bp-focus-onsurface: light-dark(#0f766e, #2dd4bf);
   --bp-focus-onbrand: light-dark(#ffffff, #071e1a);
+  --bp-focus-ring: light-dark(rgba(20, 184, 166, 0.2), rgba(45, 212, 191, 0.25)); /* focus ring wash (teal-500/20) */
 
   /* ── Status tones (offline banner / outbox panel / status chips) ───────
      Light values = the pre-RS-1 tailwind classes these tones replace
@@ -104,6 +105,45 @@
   --bp-success: light-dark(#107c10, #54b054); /* SuccessTextBrush */
   --bp-shortcut: light-dark(#605e5c, #a8a6a3); /* ShortcutHintTextBrush */
   --bp-radius-card: 8px; /* CardCornerRadius — geometry, mode-invariant */
+
+  /* ── RS-3 peripheral surfaces (card t_89230f3a) ─────────────────────────
+     Modal / overlay / shared-header grammar (z-draft panel, customer display
+     header, auth surfaces) + the outbox op-type badge. Light values are the
+     exact hexes the replaced tailwind utilities resolved to, so the live
+     `bupos` rendering is unchanged; dark sides make the formerly light-frozen
+     surfaces follow the register dark mode. AA: every pair below is asserted
+     by src/__tests__/theme/register-token-contrast.test.ts, both variants. */
+  --bp-overlay: light-dark(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.55)); /* modal scrim (was bg-black/50) */
+  --bp-panel-line: light-dark(#e4e4e7, #3f3f46); /* strong panel border (zinc-200) */
+  --bp-line-faint: light-dark(#f4f4f5, #2b2b2b); /* hairline row separators (zinc-100) */
+  --bp-panel-muted: light-dark(#fafafa, #2b2b2b); /* inset panel fill (zinc-50) */
+  --bp-neutralbtn-bg: light-dark(#e4e4e7, #3f3f46); /* secondary (non-brand) button */
+  --bp-neutralbtn-bg-hover: light-dark(#d4d4d8, #525252);
+  --bp-headergrad-from: light-dark(#0d9488, #0d9488); /* shared brand gradient, z-draft + customer display (teal-600) */
+  --bp-headergrad-to: light-dark(#0f766e, #0f766e); /* (teal-700) */
+  --bp-header-fg: light-dark(#ffffff, #ffffff);
+  --bp-header-fg-muted: light-dark(#ccfbf1, #ccfbf1); /* (teal-100) */
+  --bp-badge-bg: light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.14)); /* outbox op-type chip; fg inherits the panel tone */
+  --bp-tone-error-bg: light-dark(#fef2f2, #452020); /* error callout fill (red-50); fg = --bp-tone-error-fg */
+
+  /* Customer display (customer-facing dark kiosk surface; dark-in-both by
+     design — the astryx variant re-pins to the neutral dark ramp). */
+  --cd-bg: light-dark(#020617, #020617); /* slate-950 */
+  --cd-bg-raise: light-dark(#0f172a, #0f172a); /* slate-900 (gradient top) */
+  --cd-card: light-dark(#1e293b, #1e293b); /* slate-800 */
+  --cd-line: light-dark(#334155, #334155); /* slate-700 */
+  --cd-accent: light-dark(#2dd4bf, #2dd4bf); /* teal-400 emphasis (fallback for store branding accent) */
+  --cd-accent-soft: light-dark(#5eead4, #5eead4); /* teal-300 */
+  --cd-fg: light-dark(#ffffff, #ffffff);
+  --cd-fg-soft: light-dark(#d1d5db, #d1d5db); /* gray-300 secondary emphasis */
+  --cd-fg-muted: light-dark(#9ca3af, #9ca3af); /* gray-400 */
+  --cd-discount: light-dark(#fb923c, #fb923c); /* orange-400 discount emphasis */
+  --cd-success-bg: light-dark(rgba(16, 185, 129, 0.15), rgba(16, 185, 129, 0.15)); /* emerald-500/15 wash */
+  --cd-success-fg: light-dark(#a7f3d0, #a7f3d0); /* emerald-200 */
+  --cd-glass-line: light-dark(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+  --cd-glass-bg: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
+  --cd-accent-border: light-dark(rgba(20, 184, 166, 0.4), rgba(20, 184, 166, 0.4)); /* teal-500/40 */
+  --cd-glow: light-dark(rgba(19, 78, 74, 0.3), rgba(19, 78, 74, 0.3)); /* teal-900/30 receipt wash */
 }
 
 /* Legacy frame for the astryx-lab old/new compare: pre-RS-1 light values,
@@ -182,6 +222,7 @@
   /* Focus-ring pair: neutral info blue (their inset-selected hue) / ink. */
   --bp-focus-onsurface: light-dark(#0074e2, #6d9cfe);
   --bp-focus-onbrand: light-dark(#ffffff, #111111);
+  --bp-focus-ring: light-dark(rgba(0, 116, 226, 0.2), rgba(109, 156, 254, 0.25)); /* neutral focus hue */
 
   /* Status tones — neutral green/yellow/blue/red rows, both modes. */
   --bp-tone-ok-bg: light-dark(#bce0bb, #2b422b); /* background-green */
@@ -229,4 +270,39 @@
   --bp-success: light-dark(#198100, #64af4c); /* success */
   --bp-shortcut: light-dark(#6a6a6a, #9e9e9e); /* icon-secondary hue */
   --bp-radius-card: 0.75rem; /* neutral container radius */
+
+  /* ── RS-3 peripheral mirrors (neutral ramp; same names) ───────────────── */
+  --bp-overlay: light-dark(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.55));
+  --bp-panel-line: light-dark(#d4d4d4, #3f3f3f); /* neutral border hue */
+  --bp-line-faint: light-dark(#ebebeb, #2b2b2b);
+  --bp-panel-muted: light-dark(#f1f1f1, #262626); /* neutral muted / elevated-dark */
+  --bp-neutralbtn-bg: light-dark(#e2e2e2, #333333);
+  --bp-neutralbtn-bg-hover: light-dark(#d4d4d4, #3a3a3a);
+  /* Shared header gradient: astryx brand is monochrome — dark neutral ramp,
+     light fg per the neutral on-brand pair. */
+  --bp-headergrad-from: light-dark(#333333, #333333);
+  --bp-headergrad-to: light-dark(#1b1b1b, #1b1b1b);
+  --bp-header-fg: light-dark(#ededed, #ededed);
+  --bp-header-fg-muted: light-dark(rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.66));
+  --bp-badge-bg: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.18));
+  --bp-tone-error-bg: light-dark(#f9e9e9, #3f2a2a); /* neutral-red tint over the astryx error pair */
+
+  --cd-bg: light-dark(#141414, #141414); /* neutral page-dark */
+  --cd-bg-raise: light-dark(#1b1b1b, #1b1b1b); /* neutral body */
+  --cd-card: light-dark(#262626, #262626); /* neutral elevated (RS-2 card rule) */
+  --cd-line: light-dark(#3f3f3f, #3f3f3f);
+  /* Customer-facing money emphasis keeps the SUCCESS hue (the one chromatic
+     the astryx register keeps); brand chrome goes neutral. */
+  --cd-accent: light-dark(#64af4c, #64af4c);
+  --cd-accent-soft: light-dark(#90ca90, #90ca90);
+  --cd-fg: light-dark(#ededed, #ededed);
+  --cd-fg-soft: light-dark(#cccccc, #cccccc);
+  --cd-fg-muted: light-dark(#9e9e9e, #9e9e9e); /* neutral text-secondary */
+  --cd-discount: light-dark(#90ca90, #90ca90); /* discount = customer-good -> the kept success hue */
+  --cd-success-bg: light-dark(rgba(100, 175, 76, 0.16), rgba(100, 175, 76, 0.16));
+  --cd-success-fg: light-dark(#90ca90, #90ca90);
+  --cd-glass-line: light-dark(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+  --cd-glass-bg: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
+  --cd-accent-border: light-dark(rgba(237, 237, 237, 0.28), rgba(237, 237, 237, 0.28));
+  --cd-glow: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
 }
