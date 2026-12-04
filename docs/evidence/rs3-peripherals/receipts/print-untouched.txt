@@ -1,0 +1,27 @@
+# receipts/print CSS untouched — diff proof (rs3 branch vs merged master 7d681b63)
+
+Files carrying @media print (complete grep set):
+code/src/app/admin/labels/page.tsx
+code/src/app/admin/purchase-orders/page.tsx
+code/src/app/globals.css
+code/src/components/admin/barcode-label-printer.tsx
+code/src/components/admin/customer-receipt-lookup.tsx
+code/src/components/admin/tax-report.tsx
+
+Per-file diffs vs 7d681b63 (empty = untouched):
+== code/src/app/admin/labels/page.tsx
+0
+== code/src/app/admin/purchase-orders/page.tsx
+0
+== code/src/app/globals.css
+0
+== code/src/components/admin/barcode-label-printer.tsx
+0
+== code/src/components/admin/customer-receipt-lookup.tsx
+0
+== code/src/components/admin/tax-report.tsx
+0
+== receipt-stub.tsx
+0
+== receipt-stub.css
+0

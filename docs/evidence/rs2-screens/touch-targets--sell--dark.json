@@ -106,6 +106,13 @@
     "w": 47,
     "h": 57,
     "violation": null
+   },
+   {
+    "selector": "button[data-testid=z-draft-open]",
+    "label": "z-draft-open",
+    "w": 198,
+    "h": 44,
+    "violation": null
    }
   ]
  }

@@ -1,0 +1,7 @@
+unit: 130 files / 1914 passed, rc0 (npx vitest run, final tree)
+check:all: rc0
+contrast: 268/268 rc0 (register-token-contrast.test.ts, both variants x both modes)
+visual: 48/48 (run1); run2 47+1 flaky-retry pass; baselines byte-stable vs a1-basis, zero re-mint
+prod build: rc0, BUILD_ID=IJYv_NqianQBXhmJE2pTu, served + health-checked on :3102
+e2e-off2: 5/5 legs x2 (post union-fix build, and final HEAD)
+head: 605fd19ebf910fffe1b06796b007abb07dbc841c
