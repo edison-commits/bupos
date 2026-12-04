@@ -35,6 +35,7 @@ import {
   type PendingTransaction,
 } from "./idb-store";
 import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
+import { markZDraftAwaitingReview } from "./z-handoff";
 
 /** Consecutive failed replays before an entry is held for operator eyes. */
 export const POISON_ATTEMPTS = 3;
@@ -127,14 +128,25 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
       }
     }
 
+    // OFF-3 (t_0f3c3eee): z_close_draft replay handoff — a draft is never
+    // replayed as money; the server Z stays the only close (ADR-0003
+    // §Z-close). The op parks in the operator-review state once (idempotent
+    // — reconnection triggers re-run the arm as a no-op); the Z
+    // reconciliation surface resolves it via the EXISTING server close.
+    if (opTypeOf(entry) === "z_close_draft") {
+      const marked = await markZDraftAwaitingReview(entry);
+      if (marked) result.held++;
+      continue;
+    }
+
     // OFF-1 (t_876665e6): the checkout-action replay is sale-shaped. Typed
-    // ops (return / approval_consume / z_close_draft) and unknown tags do NOT
-    // go through it — a non-sale op committed as a sale would be a silent
-    // double-books. They hold with a structured reason (operator-visible;
-    // the replay wiring lands with OFF-2/3). record-retry ≠ charge-retry:
-    // no money path runs in this hold. sale/no_sale/legacy fall through.
+    // ops (return / approval_consume) and unknown tags do NOT go through it
+    // — a non-sale op committed as a sale would be a silent double-books.
+    // They hold with a structured reason (operator-visible; the replay
+    // wiring lands with OFF-2). record-retry ≠ charge-retry: no money path
+    // runs in this hold. sale/no_sale/legacy fall through.
     const opType = opTypeOf(entry);
-    if (opType === null || opType === "return" || opType === "approval_consume" || opType === "z_close_draft") {
+    if (opType === null || opType === "return" || opType === "approval_consume") {
       const reason = opType === null ? OP_DEAD_LETTER_REASONS.unknownOpType(entry.opType) : OP_DEAD_LETTER_REASONS.replayPending(opType);
       await savePendingTransaction({ ...entry, attempts: entry.attempts + 1, held: true, lastError: reason });
       result.held++;

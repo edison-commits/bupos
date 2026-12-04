@@ -97,20 +97,20 @@ describe("OFF-1 sync-service typed dispatch (legacy, keyless lane)", () => {
     expect(fetchState.calls).toHaveLength(0);
   });
 
-  it("typed ops (return/approval_consume/z_close_draft) hold with the structured stub reason — no network, no money path", async () => {
-    for (const [i, t] of ["return", "approval_consume", "z_close_draft"].entries()) {
+  it("typed ops (return/approval_consume) hold with the structured stub reason — no network, no money path", async () => {
+    for (const [i, t] of ["return", "approval_consume"].entries()) {
       idb.rows[`t${i}`] = {
         ...baseEntry, id: `t${i}`, opType: t,
-        opPayload: { originSaleId: "s", returnTotal: 1, approvalMatrixVersion: "am", approval: {}, draftTotals: {}, drawerCounted: {} },
+        opPayload: { originSaleId: "s", returnTotal: 1, approvalMatrixVersion: "am", approval: {} },
       };
     }
     const res = await syncPendingTransactions();
-    expect(res.failed).toBe(3);
+    expect(res.failed).toBe(2);
     expect(fetchState.calls).toHaveLength(0);
     const store = await import("@/lib/offline/idb-store");
     const rows = await store.getPendingTransactions();
-    for (const t of ["return", "approval_consume", "z_close_draft"]) {
-      const row = rows.find((r) => r.id === `t${["return", "approval_consume", "z_close_draft"].indexOf(t)}`);
+    for (const t of ["return", "approval_consume"]) {
+      const row = rows.find((r) => r.id === `t${["return", "approval_consume"].indexOf(t)}`);
       expect(row?.held).toBe(true);
       expect(row?.lastError).toBe(`op_replay_pending:${t}`);
       expect(row?.attempts).toBeGreaterThan(0);
@@ -118,6 +118,32 @@ describe("OFF-1 sync-service typed dispatch (legacy, keyless lane)", () => {
     // held stubs are operator-visible queue state (attempts at MAX); the
     // result's deadLetters list is the pre-run snapshot — the store is the truth.
     expect(res.deadLetters).toEqual([]);
+  });
+
+  // OFF-3 (t_0f3c3eee) re-anchor: the OFF-1 z_close_draft stub is replaced by
+  // the real reconciliation handoff — the draft parks in the operator-review
+  // state; the server Z stays the only close (ADR-0003 §Z-close).
+  it("z_close_draft hands off to operator review — held once, attempts untouched, idempotent on re-run", async () => {
+    idb.rows["z1"] = {
+      ...baseEntry, id: "z1", opType: "z_close_draft",
+      opPayload: { draftTotals: { gross: 10 }, drawerCounted: { cash: 10 } },
+    };
+    const res = await syncPendingTransactions();
+    expect(res.failed).toBe(1);
+    expect(fetchState.calls).toHaveLength(0);
+    const store = await import("@/lib/offline/idb-store");
+    let row = (await store.getPendingTransactions()).find((r) => r.id === "z1");
+    expect(row?.held).toBe(true);
+    expect(row?.lastError).toBe("z_draft_awaiting_review");
+    const attemptsAfterFirst = row?.attempts;
+    expect(attemptsAfterFirst).toBe(0);
+
+    // reconnect-style re-run: the handoff re-writes nothing, counts nothing
+    const res2 = await syncPendingTransactions();
+    expect(res2.failed).toBe(0);
+    row = (await store.getPendingTransactions()).find((r) => r.id === "z1");
+    expect(row?.attempts).toBe(attemptsAfterFirst);
+    expect(row?.lastError).toBe("z_draft_awaiting_review");
   });
 
   it("unknown op tags dead-letter with the exact structured reason, never coerced to sale", async () => {

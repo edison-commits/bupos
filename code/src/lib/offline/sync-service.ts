@@ -7,6 +7,7 @@ import {
   type PendingTransaction,
 } from "./idb-store";
 import { OP_DEAD_LETTER_REASONS, opTypeOf, serializeOpForReplay, type OpType } from "./op-log";
+import { markZDraftAwaitingReview } from "./z-handoff";
 
 const MAX_RETRY_ATTEMPTS = 10;
 const BASE_DELAY_MS = 1000;
@@ -74,13 +75,17 @@ export async function syncPendingTransactions(): Promise<{
      *   sale / no_sale        → the legacy route replay below (byte-identical
      *                           body — the online/bypass contract, ADR-0003
      *                           acceptance 4, is untouched);
-     *   return /              → OFF-1 stub: the entry serializes cleanly
-     *   approval_consume /      against the route contract (proven in tests);
-     *   z_close_draft         the replay wiring itself lands with OFF-2/3.
-     *                           Held with a structured reason — operator
-     *                           visible, never a silent sale-shaped commit of
-     *                           a non-sale op. record-retry ≠ charge-retry:
-     *                           no money path runs in a stub.
+     *   return /              → OFF-1 stub continues (serializes cleanly
+     *   approval_consume        against the route contract; the replay wiring
+     *                           lands with OFF-2). Held with a structured
+     *                           reason — operator visible, never a silent
+     *                           sale-shaped commit of a non-sale op.
+     *                           record-retry ≠ charge-retry: no money path
+     *                           runs in a stub.
+     *   z_close_draft         → OFF-3 real handoff: parks the draft in the
+     *                           operator-review state (z-handoff.ts); the Z
+     *                           reconciliation surface owns it from there —
+     *                           the server Z stays the only close.
      *   unknown tag           → structured dead-letter; a shape the dispatch
      *                           does not understand is never coerced to sale.
    */
@@ -114,6 +119,15 @@ export async function syncPendingTransactions(): Promise<{
     const opType = dispatchOpType(txn);
     if (opType === null) {
       await holdWithReason(txn, OP_DEAD_LETTER_REASONS.unknownOpType(txn.opType));
+      return;
+    }
+    if (opType === "z_close_draft") {
+      // OFF-3: the real handoff replaces the OFF-1 stub. A draft is not
+      // replayed — the server Z stays the only close (ADR-0003 §Z-close);
+      // the op parks in the operator-review state (idempotent, no attempt
+      // churn) until the Z reconciliation surface resolves it.
+      const marked = await markZDraftAwaitingReview(txn);
+      if (marked) failed++;
       return;
     }
     if (opType !== "sale" && opType !== "no_sale") {
