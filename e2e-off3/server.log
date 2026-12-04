@@ -1,0 +1,220 @@
+[driver 2026-12-04T10:59:37.021Z] server ready
+(node:3293760) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T10:59:45.575Z] next start exited rc=null
+[driver 2026-12-04T10:59:45.575Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:00:12.979Z] server ready
+(node:3296393) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T11:00:21.607Z] next start exited rc=null
+[driver 2026-12-04T11:00:21.607Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:00:32.231Z] server ready
+[driver 2026-12-04T11:01:07.757Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:01:07.888Z] next start exited rc=1
+[driver 2026-12-04T11:01:32.434Z] next start exited rc=143
+[driver 2026-12-04T11:01:32.434Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:02:13.941Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:25:03.772Z] server ready
+(node:3366723) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T11:25:12.617Z] next start exited rc=null
+[driver 2026-12-04T11:25:12.618Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:25:59.297Z] server ready
+[driver 2026-12-04T11:26:59.505Z] next start exited rc=143
+[driver 2026-12-04T11:26:59.505Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:37:54.579Z] server ready
+(node:3402610) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T11:38:03.068Z] next start exited rc=null
+[driver 2026-12-04T11:38:03.069Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:38:35.023Z] server ready
+[driver 2026-12-04T11:39:35.595Z] next start exited rc=143
+[driver 2026-12-04T11:39:35.596Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:40:50.497Z] server ready
+(node:3413646) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T11:40:59.272Z] next start exited rc=null
+[driver 2026-12-04T11:40:59.272Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:41:31.187Z] server ready
+[driver 2026-12-04T11:41:31.426Z] next start exited rc=143
+[driver 2026-12-04T11:41:31.426Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:46:57.937Z] server ready
+[driver 2026-12-04T11:47:03.477Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:47:03.585Z] next start exited rc=1
+(node:3430811) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-04T11:47:17.977Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:47:49.397Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:47:49.508Z] next start exited rc=1
+[driver 2026-12-04T11:49:25.776Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:50:01.399Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:50:01.497Z] next start exited rc=1
+[driver 2026-12-04T11:50:16.007Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:50:47.421Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:50:47.540Z] next start exited rc=1
+[driver 2026-12-04T11:52:35.785Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:52:56.956Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:52:57.052Z] next start exited rc=1
+[driver 2026-12-04T11:53:11.329Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:53:42.678Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:53:42.824Z] next start exited rc=1
+[driver 2026-12-04T11:53:56.673Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:56:39.234Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:56:39.343Z] next start exited rc=1
+[driver 2026-12-04T11:56:53.796Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:57:25.223Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:57:25.338Z] next start exited rc=1
+[driver 2026-12-04T11:57:44.523Z] server stopped (SIGTERM)
+[driver 2026-12-04T11:58:31.058Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:58:31.181Z] next start exited rc=1
+[driver 2026-12-04T11:58:45.584Z] server stopped (SIGKILL)
+[driver 2026-12-04T11:59:16.993Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T11:59:17.119Z] next start exited rc=1
+[driver 2026-12-04T11:59:36.119Z] server stopped (SIGTERM)
+[driver 2026-12-04T12:00:23.135Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T12:00:23.219Z] next start exited rc=1
+[driver 2026-12-04T12:00:37.574Z] server stopped (SIGKILL)
+[driver 2026-12-04T12:01:08.973Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T12:01:09.095Z] next start exited rc=1
+[driver 2026-12-04T12:01:28.024Z] server stopped (SIGTERM)
+[driver 2026-12-04T12:02:04.198Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T12:02:04.288Z] next start exited rc=1
+[driver 2026-12-04T12:02:18.718Z] server stopped (SIGKILL)
+[driver 2026-12-04T12:02:50.130Z] server ready
+⨯ Failed to start server
+Error: listen EADDRINUSE: address already in use :::54333
+    at new Promise (<anonymous>) {
+  code: 'EADDRINUSE',
+  errno: -98,
+  syscall: 'listen',
+  address: '::',
+  port: 54333
+}
+[driver 2026-12-04T12:02:50.286Z] next start exited rc=1
+[driver 2026-12-04T12:03:09.435Z] server stopped (SIGTERM)

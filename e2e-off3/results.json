@@ -1,0 +1,71 @@
+{
+  "card": "t_0f3c3eee",
+  "branch": "web-register/off3-t_0f3c3eee",
+  "server": "next start (prod build) :54333; lifecycle + client offline driven in-process",
+  "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
+  "runStart": "2026-12-04 12:02:03",
+  "legs": [
+    {
+      "name": "00 reset-and-login",
+      "ok": true,
+      "details": {
+        "shift": "f333e42a-ba81-4503-aff6-762735b92dcf",
+        "runStart": "2026-12-04 12:02:03"
+      }
+    },
+    {
+      "name": "01 online-cash-sale",
+      "ok": true,
+      "details": {
+        "saleAmount": 27.18,
+        "serverZSales": "27.18"
+      }
+    },
+    {
+      "name": "02 offline-z-draft-recorded",
+      "ok": true,
+      "details": {
+        "drawer": "40",
+        "pendingDrafts": 1,
+        "acked": 0
+      }
+    },
+    {
+      "name": "03 kill-cut-draft-survives",
+      "ok": true,
+      "details": {
+        "census": {
+          "drafts": 1,
+          "acked": 0
+        },
+        "drawer": 40
+      }
+    },
+    {
+      "name": "04 recon-blocking-variance",
+      "ok": true,
+      "details": {
+        "blockingRows": 3,
+        "sample": [
+          "transactions$0.00$1.00-$1.00",
+          "gross sales$0.00$27.18-$27.18",
+          "refunded$0.00$0.00+$0.00",
+          "tender:cash—$27.18-$27.18"
+        ]
+      }
+    },
+    {
+      "name": "05 resolve-and-server-close",
+      "ok": true,
+      "details": {
+        "shift": "f333e42a-ba81-4503-aff6-762735b92dcf",
+        "status": "closed",
+        "note": "Reconciled with server Z [off3: clean]",
+        "ackedDrafts": 1
+      }
+    }
+  ],
+  "passed": 6,
+  "total": 6,
+  "pageErrors": []
+}
