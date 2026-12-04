@@ -98,7 +98,7 @@ function openDB(): Promise<IDBDatabase> {
       const db = request.result;
       // `oldVersion` rides the versionchange event (spec: IDBVersionChangeEvent);
       // read it there — portable across browsers and fake-IDB test doubles.
-      const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
+      const oldVersion = (event as IDBVersionChangeEvent | undefined)?.oldVersion ?? 0;
       if (!db.objectStoreNames.contains("pendingTransactions")) {
         db.createObjectStore("pendingTransactions", { keyPath: "id" });
       }

@@ -20,7 +20,12 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 /** Mirrored from src/lib/offline/idb-store.ts — keep in sync (see header). */
 const BP_IDB_NAME = 'basicuniformpos';
-const BP_IDB_VERSION = 2;
+// OFF-1 (t_876665e6): v3 — typed op-log (idb-store.ts). The probe provisions
+// the canonical v3 shape on a fresh profile, INCLUDING the byOpType index the
+// store's own upgrade builds — the two schemas must stay in lockstep, and an
+// old register (v2 expectations) reading this store degrades loudly, never
+// recreates (ADR-0002 rule 1).
+const BP_IDB_VERSION = 3;
 const BP_IDB_STORES = ['pendingTransactions', 'catalog', 'cartDrafts'] as const;
 
 /**
@@ -94,6 +99,14 @@ async function probeIdb(): Promise<{ version: number; stores: string[] } | { err
         if (!db.objectStoreNames.contains(store)) {
           db.createObjectStore(store, { keyPath: store === 'pendingTransactions' ? 'id' : 'key' });
         }
+      }
+      // Mirror idb-store v3 exactly: a profile provisioned here (probe fires
+      // before the register's first queue op) must carry the byOpType index,
+      // else the store's no-op v3 open never adds it (same version = no
+      // upgrade transaction).
+      const ptx = request.transaction?.objectStore('pendingTransactions');
+      if (ptx && !ptx.indexNames.contains('byOpType')) {
+        ptx.createIndex('byOpType', 'opType');
       }
     };
     request.onerror = () => {
