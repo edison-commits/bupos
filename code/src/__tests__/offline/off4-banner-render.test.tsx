@@ -10,7 +10,7 @@
  *  - the probe path stays read-only: no deleteDatabase anywhere in the
  *    probe (an unexpected shape is REPORTED, never recreated) — source pin.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 
