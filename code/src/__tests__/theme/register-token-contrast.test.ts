@@ -32,6 +32,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { buposTheme } from "@/theme/buposTheme";
+import { buposAstryxTheme } from "@/theme/buposAstryxTheme";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
@@ -148,15 +149,29 @@ const registerTokensCss = readFileSync(path.join(ROOT, "src/theme/register-token
 const globalsRoot = cssVars(globalsCss, (sel) => /:root\b/.test(sel));
 const globalsDark = cssVars(globalsCss, (sel) => /\.dark\b/.test(sel) && !/high-contrast/.test(sel));
 const scopeVars = cssVars(registerTokensCss, (sel) => sel.includes(".bp-register-scope") && !/\.dark|legacy/.test(sel));
+// RS-2 restyled variant block (standalone class; merged ON TOP of scopeVars)
+const scopeVarsAstryx = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-astryx") && !/\.dark|legacy/.test(sel));
 
-/** buposTheme tokens (single source in TS; values may be light-dark pairs). */
-const buposTokens = new Map<string, string>(
-  Object.entries((buposTheme as unknown as { tokens: Record<string, string> }).tokens),
-);
-// keys OUR layer declares (the resolved buposTheme.tokens also inherits the
-// neutral base set; those are Astryx's, defined in its own shipped css)
+/** theme-object tokens (single source in TS; values may be light-dark pairs). */
+function themeTokenMap(theme: unknown): Map<string, string> {
+  return new Map<string, string>(
+    Object.entries((theme as { tokens: Record<string, string> }).tokens),
+  );
+}
+function ownKeys(sourceTs: string): Set<string> {
+  // keys OUR layer declares (the resolved theme.tokens also inherits the
+  // neutral base set; those are Astryx's, defined in its own shipped css)
+  return new Set([...sourceTs.matchAll(/'(--[a-zA-Z0-9_-]+)'/g)].map((m) => m[1]));
+}
 const buposSource = readFileSync(path.join(ROOT, "src/theme/buposTheme.ts"), "utf8");
-const buposOwnKeys = new Set([...buposSource.matchAll(/'(--[a-zA-Z0-9_-]+)'/g)].map((m) => m[1]));
+const buposTokens = themeTokenMap(buposTheme);
+const buposOwnKeys = ownKeys(buposSource);
+
+// RS-2: the restyled variant — same token names, astryx values (theme object
+// here, --bp-* overrides in the .bp-theme-astryx scope block).
+const astryxSource = readFileSync(path.join(ROOT, "src/theme/buposAstryxTheme.ts"), "utf8");
+const astryxTokens = themeTokenMap(buposAstryxTheme);
+const astryxOwnKeys = ownKeys(astryxSource);
 
 /** Resolved token maps per mode. Precedence: register scope > bupos theme > globals. */
 function resolve(map: Map<string, string>, mode: "light" | "dark", depth = 0): (name: string) => [number, number, number, number] {
@@ -173,11 +188,15 @@ function resolve(map: Map<string, string>, mode: "light" | "dark", depth = 0): (
   };
 }
 
-function modeResolver(mode: "light" | "dark") {
+function modeResolver(
+  mode: "light" | "dark",
+  themeTokens: Map<string, string>,
+  variantScope: Map<string, string>,
+) {
   const merged = new Map<string, string>();
     // lowest precedence first
   for (const [k, v] of mode === "light" ? globalsRoot : globalsDark) merged.set(k, v);
-  for (const [k, v] of buposTokens) {
+  for (const [k, v] of themeTokens) {
     const pair = splitLightDark(v);
     merged.set(k, pair ? (mode === "light" ? pair.light : pair.dark) : v);
   }
@@ -185,8 +204,19 @@ function modeResolver(mode: "light" | "dark") {
     const pair = splitLightDark(v);
     merged.set(k, pair ? (mode === "light" ? pair.light : pair.dark) : v);
   }
+  // variant overrides last (the .bp-theme-astryx block beats the base scope)
+  for (const [k, v] of variantScope) {
+    const pair = splitLightDark(v);
+    merged.set(k, pair ? (mode === "light" ? pair.light : pair.dark) : v);
+  }
   return resolve(merged, mode);
 }
+
+/** RS-2: the suite runs over BOTH named themes — live `bupos` and `astryx`. */
+const VARIANTS = [
+  { name: "bupos (live)", themeTokens: buposTokens, own: buposOwnKeys, scopeExtra: new Map<string, string>() },
+  { name: "bupos-astryx (restyled)", themeTokens: astryxTokens, own: astryxOwnKeys, scopeExtra: scopeVarsAstryx },
+];
 
 // ── the asserted pair matrix ───────────────────────────────────────────────
 
@@ -274,15 +304,18 @@ function pairRows(): Pair[] {
 
 // ── the assertions ─────────────────────────────────────────────────────────
 
-describe("register token AA contrast (RS-1)", () => {
+describe("register token AA contrast (RS-1/RS-2)", () => {
+  for (const variant of VARIANTS) {
   for (const mode of ["light", "dark"] as const) {
-    describe(`mode: ${mode}`, () => {
-      const token = modeResolver(mode);
+    describe(`${variant.name} — mode: ${mode}`, () => {
+      const token = modeResolver(mode, variant.themeTokens, variant.scopeExtra);
 
       test("every register color token carries a value in this mode", () => {
-        // color tokens only — geometry/typography tokens have no color value
+        // color tokens only — geometry/typography tokens have no color value;
+        // BOTH layers' own keys are required of every variant (parity).
         const nonColor = /^(--radius|--font-|--text-(body|large|label|supporting|code|display)|--bp-radius)/;
-        const required = [...buposOwnKeys, ...scopeVars.keys()].filter((n) => !nonColor.test(n));
+        const required = [...new Set([...buposOwnKeys, ...astryxOwnKeys, ...scopeVars.keys(), ...variant.scopeExtra.keys()])]
+          .filter((n) => !nonColor.test(n));
         const missing = required.filter((n) => {
           try {
             token(n);
@@ -307,5 +340,6 @@ describe("register token AA contrast (RS-1)", () => {
         });
       }
     });
+  }
   }
 });
