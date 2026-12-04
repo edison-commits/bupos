@@ -43,6 +43,22 @@ export function outboxSubstrateOk(p: StorageProbeResult): boolean {
   return BP_IDB_STORES.every((s) => p.idbStores.includes(s));
 }
 
+/**
+ * OFF-4: pure v3 op-log shape check over the index census — exported for the
+ * substrate tests. A missing byOpType index is a degraded-banner reason, the
+ * index is never created here (that is the upgrade transaction's job; the
+ * probe reports, never repairs).
+ */
+export function opLogIndexFinding(ptxIndexes: string[]): { byOpTypeIndex: boolean; reason: string | null } {
+  const byOpTypeIndex = ptxIndexes.includes(BP_OP_LOG_INDEX);
+  return {
+    byOpTypeIndex,
+    reason: byOpTypeIndex
+      ? null
+      : `IndexedDB index "${BP_OP_LOG_INDEX}" on "pendingTransactions" is missing (op-log v3 shape)`,
+  };
+}
+
 /** Hard-degraded: the register cannot trust its local persistence. */
 export type ProbeState = 'idle' | 'checking' | 'ok' | 'degraded';
 
@@ -189,10 +205,9 @@ async function runProbe(forceUnavailable: boolean): Promise<StorageProbeResult> 
     // acceptance 5 — the probe covers the op-log store's shape, not just the
     // pre-OFF-1 store trio). Absent index => degraded banner; never a re-create.
     if (idb.stores.includes('pendingTransactions') && idb.version === BP_IDB_VERSION) {
-      byOpTypeIndex = idb.ptxIndexes.includes(BP_OP_LOG_INDEX);
-      if (!byOpTypeIndex) {
-        reasons.push(`IndexedDB index "${BP_OP_LOG_INDEX}" on "pendingTransactions" is missing (op-log v3 shape)`);
-      }
+      const finding = opLogIndexFinding(idb.ptxIndexes);
+      byOpTypeIndex = finding.byOpTypeIndex;
+      if (finding.reason) reasons.push(finding.reason);
     }
     // OFF-4: read-only projection-stamp census — recorded, never repaired.
     // A missing/legacy snapshot is expected history, not degradation; an
@@ -268,7 +283,8 @@ interface StorageProbeContextValue extends StorageProbeResult {
   recheck: () => void;
 }
 
-const StorageProbeContext = createContext<StorageProbeContextValue>({ ...IDLE, recheck: () => {} });
+/** Exported for render tests: pin a probe state without mocking the module. */
+export const StorageProbeContext = createContext<StorageProbeContextValue>({ ...IDLE, recheck: () => {} });
 
 export function useStorageProbeState(): StorageProbeContextValue {
   return useContext(StorageProbeContext);

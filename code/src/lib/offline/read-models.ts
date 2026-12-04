@@ -56,8 +56,25 @@ export function fnv1aHex(input: string): string {
  * The exact serialized config the register was handed, not a wall-clock.
  */
 export function sourceVersionOfJson(value: unknown): string {
-    const canonical = JSON.stringify(value, (_k, v) => (v === undefined ? null : v)) ?? "";
+  const canonical = stableStringify(value);
   return `v1;h=${fnv1aHex(canonical)}`;
+}
+
+/** Key-order-insensitive JSON (recursive sort) — property order in a server
+ * payload must not manufacture a phantom "new version". `undefined` drops
+ * the same way JSON.stringify handles absent optionals in object literals. */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(",")}]`;
+  const keys = Object.keys(value as Record<string, unknown>).sort();
+  const parts = keys
+    .map((k) => {
+      const v = (value as Record<string, unknown>)[k];
+      if (v === undefined) return null;
+      return `${JSON.stringify(k)}:${stableStringify(v)}`;
+    })
+    .filter((p): p is string => p !== null);
+  return `{${parts.join(",")}}`;
 }
 
 // ─── Staleness classification (operator language, per ADR-0002 rule 1) ──────
