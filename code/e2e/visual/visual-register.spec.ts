@@ -90,19 +90,41 @@ async function cashierSellPage(page: Page, request: import("@playwright/test").A
 
 const modes = ["light", "dark"] as const;
 
+// RS-2 (card t_f710b1cc): the suite runs TWICE per mode — the live theme
+// (classic, byte-identical titles/snapshots to the RS-1 baselines) and the
+// restyled `bupos-astryx` variant, selected via the bp-register-theme cookie
+// the register layout renders from. Classic baselines keep their names; the
+// restyled pass mints `--astryx` snapshots beside them.
+const VARIANTS = [
+  { tag: "", title: "", restyled: false },
+  { tag: "-astryx", title: " (restyled)", restyled: true },
+] as const;
+
+/** Point the register layout's server-read theme cookie at the variant. */
+async function setThemeVariant(page: Page, restyled: boolean) {
+  if (!restyled) return;
+  await page.context().addCookies([
+    { name: "bp-register-theme", value: "astryx", domain: "localhost", path: "/" },
+  ]);
+}
+
+for (const variant of VARIANTS) {
 for (const mode of modes) {
-  test.describe(`register visual baselines — ${mode}`, () => {
-    test(`register-setup ${mode}`, async ({ page }) => {
+  const sfx = variant.tag;
+  test.describe(`register visual baselines — ${mode}${variant.title}`, () => {
+    test(`register-setup ${mode}${variant.title}`, async ({ page }) => {
+      await setThemeVariant(page, variant.restyled);
       await setMode(page, mode);
       await page.goto("/register");
       await expect(page.getByTestId("register-shell")).toBeVisible();
       await settle(page);
-      await expect(page).toHaveScreenshot(`register-setup--${mode}.png`, {
+      await expect(page).toHaveScreenshot(`register-setup--${mode}${sfx}.png`, {
         mask: clockMask(page),
       });
     });
 
-    test(`register-clock-in ${mode}`, async ({ page, request }) => {
+    test(`register-clock-in ${mode}${variant.title}`, async ({ page, request }) => {
+      await setThemeVariant(page, variant.restyled);
       await setMode(page, mode);
       const origin = test.info().project.use.baseURL ?? "http://localhost:3102";
       const path = await mintRegisterPath(request, new URL(origin).origin);
@@ -110,22 +132,24 @@ for (const mode of modes) {
       // single-store sandbox: the signed link lands on the roster (step 2)
       await expect(page.getByTestId("clock-in-name").first()).toBeVisible();
       await settle(page);
-      await expect(page).toHaveScreenshot(`register-clock-in--${mode}.png`, {
+      await expect(page).toHaveScreenshot(`register-clock-in--${mode}${sfx}.png`, {
         mask: clockMask(page),
       });
     });
 
-    test(`sell ${mode}`, async ({ page, request }) => {
+    test(`sell ${mode}${variant.title}`, async ({ page, request }) => {
       test.setTimeout(180_000);
+      await setThemeVariant(page, variant.restyled);
       await setMode(page, mode);
       await cashierSellPage(page, request);
-      await expect(page).toHaveScreenshot(`sell--${mode}.png`, {
+      await expect(page).toHaveScreenshot(`sell--${mode}${sfx}.png`, {
         mask: clockMask(page),
       });
     });
 
-        test(`sell-offline ${mode}`, async ({ page, request, context }) => {
+    test(`sell-offline ${mode}${variant.title}`, async ({ page, request, context }) => {
       test.setTimeout(180_000);
+      await setThemeVariant(page, variant.restyled);
       await setMode(page, mode);
       // online first: mint + cashier clock-in (session cookie persists)
       await cashierSellPage(page, request);
@@ -135,17 +159,106 @@ for (const mode of modes) {
       // OFF-lane work, not RS-1)
       await context.setOffline(true);
       await expect(page.getByText("Offline", { exact: true })).toBeVisible({ timeout: 15_000 });
-      await expect(page).toHaveScreenshot(`sell-offline--${mode}.png`, {
+      await expect(page).toHaveScreenshot(`sell-offline--${mode}${sfx}.png`, {
         mask: clockMask(page),
       });
     });
 
-test(`astryx-lab ${mode}`, async ({ page }) => {
+    test(`astryx-lab ${mode}${variant.title}`, async ({ page }) => {
+      await setThemeVariant(page, variant.restyled);
       await setMode(page, mode);
       await page.goto("/register/astryx-lab");
       await expect(page.getByTestId("lab-root")).toBeVisible();
       await settle(page);
-      await expect(page).toHaveScreenshot(`astryx-lab--${mode}.png`, {});
+      await expect(page).toHaveScreenshot(`astryx-lab--${mode}${sfx}.png`, {});
     });
   });
+}
+}
+
+// ── RS-2 touch-target audit (restyled variant) ─────────────────────────────
+// RESTYLE-BRIEF #1 / RS-2 card: after the restyle, every interactive control
+// on the audited operator surfaces still measures >= 44px in BOTH axes. The
+// Bp* geometry floors (64/72px, bp-controls.css) are theme-invariant; this
+// audit proves the restyled rendering, per screen, on the real DOM.
+import fs from "node:fs";
+import path from "node:path";
+
+const TOUCH_MIN = 44;
+
+test.describe("register touch-target audit — restyled", () => {
+    for (const mode of modes) {
+    test(`touch-targets >= ${TOUCH_MIN}px sell ${mode} (restyled)`, async ({ page, request }) => {
+      test.setTimeout(180_000);
+      await setThemeVariant(page, true);
+      await setMode(page, mode);
+      await cashierSellPage(page, request);
+      await settle(page);
+      const report = await auditTouchTargets(page);
+      const violations = report.elements.filter((e) => e.violation);
+      await attachAudit(report, `sell--${mode}`);
+      expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
+    });
+
+    test(`touch-targets >= ${TOUCH_MIN}px clock-in ${mode} (restyled)`, async ({ page, request }) => {
+      await setThemeVariant(page, true);
+      await setMode(page, mode);
+      const origin = test.info().project.use.baseURL ?? "http://localhost:3102";
+      const path = await mintRegisterPath(request, new URL(origin).origin);
+      await page.goto(path);
+      await expect(page.getByTestId("clock-in-name").first()).toBeVisible();
+      await settle(page);
+      const report = await auditTouchTargets(page);
+      const violations = report.elements.filter((e) => e.violation);
+      await attachAudit(report, `clock-in--${mode}`);
+      expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
+    });
+  }
+});
+
+type AuditEl = {
+    selector: string;
+  label: string;
+  w: number;
+  h: number;
+  violation: string | null;
+};
+
+async function auditTouchTargets(page: Page): Promise<{ url: string; elements: AuditEl[] }> {
+  const els = await page.evaluate((min): AuditEl[] => {
+    const nodes = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "button, a[href], input, select, textarea, [role=button]",
+      ),
+    );
+    const out: { selector: string; label: string; w: number; h: number; violation: string | null }[] = [];
+    for (const el of nodes) {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      const label =
+        el.getAttribute("aria-label") ??
+        el.getAttribute("data-testid") ??
+        el.textContent?.trim().slice(0, 40) ??
+        el.tagName.toLowerCase();
+      const selector = el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "");
+        const violation =
+        r.width < min || r.height < min
+          ? `${Math.round(r.width)}x${Math.round(r.height)} < ${min}`
+          : null;
+      out.push({ selector, label, w: Math.round(r.width), h: Math.round(r.height), violation });
+    }
+    return out;
+  }, TOUCH_MIN);
+  return { url: page.url(), elements: els };
+}
+
+async function attachAudit(report: { url: string; elements: AuditEl[] }, name: string) {
+  const dir = path.resolve(process.cwd(), "..", "docs", "evidence", "rs2-screens");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `touch-targets--${name}.json`);
+    const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  existing[name] = report;
+  fs.writeFileSync(file, JSON.stringify(existing, null, 1));
 }
