@@ -17,7 +17,13 @@ import { safeErr } from "@/lib/logging/safe-err";
 import { waitUntilOrAwait } from "@/lib/runtime/wait-until";
 import type { CartLineItem, CartPayload, OfflineTender } from "./payload";
 import { validateOfflineSyncPayload } from "./payload";
-import { OP_TYPES } from "@/lib/offline/op-log";
+import { DEAD_LETTER_REASONS, OP_TYPES } from "@/lib/offline/op-log";
+import { commitReturn } from "@/lib/returns/commit-return";
+import { RETURN_WINDOW_DAYS } from "@/lib/returns/return-policy";
+import { approvalMatrixVersionOf, type ApprovalMatrixShape as ThresholdsShape } from "@/lib/config/approval-matrix-version";
+import { hasPermission } from "@/lib/domain/permissions";
+import type { RoleKey } from "@/lib/domain/types";
+import { validateOfflineReturnOp, validateOfflineApprovalConsumeOp } from "./payload";
 /**
  * Distinguishes a "cart is no longer valid" condition from a generic
  * server error. Offline-sync retries indefinitely on 5xx; it needs a 4xx
@@ -29,6 +35,297 @@ class PromoRevalidationError extends Error {
   constructor(public reason: string, public promoId: string) {
     super(`Promo revalidation failed: ${reason} (promo ${promoId})`);
     this.name = "PromoRevalidationError";
+  }
+}
+
+// ── OFF-2 (t_c83bcb8d): typed-op replay branches (ADR-0003 §Returns, §Offline approvals) ──
+// The route remains the single replay authority: these branches re-validate
+// EVERYTHING from server state inside one orgTx (single writer), dedupe by
+// the op id, and refuse with structured non-retryable reasons the client
+// dead-letters verbatim. record-retry ≠ charge-retry: the return branch
+// writes bookkeeping records (return row, negative tender, restock); the
+// approval branch burns a threshold approval — neither moves tender money
+// twice, and the client retry loop never re-drives a committed op (idempotent
+// by construction: the op id IS the row id / idempotency key).
+
+/** Exception code → approving permission (mirror of approval-action.ts approvalPermissionMap; kept in sync by test pin). */
+const OFFLINE_APPROVAL_PERMISSIONS: Record<string, string> = {
+  discount_threshold: "approval.discount",
+  item_void: "approval.void_item",
+  transaction_void: "approval.void_transaction",
+  store_credit: "approval.store_credit",
+  store_credit_threshold: "approval.store_credit",
+  price_override: "approval.price_override",
+  return: "approval.void_transaction",
+  cash_payout: "approval.cash_payout",
+};
+
+/** Exception code → the matrix threshold it gates (mirror of approval-action.ts thresholdForAction). */
+const OFFLINE_EXCEPTION_THRESHOLD_FIELD: Record<string, keyof ThresholdsShape | null> = {
+  discount_threshold: "discountOver",
+  store_credit: "storeCreditIssuanceOver",
+  store_credit_threshold: "storeCreditIssuanceOver",
+  price_override: "manualPriceOverrideOver",
+  return: "returnWithoutManagerOver",
+  item_void: "itemVoidOver",
+  transaction_void: "transactionVoidOver",
+  cash_payout: "transactionVoidOver",
+};
+
+/** Amount-scoped exceptions persist an approved dollar ceiling (mirror of approval-action.ts amountScoped set). */
+const OFFLINE_AMOUNT_SCOPED = new Set(["discount_threshold", "store_credit", "store_credit_threshold", "price_override", "cash_payout"]);
+
+interface OfflineActorCtx {
+  orgId: string;
+  sessionEmployeeId: string;
+  roleKey: string;
+  locationIds: string[];
+  registerSessionId: string;
+  locationId: string;
+}
+
+/**
+ * Resolve a manager PIN to a permitted, active approver — the same checks
+ * approval-action.ts performs online (credential lookup, permission, not-self
+ * unless owner), run at REPLAY time against the live tables. A stale/wrong
+ * PIN refuses the op; the operator re-decides with the link up.
+ */
+async function resolvePinApprover(
+  client: { query: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }> },
+  orgId: string,
+  pin: string,
+  exceptionCode: string,
+ cashierEmployeeId: string,
+): Promise<{ ok: true; approverId: string; approverRole: string } | { ok: false; status: number; error: string }> {
+  const { pgFindCredentialByPin } = await import("@/lib/persistence/postgres-store");
+  const cred = await pgFindCredentialByPin(pin, orgId);
+  if (!cred) return { ok: false, status: 403, error: "Invalid manager PIN." };
+  const { rows } = await client.query(
+    `SELECT id, role_key, is_active FROM employees WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+    [cred.employeeId, orgId],
+  );
+  const r = rows[0] as { id: string; role_key: string; is_active: boolean } | undefined;
+  if (!r || !r.is_active) return { ok: false, status: 403, error: "Invalid manager PIN." };
+  const required = OFFLINE_APPROVAL_PERMISSIONS[exceptionCode];
+  if (!required || !hasPermission(r.role_key as RoleKey, required as Parameters<typeof hasPermission>[1])) {
+    return { ok: false, status: 403, error: "That PIN does not have approval permission for this action." };
+  }
+  if (r.id === cashierEmployeeId && r.role_key !== "owner") {
+    return { ok: false, status: 403, error: "A different manager must approve this action." };
+  }
+  return { ok: true, approverId: r.id, approverRole: r.role_key };
+}
+
+/**
+ * OFF-2 replay: `approval_consume` — an approval taken on the offline pad
+ * against the CACHED matrix. Replay burns it symmetrically with the online
+ * :854-863 consume semantics: the row lands in register_session_exceptions
+ * inside the sync tx (audit row in the same tx, R49 discipline) so the sale
+ * that consumed it offline burns it through the UNCHANGED pending→consumed
+ * path on its own replay. If the server matrix changed since capture the op
+ * dead-letters `approval_matrix_changed` — never a silently stale threshold.
+ */
+async function replayApprovalConsumeOp(
+  auth: OfflineActorCtx,
+  raw: unknown,
+): Promise<NextResponse<unknown>> {
+  const v = validateOfflineApprovalConsumeOp(raw);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const op = v.body;
+  const client = await orgTx(auth.orgId);
+  try {
+    const cfg = await readRegisterConfigWith(client, auth.orgId);
+    const currentVersion = approvalMatrixVersionOf(cfg.approvalThresholds);
+    if (currentVersion !== op.approvalMatrixVersion) {
+      await client.query("ROLLBACK");
+      // ADR-0003 §Offline approvals: the operator re-decides with the link
+      // up; an offline approval NEVER silently applies a stale threshold.
+      return NextResponse.json(
+        {
+          error: "Approval rules changed while offline — approve again online.",
+          reason: DEAD_LETTER_REASONS.approvalMatrixChanged,
+          retriable: false,
+          capturedVersion: op.approvalMatrixVersion,
+          currentVersion,
+        },
+        { status: 409 },
+      );
+    }
+    const code = op.approval.exceptionCode;
+    const thresholdField = OFFLINE_EXCEPTION_THRESHOLD_FIELD[code];
+    if (!(code in OFFLINE_APPROVAL_PERMISSIONS)) {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Unknown approval exception code" }, { status: 400 });
+    }
+    const threshold = thresholdField ? Number(cfg.approvalThresholds[thresholdField]) : null;
+    // Server-side trigger re-verification — never trust the client's claim
+    // (approval-action.ts 3b discipline): with the matrix version equal, the
+    // captured thresholds ARE these thresholds, so this re-check is exact.
+    if (threshold !== null && op.approval.triggerAmount < threshold - 0.005) {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "This action does not exceed the approval threshold." }, { status: 400 });
+    }
+    const approver = await resolvePinApprover(client, auth.orgId, op.approval.pin, code, auth.sessionEmployeeId);
+    if (!approver.ok) {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: approver.error }, { status: approver.status });
+    }
+    // Idempotency: the op id IS the exception row id — a replayed op finds
+    // its own row and no-ops instead of double-inserting.
+    const { rows: existing } = await client.query(
+      `SELECT id FROM register_session_exceptions WHERE id = $1 LIMIT 1`,
+      [op.id],
+    );
+    if (existing.length > 0) {
+      await client.query("COMMIT");
+      return NextResponse.json({ success: true, duplicate: true, exceptionId: op.id });
+    }
+    // Expires at REPLAY + 10 minutes — the online pad's use-it-now window,
+    // restarted once the approval becomes usable to the server again. The
+    // paired sale replay follows within the same drain; a drain that dies
+    // past expiry re-fails the sale into the operator-visible queue (never a
+    // silent stale-threshold commit).
+    await client.query(
+      `INSERT INTO register_session_exceptions
+         (id, register_session_id, exception_code, status, approved_by, approved_amount, expires_at, created_at)
+       VALUES ($1, $2, $3, 'pending', $4, $5, now() + interval '10 minutes', now())`,
+      [
+        op.id,
+        auth.registerSessionId,
+        code,
+        approver.approverId,
+        OFFLINE_AMOUNT_SCOPED.has(code) ? op.approval.triggerAmount : null,
+      ],
+    );
+    // R49 parity: the manager_override audit lives or dies with the burn.
+    await client.query(
+      `INSERT INTO audit_events (id, organization_id, location_id, actor_employee_id, entity_type, entity_id, event_kind, payload, created_at)
+       VALUES ($1, $2, $3, $4, 'register_session_exception', $5, 'manager_override', $6, now())`,
+      [
+        randomUUID(),
+        auth.orgId,
+        auth.locationId,
+        approver.approverId,
+        op.id,
+        JSON.stringify({
+          action_type: code === "store_credit_threshold" ? "store_credit" : code,
+          exception_code: code,
+          register_session_id: auth.registerSessionId,
+          cashier_employee_id: auth.sessionEmployeeId,
+          approver_employee_id: approver.approverId,
+          trigger_amount: op.approval.triggerAmount.toFixed(2),
+          threshold_amount: threshold === null ? null : threshold.toFixed(2),
+          reason_code: op.approval.reasonCode ?? "none",
+          offline_replay: true,
+          op_id: op.id,
+          approval_matrix_version: op.approvalMatrixVersion,
+        }),
+      ],
+    );
+    await client.query("COMMIT");
+    // record-retry ≠ charge-retry: the burn is idempotent by op id; a client
+    // retry re-enters the duplicate branch above and never double-burns.
+    return NextResponse.json({ success: true, duplicate: false, exceptionId: op.id });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[offline-sync] approval_consume replay failed:", safeErr(error));
+    return NextResponse.json({ error: "Failed to replay approval" }, { status: 500 });
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * OFF-2 replay: `return` — an offline return against a server-committed sale.
+ * Every money figure is rederived by the SHARED commit core
+ * (src/lib/returns/commit-return.ts — the exact code /api/returns/process
+ * runs), so offline and online returns produce identical books: restock,
+ * refund cap, tender rows, loyalty reversal all from server authority, never
+ * from the op's claims. Structured refusals: `return_window` (policy window
+ * passed), over-return, and the role gate mirror the online 4xx semantics
+ * with dead-letter reasons where the ADR names one.
+ */
+async function replayReturnOp(
+  auth: OfflineActorCtx,
+  raw: unknown,
+): Promise<NextResponse<unknown>> {
+  const v = validateOfflineReturnOp(raw);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const op = v.body;
+  const client = await orgTx(auth.orgId);
+  try {
+    const cfg = await readRegisterConfigWith(client, auth.orgId);
+    const returnThreshold = cfg.approvalThresholds.returnWithoutManagerOver;
+    const isManagerRole = auth.roleKey === "owner" || auth.roleKey === "manager";
+    // Manager gate — mirrors /api/returns/process R38-A-F3. Offline, a
+    // cashier under the threshold must have captured a manager PIN on the
+    // pad; the PIN is verified HERE against the live credential table (the
+    // manager was physically present at entry; the replay proves it).
+    if (!isManagerRole && op.returnTotal >= returnThreshold) {
+      if (!op.managerPin) {
+        await client.query("ROLLBACK");
+        return NextResponse.json(
+          { error: `Refund of ${op.returnTotal.toFixed(2)} exceeds ${returnThreshold.toFixed(2)} threshold. Manager must process.` },
+          { status: 403 },
+        );
+      }
+      const approver = await resolvePinApprover(client, auth.orgId, op.managerPin, "return", auth.sessionEmployeeId);
+      if (!approver.ok) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ error: approver.error }, { status: approver.status });
+      }
+    }
+    // record-retry ≠ charge-retry: commitReturn is idempotent on
+    // `off2ret:<opId>` — a replayed op returns the existing return row
+    // (idempotentRepeat) instead of writing a second refund.
+    const commit = await commitReturn(client, {
+      orgId: auth.orgId,
+      actor: { employeeId: auth.sessionEmployeeId, roleKey: auth.roleKey, locationIds: auth.locationIds },
+      actorLocationId: auth.locationId,
+      transactionId: op.originSaleId,
+      items: op.items,
+      refundMethod: op.refundMethod,
+      requestedRefundAmount: op.returnTotal,
+      reason: typeof op.reason === "string" ? op.reason : undefined,
+      notes: typeof op.notes === "string" ? op.notes : undefined,
+      idempotencyKey: `off2ret:${op.id}`,
+      maxReturnAgeDays: RETURN_WINDOW_DAYS,
+    });
+    if (!commit.ok) {
+      // commitReturn rolled back; map the structured refusal for the client
+      // dead-letter path (exact reason strings, fixture-pinned).
+      return NextResponse.json(
+        commit.reason
+          ? { error: commit.error, reason: commit.reason, retriable: false }
+          : { error: commit.error },
+        { status: commit.status },
+      );
+    }
+    if (commit.idempotentRepeat) {
+      await client.query("COMMIT");
+      return NextResponse.json({
+        return_id: commit.returnId,
+        return_number: commit.returnNumber,
+        refund_amount: commit.refundAmount,
+        success: true,
+        _idempotent: true,
+      });
+    }
+    await client.query("COMMIT");
+    // Parity with /api/returns/process: inventory read-model cascade.
+    await invalidateInventoryCache(auth.orgId);
+    return NextResponse.json({
+      return_id: commit.returnId,
+      return_number: commit.returnNumber,
+      refund_amount: commit.refundAmount,
+      success: true,
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[offline-sync] return replay failed:", safeErr(error));
+    return NextResponse.json({ error: "Failed to replay return" }, { status: 500 });
+  } finally {
+    client.release();
   }
 }
 
@@ -48,6 +345,21 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
 
   try {
     const raw = await request.json();
+    // OFF-2 (t_c83bcb8d): typed-op replay dispatch. Known non-sale ops branch
+    // to their own replay handlers BEFORE the sale-shaped schema (their bodies
+    // carry no cart/tenders); every other body — legacy sale, no_sale, and
+    // OFF-1's structured unknown-type rejection below — is untouched.
+    const rawOpType = (raw as { opType?: unknown } | null)?.opType;
+    const offlineActor: OfflineActorCtx = {
+      orgId,
+      sessionEmployeeId: authCtx.employee.id,
+      roleKey: String(authCtx.employee.roleKey ?? "cashier"),
+      locationIds: (authCtx.employee.locationIds as string[] | undefined) ?? [],
+      registerSessionId: authCtx.registerSession.id,
+      locationId: authCtx.location.id,
+    };
+    if (rawOpType === "return") return replayReturnOp(offlineActor, raw);
+    if (rawOpType === "approval_consume") return replayApprovalConsumeOp(offlineActor, raw);
     const v = validateBody(offlineSyncSchema, raw);
     if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 });
     const body = v.data;
@@ -1084,8 +1396,13 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
               );
               const sku = skuRows[0]?.sku ?? variantId;
               await syncClient.query("ROLLBACK");
+              // OFF-2 (t_c83bcb8d): structured non-retryable dead-letter —
+              // two registers sold the last unit offline; the loser gets
+              // `stock_exhausted` (ADR-0003: the online race, made explicit),
+              // not a forever-retrying 409. record-retry != charge-retry: the
+              // losing op held for operator resolution, never re-driven.
               return NextResponse.json(
-                { error: `Insufficient inventory for SKU ${sku}`, insufficientSku: sku },
+                { error: `Insufficient inventory for SKU ${sku}`, insufficientSku: sku, reason: DEAD_LETTER_REASONS.stockExhausted, retriable: false },
                 { status: 409 },
               );
             }

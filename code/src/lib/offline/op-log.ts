@@ -28,6 +28,43 @@ export const OP_DEAD_LETTER_REASONS = {
   replayPending: (t: OpType) => `op_replay_pending:${t}`,
 } as const;
 
+/**
+ * OFF-2 (t_c83bcb8d): structured non-retryable dead-letter reasons emitted by
+ * the route's typed replay branches (ADR-0003 acceptance 3). EXACT STRINGS —
+ * fixture-pinned in the route tests; the client holds the entry with the
+ * reason verbatim and the resolution UI keys off these constants. Never
+ * reword one side without the other.
+ */
+export const DEAD_LETTER_REASONS = {
+  approvalMatrixChanged: "approval_matrix_changed",
+  stockExhausted: "stock_exhausted",
+  returnWindow: "return_window",
+} as const;
+
+/**
+ * Operator-language resolution hints for the dead-letter row UI (ADR-0003
+ * acceptance 3: operator resolution reachable from the dead-letter row).
+ * Keyed by the exact reason strings above; the row's Discard is the
+ * slip-and-paper drill's queue half (the operator has the paper).
+ */
+export const DEAD_LETTER_RESOLUTIONS: Record<string, { title: string; detail: string }> = {
+  [DEAD_LETTER_REASONS.approvalMatrixChanged]: {
+    title: "Approval rules changed",
+    detail:
+      "Manager rules were updated while this approval waited offline. Discard it and take the approval again now that the link is up — the register never applies stale rules.",
+  },
+  [DEAD_LETTER_REASONS.stockExhausted]: {
+    title: "Item sold out",
+    detail:
+      "Another register sold the last unit before this sale replayed. Verify against your paper copy, then discard this entry and ring the sale that is still true.",
+  },
+  [DEAD_LETTER_REASONS.returnWindow]: {
+    title: "Return window passed",
+    detail:
+      "This return is outside the store's return window counted from the original sale. Discard here and process the return online with a manager if the paper says otherwise.",
+  },
+};
+
 /** A structural op-type read: legacy rows (no tag) are sales; garbage tags are `null` (unknown → dead-letter at dispatch). */
 export function opTypeOf(entry: { opType?: unknown } | null | undefined): OpType | null {
   if (!entry || entry.opType === undefined || entry.opType === null) return "sale";
@@ -75,7 +112,20 @@ export function captureOpPreconditions(stamps: Omit<OpPreconditions, "capturedAt
 /** Shape of the route-bound replay payload per op type (the `/api/offline-sync` contract, OFF-1 stub level). */
 export type OpReplayPayload =
   | { opType: "sale" | "no_sale"; id: string; timestamp?: string; cart: unknown; tenders: unknown; approvedExceptions?: string[] }
-  | { opType: "return"; id: string; timestamp?: string; originSaleId: string; returnTotal: number; preconditions: OpPreconditions }
+  | {
+      opType: "return";
+      id: string;
+      timestamp?: string;
+      originSaleId: string;
+      returnTotal: number;
+      /** OFF-2: lines claimed at entry — the server rederives every money figure from the sale record. */
+      items?: Array<{ variantId: string; quantity: number }>;
+      refundMethod?: "cash" | "original_tender";
+      reason?: string;
+      notes?: string;
+      managerPin?: string;
+      preconditions: OpPreconditions;
+    }
   | { opType: "approval_consume"; id: string; timestamp?: string; approvalMatrixVersion: string; approval: unknown; preconditions: OpPreconditions }
   | { opType: "z_close_draft"; id: string; timestamp?: string; draftTotals: unknown; drawerCounted: unknown; preconditions: OpPreconditions };
 
@@ -119,7 +169,24 @@ export function serializeOpForReplay(entry: {
     if (!originSaleId || !Number.isFinite(returnTotal)) {
       return { ok: false, reason: `op_payload_incomplete:return` };
     }
-    return { ok: true, payload: { opType: t, id: entry.id, timestamp: entry.timestamp, originSaleId, returnTotal, preconditions: pre! } };
+    return {
+      ok: true,
+      payload: {
+        opType: t,
+        id: entry.id,
+        timestamp: entry.timestamp,
+        originSaleId,
+        returnTotal,
+        // OFF-2 passthrough: entry-captured return lines / refund method /
+        // manager PIN ride verbatim; the route revalidates all of it.
+        ...(Array.isArray(p.items) ? { items: p.items } : {}),
+        ...((p.refundMethod === "cash" || p.refundMethod === "original_tender") ? { refundMethod: p.refundMethod } : {}),
+        ...(typeof p.reason === "string" ? { reason: p.reason } : {}),
+        ...(typeof p.notes === "string" ? { notes: p.notes } : {}),
+        ...(typeof p.managerPin === "string" ? { managerPin: p.managerPin } : {}),
+        preconditions: pre!,
+      },
+    };
   }
   if (t === "approval_consume") {
     const matrixVersion = typeof p.approvalMatrixVersion === "string" ? p.approvalMatrixVersion : entry.preconditions?.approvalMatrixVersion;
