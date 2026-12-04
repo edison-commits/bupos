@@ -14,7 +14,10 @@
  * `astryx docs styling/tokens-and-setup`: var() strings and the register-scoped
  * --bp-* raw tokens from src/theme/register-tokens.css.
  */
+import { Theme } from '@astryxdesign/core/theme';
 import { Text } from '@astryxdesign/core/Text';
+
+import { buposAstryxTheme } from '@/theme/buposAstryxTheme';
 
 import { BpButton } from '@/components/register/bp-button';
 
@@ -130,6 +133,15 @@ export default function LabScreen() {
       <div {...stylex.props(styles.compareRow)}>
         <LabPanel scopeClass="bp-tokens-legacy" heading="OLD — pre-RS-1 tokens (legacy frame)" />
         <LabPanel scopeClass="" heading="NEW — RS-1 tokens (live theme)" />
+        {/*
+          RS-2 (card t_f710b1cc): the restyled variant, side-by-side. A nested
+          Theme provider emits the bupos-astryx token values for this column
+          only; the .bp-theme-astryx class pins the --bp-* raw tokens from
+          register-tokens.css. The live column still follows the shell flag.
+        */}
+        <Theme theme={buposAstryxTheme}>
+          <LabPanel scopeClass="bp-theme-astryx" heading="RS-2 — astryx restyled variant" />
+        </Theme>
       </div>
       <Text size="sm" style={{ margin: 24 }} data-testid="lab-note-marker">
         hmr doc marker: {marker}
