@@ -18,6 +18,7 @@ import { Theme } from '@astryxdesign/core/theme';
 import { Text } from '@astryxdesign/core/Text';
 
 import { buposAstryxTheme } from '@/theme/buposAstryxTheme';
+import { qbposTheme } from '@/theme/qbposTheme';
 
 import { BpButton } from '@/components/register/bp-button';
 
@@ -141,6 +142,13 @@ export default function LabScreen() {
         */}
         <Theme theme={buposAstryxTheme}>
           <LabPanel scopeClass="bp-theme-astryx" heading="RS-2 — astryx restyled variant" />
+        </Theme>
+        {/*
+          QB-1 (card t_a2b07c6a): the QuickBooks POS variant, side-by-side. Same
+          nested-Theme pattern; .bp-theme-qbpos pins the --bp-* raw tokens.
+        */}
+        <Theme theme={qbposTheme}>
+          <LabPanel scopeClass="bp-theme-qbpos" heading="QB-1 — qbpos (QuickBooks POS) variant" />
         </Theme>
       </div>
       <Text size="sm" style={{ margin: 24 }} data-testid="lab-note-marker">

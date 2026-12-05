@@ -306,3 +306,116 @@
   --cd-accent-border: light-dark(rgba(237, 237, 237, 0.28), rgba(237, 237, 237, 0.28));
   --cd-glow: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
 }
+
+/* ── QB-1 QuickBooks POS variant (card t_a2b07c6a) ─────────────────────────
+   `.bp-theme-qbpos` re-pins EVERY --bp-* raw token (and the screen-requested
+   aliases + the --cd-* customer-display ramp) to the QuickBooks Point of Sale
+   desk-app language, both modes as light-dark pairs. Same names, new values —
+   zero screen changes, zero geometry changes (RS-2 convention; the senior POS
+   type scale and 44/72px floors are theme-invariant). Values sampled from
+   real QBPOS 2013 (evidence run705 `poshome`); per-pair AA deltas are
+   documented in docs/evidence/qb1-qbpos-theme.md and asserted per pair by
+   src/__tests__/theme/register-token-contrast.test.ts (qbpos variant, both
+   modes). Dark side = the "dimmed QB" navy ramp (see qbposTheme.ts header). */
+.bp-theme-qbpos {
+  /* Brand: QB blue; hover/pressed darken along the sampled ramp
+     (#4A72B0 -> #3E63A0 -> #34538D). White on every stop >= 4.5 asserted. */
+  --bp-brand: light-dark(#4A72B0, #7FA3D8);
+  --bp-brandhover: light-dark(#3E63A0, #93B2E0);
+  --bp-brandpressed: light-dark(#34538D, #6B8FC7);
+  /* Hub band: the periwinkle nav/strip accent. */
+  --bp-hubband: light-dark(#C6D3E5, #2A3B55);
+  /* Tile hover/pressed: periwinkle ramp on the cool surface. */
+  --bp-tilehover: light-dark(#DEE7F2, #24334A);
+  --bp-tilepressed: light-dark(#CBD7E8, #1E2B3A);
+  /* Focus-ring pair: QB accent / white-on-brand. */
+  --bp-focus-onsurface: light-dark(#4A72B0, #7FA3D8);
+  --bp-focus-onbrand: light-dark(#FFFFFF, #0F1B30);
+  --bp-focus-ring: light-dark(rgba(74, 114, 176, 0.2), rgba(127, 163, 216, 0.25));
+
+  /* Status tones — QB-hued green/amber/blue, both modes. */
+  --bp-tone-ok-bg: light-dark(#DCEBD2, #1F3320);
+  --bp-tone-ok-fg: light-dark(#1E5B10, #8FD47E);
+  --bp-tone-ok-fg-muted: light-dark(#1E5B10, #8FD47E);
+  --bp-tone-ok-border: light-dark(#B9D5A8, #2E4A31);
+  --bp-tone-ok-dot: light-dark(#2CA01C, #6FBF5A); /* sampled QB green, non-text */
+  --bp-tone-ok-btn-bg: light-dark(#C2DAB4, #2A4430);
+  --bp-tone-ok-btn-fg: light-dark(#1E5B10, #8FD47E);
+  --bp-tone-ok-btn-bg-hover: light-dark(#B0CD9E, #32513A);
+  --bp-tone-action-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.1));
+
+  --bp-tone-warn-bg: light-dark(#FCE9AE, #3D3416);
+  --bp-tone-warn-fg: light-dark(#7A4B00, #E2C286);
+  --bp-tone-warn-fg-muted: light-dark(#8A5500, #D4B26B);
+  --bp-tone-warn-border: light-dark(#F3D888, #8A6A1D);
+  --bp-tone-warn-dot: light-dark(#D97706, #D4B26B);
+  --bp-tone-warn-btn-bg: light-dark(#F3D888, #57430F);
+  --bp-tone-warn-btn-fg: light-dark(#7A4B00, #E2C286);
+  --bp-tone-warn-btn-bg-hover: light-dark(#ECD170, #6B5414);
+
+  --bp-tone-info-bg: light-dark(#D6E0F2, #253552);
+  --bp-tone-info-fg: light-dark(#1E3F8F, #9FBCE4); /* sampled QB navy */
+  --bp-tone-info-fg-muted: light-dark(#2A4E9E, #B4CCF0);
+  --bp-tone-info-border: light-dark(#B7C7E8, #3A517D);
+  --bp-tone-info-dot: light-dark(#4A72B0, #7FA3D8);
+  --bp-tone-info-btn-bg: light-dark(#B7C7E8, #2C3E60);
+  --bp-tone-info-btn-fg: light-dark(#1E3F8F, #9FBCE4);
+  --bp-tone-info-btn-bg-hover: light-dark(#A3B8DF, #35496E);
+
+  --bp-tone-error-fg: light-dark(#B3261E, #F5A496);
+
+  /* Entry rows inside a tone panel (same compositing pattern as live). */
+  --bp-tone-entry-bg: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.06));
+  /* QB ink dimmed label on any panel. */
+  --bp-fg-muted: light-dark(rgba(31, 41, 55, 0.72), rgba(255, 255, 255, 0.75));
+
+  /* Screen-requested aliases. */
+  --color-card: var(--color-background-card);
+  --color-body: var(--color-text-primary);
+  --color-supporting: var(--color-text-secondary);
+  --color-muted: light-dark(#E3EAF3, #2A3550);
+  --color-teal-muted: light-dark(#E4EAF4, #22304A); /* periwinkle tint */
+
+  --bp-success: light-dark(#1E7A12, #6FBF5A); /* QB green, text-shade */
+  --bp-shortcut: light-dark(#5B6472, #8B99AF);
+  --bp-radius-card: 6px; /* QB card radius (controls 3px via --radius-element) */
+
+  /* ── RS-3 peripheral mirrors (QB ramp; same names) ─────────────────────── */
+  --bp-overlay: light-dark(rgba(15, 32, 64, 0.5), rgba(4, 10, 20, 0.6));
+  --bp-panel-line: light-dark(#C9D5E6, #33415C);
+  --bp-line-faint: light-dark(#E7EDF5, #202B40);
+  --bp-panel-muted: light-dark(#EDF2F9, #212D45);
+  --bp-neutralbtn-bg: light-dark(#DCE4F0, #2A3750);
+  --bp-neutralbtn-bg-hover: light-dark(#C9D5E6, #33415C);
+  /* Shared header gradient: the QB navy chrome, both modes (bupos pattern —
+     chrome is mode-invariant; white 9.7:1 / periwinkle 6.4:1 at both stops). */
+  --bp-headergrad-from: light-dark(#1E3F8F, #1E3F8F);
+  --bp-headergrad-to: light-dark(#16307A, #16307A);
+  --bp-header-fg: light-dark(#FFFFFF, #FFFFFF);
+  --bp-header-fg-muted: light-dark(#C6D3E5, #C6D3E5);
+  /* Outbox op-type chip: light = white wash (bupos pattern); dark side is a
+     black/18 dip — the white/12 wash sinks to 4.31 on the lighter navy info
+     panel, the dip keeps every tone >= 4.9 (asserted). */
+  --bp-badge-bg: light-dark(rgba(255, 255, 255, 0.65), rgba(0, 0, 0, 0.18));
+  --bp-tone-error-bg: light-dark(#F9E3E0, #3A2624);
+
+  /* Customer display (customer-facing dark kiosk surface; dark-in-both by
+     design — the qbpos variant re-pins to the navy night ramp, money emphasis
+     keeps the SUCCESS hue semantics like every variant). */
+  --cd-bg: light-dark(#0D1526, #0D1526);
+  --cd-bg-raise: light-dark(#14203A, #14203A);
+  --cd-card: light-dark(#1B2A47, #1B2A47);
+  --cd-line: light-dark(#2C3D5E, #2C3D5E);
+  --cd-accent: light-dark(#8FB0E8, #8FB0E8); /* periwinkle emphasis */
+  --cd-accent-soft: light-dark(#B4CCF0, #B4CCF0);
+  --cd-fg: light-dark(#F2F5FA, #F2F5FA);
+  --cd-fg-soft: light-dark(#C6D0E0, #C6D0E0);
+  --cd-fg-muted: light-dark(#93A1B8, #93A1B8);
+  --cd-discount: light-dark(#E8A54B, #E8A54B); /* warm discount emphasis */
+  --cd-success-bg: light-dark(rgba(44, 160, 28, 0.16), rgba(44, 160, 28, 0.16)); /* QB green wash */
+  --cd-success-fg: light-dark(#A8D99A, #A8D99A);
+  --cd-glass-line: light-dark(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+  --cd-glass-bg: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
+  --cd-accent-border: light-dark(rgba(143, 176, 232, 0.4), rgba(143, 176, 232, 0.4));
+  --cd-glow: light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
+}

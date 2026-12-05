@@ -33,6 +33,7 @@ import { describe, expect, test } from "vitest";
 
 import { buposTheme } from "@/theme/buposTheme";
 import { buposAstryxTheme } from "@/theme/buposAstryxTheme";
+import { qbposTheme } from "@/theme/qbposTheme";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
@@ -151,6 +152,8 @@ const globalsDark = cssVars(globalsCss, (sel) => /\.dark\b/.test(sel) && !/high-
 const scopeVars = cssVars(registerTokensCss, (sel) => sel.includes(".bp-register-scope") && !/\.dark|legacy/.test(sel));
 // RS-2 restyled variant block (standalone class; merged ON TOP of scopeVars)
 const scopeVarsAstryx = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-astryx") && !/\.dark|legacy/.test(sel));
+// QB-1 (t_a2b07c6a): the QuickBooks POS variant block (standalone class).
+const scopeVarsQbpos = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-qbpos") && !/\.dark|legacy/.test(sel));
 
 /** theme-object tokens (single source in TS; values may be light-dark pairs). */
 function themeTokenMap(theme: unknown): Map<string, string> {
@@ -172,6 +175,12 @@ const buposOwnKeys = ownKeys(buposSource);
 const astryxSource = readFileSync(path.join(ROOT, "src/theme/buposAstryxTheme.ts"), "utf8");
 const astryxTokens = themeTokenMap(buposAstryxTheme);
 const astryxOwnKeys = ownKeys(astryxSource);
+
+// QB-1: the QuickBooks POS variant — same token names, QB values (theme object
+// here, --bp-* overrides in the .bp-theme-qbpos scope block).
+const qbposSource = readFileSync(path.join(ROOT, "src/theme/qbposTheme.ts"), "utf8");
+const qbposTokens = themeTokenMap(qbposTheme);
+const qbposOwnKeys = ownKeys(qbposSource);
 
 /** Resolved token maps per mode. Precedence: register scope > bupos theme > globals. */
 function resolve(map: Map<string, string>, mode: "light" | "dark", depth = 0): (name: string) => [number, number, number, number] {
@@ -216,6 +225,8 @@ function modeResolver(
 const VARIANTS = [
   { name: "bupos (live)", themeTokens: buposTokens, own: buposOwnKeys, scopeExtra: new Map<string, string>() },
   { name: "bupos-astryx (restyled)", themeTokens: astryxTokens, own: astryxOwnKeys, scopeExtra: scopeVarsAstryx },
+  // QB-1 (t_a2b07c6a): every pair below now also asserts the qbpos variant.
+  { name: "bupos-qbpos (QuickBooks POS)", themeTokens: qbposTokens, own: qbposOwnKeys, scopeExtra: scopeVarsQbpos },
 ];
 
 // ── the asserted pair matrix ───────────────────────────────────────────────
@@ -341,7 +352,7 @@ function pairRows(): Pair[] {
 
 // ── the assertions ─────────────────────────────────────────────────────────
 
-describe("register token AA contrast (RS-1/RS-2)", () => {
+describe("register token AA contrast (RS-1/RS-2/QB-1)", () => {
   for (const variant of VARIANTS) {
   for (const mode of ["light", "dark"] as const) {
     describe(`${variant.name} — mode: ${mode}`, () => {

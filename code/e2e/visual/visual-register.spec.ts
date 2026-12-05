@@ -96,15 +96,18 @@ const modes = ["light", "dark"] as const;
 // the register layout renders from. Classic baselines keep their names; the
 // restyled pass mints `--astryx` snapshots beside them.
 const VARIANTS = [
-  { tag: "", title: "", restyled: false },
-  { tag: "-astryx", title: " (restyled)", restyled: true },
+  { tag: "", title: "", slug: null },
+  { tag: "-astryx", title: " (restyled)", slug: "astryx" },
+  // QB-1 (card t_a2b07c6a): the QuickBooks POS variant — same harness, the
+  // bp-register-theme cookie selects it; snapshots mint `-qbpos` titles.
+  { tag: "-qbpos", title: " (qbpos)", slug: "qbpos" },
 ] as const;
 
 /** Point the register layout's server-read theme cookie at the variant. */
-async function setThemeVariant(page: Page, restyled: boolean) {
-  if (!restyled) return;
+async function setThemeVariant(page: Page, slug: "astryx" | "qbpos" | null) {
+  if (!slug) return;
   await page.context().addCookies([
-    { name: "bp-register-theme", value: "astryx", domain: "localhost", path: "/" },
+    { name: "bp-register-theme", value: slug, domain: "localhost", path: "/" },
   ]);
 }
 
@@ -113,7 +116,7 @@ for (const mode of modes) {
   const sfx = variant.tag;
   test.describe(`register visual baselines — ${mode}${variant.title}`, () => {
     test(`register-setup ${mode}${variant.title}`, async ({ page }) => {
-      await setThemeVariant(page, variant.restyled);
+      await setThemeVariant(page, variant.slug);
       await setMode(page, mode);
       await page.goto("/register");
       await expect(page.getByTestId("register-shell")).toBeVisible();
@@ -124,7 +127,7 @@ for (const mode of modes) {
     });
 
     test(`register-clock-in ${mode}${variant.title}`, async ({ page, request }) => {
-      await setThemeVariant(page, variant.restyled);
+      await setThemeVariant(page, variant.slug);
       await setMode(page, mode);
       const origin = test.info().project.use.baseURL ?? "http://localhost:3102";
       const path = await mintRegisterPath(request, new URL(origin).origin);
@@ -139,7 +142,7 @@ for (const mode of modes) {
 
     test(`sell ${mode}${variant.title}`, async ({ page, request }) => {
       test.setTimeout(180_000);
-      await setThemeVariant(page, variant.restyled);
+      await setThemeVariant(page, variant.slug);
       await setMode(page, mode);
       await cashierSellPage(page, request);
       await expect(page).toHaveScreenshot(`sell--${mode}${sfx}.png`, {
@@ -149,7 +152,7 @@ for (const mode of modes) {
 
     test(`sell-offline ${mode}${variant.title}`, async ({ page, request, context }) => {
       test.setTimeout(180_000);
-      await setThemeVariant(page, variant.restyled);
+      await setThemeVariant(page, variant.slug);
       await setMode(page, mode);
       // online first: mint + cashier clock-in (session cookie persists)
       await cashierSellPage(page, request);
@@ -165,7 +168,7 @@ for (const mode of modes) {
     });
 
     test(`astryx-lab ${mode}${variant.title}`, async ({ page }) => {
-      await setThemeVariant(page, variant.restyled);
+      await setThemeVariant(page, variant.slug);
       await setMode(page, mode);
       await page.goto("/register/astryx-lab");
       await expect(page.getByTestId("lab-root")).toBeVisible();
@@ -195,7 +198,7 @@ test.describe("register touch-target audit — restyled", () => {
     for (const mode of modes) {
     test(`touch-targets >= ${TOUCH_MIN}px sell ${mode} (restyled)`, async ({ page, request }) => {
       test.setTimeout(180_000);
-      await setThemeVariant(page, true);
+      await setThemeVariant(page, "astryx");
       await setMode(page, mode);
       await cashierSellPage(page, request);
       await settle(page);
@@ -209,7 +212,7 @@ test.describe("register touch-target audit — restyled", () => {
     });
 
     test(`touch-targets >= ${TOUCH_MIN}px clock-in ${mode} (restyled)`, async ({ page, request }) => {
-      await setThemeVariant(page, true);
+      await setThemeVariant(page, "astryx");
       await setMode(page, mode);
       const origin = test.info().project.use.baseURL ?? "http://localhost:3102";
       const path = await mintRegisterPath(request, new URL(origin).origin);
