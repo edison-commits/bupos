@@ -22,6 +22,15 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3101);
 
 export default defineConfig({
   testDir: "./e2e",
+  // Visual baselines (e2e/visual/**) run under their OWN config —
+  // playwright.visual.config.ts — with two viewport projects
+  // (chromium-1280x720 / chromium-kiosk) whose names are baked into the
+  // committed snapshot filenames. The default single-project config can
+  // never satisfy those names (and cross-host rasterization is not
+  // byte-stable), so `npm run test:e2e` excludes the visual dir and CI
+  // gates the behavioral suite only. Mint/check visuals locally with:
+  //   npx playwright test --config playwright.visual.config.ts
+  testIgnore: ["**/visual/**"],
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,

@@ -7,7 +7,6 @@
  * e2e/global-setup.ts.
  */
 import { execFileSync } from "node:child_process";
-import path from "node:path";
 
 function assertSafeTargetDb(): void {
   const url = new URL(

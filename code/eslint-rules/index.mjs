@@ -6,6 +6,8 @@
  * false positives kill adoption.
  */
 
+import path from "node:path";
+
 // ── no-hand-rolled-currency ────────────────────────────────────────────
 //
 // Catches: `$${x.toFixed(2)}` (template literal) or `>${x.toFixed(N)}<`
@@ -256,7 +258,15 @@ const noWorkersHazards = {
   },
   create(context) {
     const filename = context.filename || context.getFilename?.() || "";
-    const rel = filename.split("/bupos/code/")[1] || filename;
+    // Repo-relative path MUST come from the eslint cwd, not a hardcoded
+    // "/bupos/code/" substring: that split silently no-ops (rel stays
+    // absolute, the whole rule goes dormant) on any checkout whose dir is
+    // not literally ".../bupos/code" — e.g. bupos-dev-loop-pilot. CI only
+    // worked by accident of its runner path. Keep the split as a fallback
+    // for exotic layouts where cwd is above the app root.
+    const ruleCwd = context.cwd ?? process.cwd();
+    let rel = path.relative(ruleCwd, filename) || filename;
+    if (!rel.startsWith("src/")) rel = filename.split("/bupos/code/")[1] || rel;
     // R14-H-5: broaden scope beyond `src/lib/`. Server-side API routes
     // (`src/app/api/**/route.ts`) and server actions run on the same
     // Workers isolates with the same concurrency model; module-scope

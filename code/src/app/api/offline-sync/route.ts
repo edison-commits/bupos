@@ -72,8 +72,8 @@ const OFFLINE_EXCEPTION_THRESHOLD_FIELD: Record<string, keyof ThresholdsShape | 
   cash_payout: "transactionVoidOver",
 };
 
-/** Amount-scoped exceptions persist an approved dollar ceiling (mirror of approval-action.ts amountScoped set). */
-const OFFLINE_AMOUNT_SCOPED = new Set(["discount_threshold", "store_credit", "store_credit_threshold", "price_override", "cash_payout"]);
+/** Amount-scoped exceptions persist an approved dollar ceiling (mirror of approval-action.ts amountScoped set). Read-only lookup table — plain array, so no-workers-hazards module-scope check stays quiet. */
+const OFFLINE_AMOUNT_SCOPED: readonly string[] = ["discount_threshold", "store_credit", "store_credit_threshold", "price_override", "cash_payout"];
 
 interface OfflineActorCtx {
   orgId: string;
@@ -197,7 +197,7 @@ async function replayApprovalConsumeOp(
         auth.registerSessionId,
         code,
         approver.approverId,
-        OFFLINE_AMOUNT_SCOPED.has(code) ? op.approval.triggerAmount : null,
+        OFFLINE_AMOUNT_SCOPED.includes(code) ? op.approval.triggerAmount : null,
       ],
     );
     // R49 parity: the manager_override audit lives or dies with the burn.

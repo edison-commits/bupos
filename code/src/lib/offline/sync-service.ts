@@ -6,7 +6,7 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
-import { OP_DEAD_LETTER_REASONS, opTypeOf, serializeOpForReplay, type OpType } from "./op-log";
+import { OP_DEAD_LETTER_REASONS, opTypeOf, type OpType } from "./op-log";
 import { markZDraftAwaitingReview } from "./z-handoff";
 import { replayTypedOp } from "./typed-replay";
 

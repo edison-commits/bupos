@@ -209,8 +209,11 @@ export default async function globalSetup(): Promise<void> {
     `);
     await pool.query(`
       INSERT INTO transaction_tenders (transaction_id, tender_type, amount)
-      SELECT id, tender_type, amount_tendered FROM transactions
-      WHERE id IN ('e2eccccc-cccc-4ccc-8ccc-ccccccccccc1','e2eccccc-cccc-4ccc-8ccc-ccccccccccc2','e2eccccc-cccc-4ccc-8ccc-ccccccccccc3','e2eccccc-cccc-4ccc-8ccc-ccccccccccc4')
+      SELECT t.id, t.tender_type, t.amount_tendered FROM transactions t
+      WHERE t.id IN ('e2eccccc-cccc-4ccc-8ccc-ccccccccccc1','e2eccccc-cccc-4ccc-8ccc-ccccccccccc2','e2eccccc-cccc-4ccc-8ccc-ccccccccccc3','e2eccccc-cccc-4ccc-8ccc-ccccccccccc4')
+        AND NOT EXISTS (
+          SELECT 1 FROM transaction_tenders tt WHERE tt.transaction_id = t.id
+        )
       ON CONFLICT DO NOTHING`,
     );
   } finally {
