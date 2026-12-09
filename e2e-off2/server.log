@@ -196,3 +196,39 @@
 (Use `node --trace-deprecation ...` to show where the warning was created)
 [driver 2026-12-05T11:36:27.174Z] next start exited rc=143
 [driver 2026-12-05T11:36:27.176Z] server stopped (SIGTERM)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 67ms
+✓ Running next.config.ts took 26ms
+[driver 2026-12-09T07:53:33.980Z] server ready
+[driver 2026-12-09T07:53:41.687Z] next start exited rc=null
+[driver 2026-12-09T07:53:41.688Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 46ms
+✓ Running next.config.ts took 15ms
+[driver 2026-12-09T07:53:51.726Z] server ready
+(node:2580404) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-09T07:53:59.306Z] next start exited rc=null
+[driver 2026-12-09T07:53:59.307Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 47ms
+✓ Running next.config.ts took 16ms
+[driver 2026-12-09T07:54:00.123Z] server ready
+[driver 2026-12-09T07:54:19.762Z] next start exited rc=null
+[driver 2026-12-09T07:54:19.763Z] server stopped (SIGKILL)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 48ms
+✓ Running next.config.ts took 31ms
+[driver 2026-12-09T07:54:21.627Z] server ready
+(node:2582650) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[driver 2026-12-09T07:54:58.851Z] next start exited rc=143
+[driver 2026-12-09T07:54:58.851Z] server stopped (SIGTERM)

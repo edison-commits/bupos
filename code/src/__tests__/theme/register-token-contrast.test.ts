@@ -261,6 +261,12 @@ function pairRows(): Pair[] {
     { fg: "--color-text-primary", bg: "--bp-hubband", min: 4.5, note: "hub chip text" },
     { fg: "--color-text-primary", bg: "--bp-tilehover", min: 4.5, note: "tile hover state" },
     { fg: "--color-text-primary", bg: "--bp-tilepressed", min: 4.5, note: "tile pressed state" },
+    // QB-2 (t_c56c8962): v10 glossy face + hero pill. The gradient top stop and
+    // the hero pill carry large bold labels (26px button / panel-title bold),
+    // so the AA-large 3.0 bar applies — same precedent as the focus pairs.
+    { fg: "--color-on-accent", bg: "--bp-btnface-hi", min: 3.0, note: "gloss gradient top stop (large bold label)" },
+    { fg: "--bp-hero-fg", bg: "--bp-hero-from", min: 3.0, note: "hero pill top (large bold title)" },
+    { fg: "--bp-hero-fg", bg: "--bp-hero-to", min: 3.0, note: "hero pill end (large bold title)" },
     { fg: "--color-on-accent", bg: "--bp-brandhover", min: 4.5, note: "accent button hover" },
     { fg: "--color-on-accent", bg: "--bp-brandpressed", min: 4.5, note: "accent button pressed" },
     { fg: "--bp-focus-onsurface", bg: "--color-background-card", min: 3.0, note: "focus ring, WCAG 1.4.11 non-text" },
