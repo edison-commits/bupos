@@ -80,10 +80,11 @@ export const qbposTheme = defineTheme({
     // ── Borders (v10 hairline gray-blue) ──────────────────────────────────
     '--color-border': 'light-dark(#D8DDE4, #33415C)',
     '--color-border-emphasized': 'light-dark(#B7C1CF, #52648A)',
-    // ── Geometry: v10 4px flat (mode-invariant; pills set their own) ──────
-    '--radius-element': '4px',
-    '--radius-inner': '4px',
-    '--radius-container': '4px',
+    // ── Geometry: rounded scale per London ("too boxy") — buttons 12, inner
+    // 8, containers 16 (mode-invariant; pills set their own) ──────────────
+    '--radius-element': '12px',
+    '--radius-inner': '8px',
+    '--radius-container': '16px',
     // ── Typography: system stack over the UNCHANGED senior POS scale ──────
     '--font-family-body':
       "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",

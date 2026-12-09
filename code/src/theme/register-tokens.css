@@ -417,7 +417,13 @@
 
   --bp-success: light-dark(#1E7A12, #6FBF5A); /* QB green, text-shade */
   --bp-shortcut: light-dark(#5B6472, #8B99AF);
-  --bp-radius-card: 4px; /* v10 flat 4px — pills excepted (own radius) */
+  --bp-radius-card: 16px; /* rounded scale per London ("too boxy"); pills keep own radius */
+
+  /* W11 base-layer radius levers (globals.css --radius-control/card consumed
+     by .touch-button, button.rounded-*, .card): qbpos rounded scale —
+     controls 12px, cards 16px. Scope-local; bupos/astryx keep 4/8px. */
+  --radius-control: 12px;
+  --radius-card: 16px;
 
   /* ── RS-3 peripheral mirrors (v10 ramp; same names) ───────────────────── */
   --bp-overlay: light-dark(rgba(15, 32, 64, 0.5), rgba(4, 10, 20, 0.6));

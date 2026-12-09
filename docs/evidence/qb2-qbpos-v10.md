@@ -18,7 +18,7 @@ two disagree (per the card).
 | Lists / rows | plain white rows, hairline borders | zebra `#FFFFFF / #EFF3F8` (`--bp-row-alt`), no vertical gridlines — cart rows, product tiles (even), outbox entry rows (even) |
 | Title hierarchy | shared scale only | view titles bold title-ink `#1F3A5F`; **total amount 44px → 52px** (display emphasis; geometry/margins untouched) |
 | Nav/strip ink | bapos-carried | body `#EEF1F5`, hairline `#D8DDE4`, links/accent-text `#2A6496` |
-| Radii | 3px controls / 6px cards | 4px flat everywhere (`--radius-*` + `--bp-radius-card`); hero pill keeps 9999px by design |
+| Radii | 3px controls / 6px cards | ~~4px flat everywhere~~ **owner-rounded scale (12-09, London: "too boxy"): elements 12px / inner 8px / containers+cards 16px** (`--radius-*` + `--bp-radius-card`); hero pill keeps 9999px by design |
 | Shadows | none themed | card `0 1px 2px rgba(0,0,0,.08)` ceiling (cart + totals boxes) |
 | Focus ring | `rgba(74,114,176,.2)` | `rgba(59,125,216,.35)` per spec (2px ring geometry theme-invariant) |
 | Dark mode | "dimmed QB" navy ramp | same ramp, accents re-hued to the v10 family (`#82ADEA` brand, `#8FB0E8` gloss top, `#6C8F2F/#5F8028` hero); surfaces unchanged from v1 — hence the small dark-side pixel deltas |
