@@ -1,0 +1,11 @@
+    Error Context: test-results/visual/zz-visual-qbpos-extras-qbp-ec002-ne-queued-sale-light-qbpos--chromium-kiosk-retry1/error-context.md
+
+  2 failed
+    [chromium-1280x720] › e2e/visual/zz-visual-qbpos-extras.spec.ts:158:9 › qbpos peripheral evidence — light › outbox row (offline queued sale) light (qbpos) 
+    [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:158:9 › qbpos peripheral evidence — light › outbox row (offline queued sale) light (qbpos) 
+  12 did not run
+  70 passed (22.2m)
+MINT_RC=1
+
+  16 passed (36.3s)
+MINT3_RC=0

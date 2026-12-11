@@ -1,0 +1,16 @@
+PASS 00 reset-and-seed :: {"stock":100,"outbox":{"pending":0,"held":0},"runStart":"2026-12-11 19:28:03"}
+PASS 01 online-baseline-sale :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:fa75da13-f038-4063-9b45-ccb08ea0cefe","txId":"df8a5223-173e-42dd-933d-3e76c66c4d8e","grand":"27.18","changeDue":"0.00","tenderRows":"1","sum":"27.18","cut":"(c) online sale — nothing queued"}
+PASS 02 cut-a-offline-sale-queued :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:aef923be-4fdf-427a-a148-88904614c114","attempts":0,"receiptTotal":"$27.18","panelPending":1,"cut":"(a) local-ack durable, server dark"}
+PASS 03 cut-a-replay-commits-once :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:aef923be-4fdf-427a-a148-88904614c114","txId":"4b7ebfbf-e918-4d4a-bb52-5afc0bd571aa","grand":"27.18","sum":"27.18","status":"completed","instances":1,"autoDrain":true,"strip":"Offline queue ready — nothing pending","cut":"(a) replay lands ONE tx"}
+PASS 04 replay-shape-parity :: {"rows":1,"parity":"type+amount+metadata-keys identical; change_due equal","onlineTx":"df8a5223-173e-42dd-933d-3e76c66c4d8e","replayedTx":"4b7ebfbf-e918-4d4a-bb52-5afc0bd571aa"}
+PASS 05 cut-b-mid-replay-idempotent :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:f6bf43aa-8e3b-41cd-94ad-bb77f55b7dbc","txId":"45fad2ec-6616-4ae0-af8b-f9f93bd96295","tenderRows":1,"txDelta":1,"grand":"27.18","instances":1,"cut":"(b) kill mid-replay → idempotent, no partial, no dup"}
+PASS 06 online-sale-queues-nothing :: {"queue":0,"receiptTotal":"$27.18","cut":"(c) normal sale → nothing queued"}
+PASS 07 offline-card-slip-gate :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:fdb039b9-aad9-474a-890f-38e44d2fe6c5","slip":"SBX-E2E-0917","due":27.18,"refusal":"Slip reference required — enter the terminal slip's referenc","receiptTotal":"$27.18"}
+PASS 08 card-replay-terminal-ref :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:fdb039b9-aad9-474a-890f-38e44d2fe6c5","txId":"12db7ff1-0b40-43d3-9a02-099e5f95d114","terminal_ref":"SBX-E2E-0917","tenderRow":"card 27.18"}
+PASS 09 poison-hold-then-drain :: {"key":"web6:5a1b0000-0000-4000-8000-000000000001:10bea12a-e2df-4158-a5a0-8ea49268ccf9","attemptsToHold":3,"heldBadgeWhileHeld":true,"drainTx":"6443f333-f885-4a23-be21-5a813f094934","delta":1,"dupInstances":1,"heldAfterDrain":0}
+PASS 10 storage-degraded-refused :: {"refusal":"Offline sale not queued — local storage is degraded (Forced unavailable fixture (storage lab) — this is the degraded banner). Reconnect or r","queue":0,"receiptShown":false,"padStillUp":true,"due":27.18}
+PASS 11 final-hygiene-money-invariant :: {"strip":"Offline queue ready — nothing pending","runTransactions":6,"invariant":"SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green","foreignRows":0,"consoleErrors":44}
+PASS 12 ux1-undo-flow :: {"strip1":"Removed 3 × Classic Crew Tee Undo","rowsAfterRemove":0,"restoredQty":3,"rowsEnd":1}
+
+13/13 legs passed; results -> e2e-web9/results.json
+E2E rc=0

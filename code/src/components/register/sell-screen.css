@@ -19,6 +19,13 @@
   min-width: 0;
 }
 
+/* stacked layout: the anchored column wrappers are transparent */
+.bp-colL,
+.bp-colC,
+.bp-colB {
+  display: contents;
+}
+
 .bp-main {
   min-width: 0;
   display: flex;
@@ -325,8 +332,11 @@
   font-size: var(--text-supporting-size, 12px);
   color: var(--color-supporting, #605e5c);
 }
-.bp-paybtn {
-  height: 72px;
+/* The astra Button consumes custom classes, so the hook is the testid
+   attr (0,2,0 beats the atomic single-class height/min-height). */
+button[data-testid="take-payment"] {
+  height: 72px !important; /* astra's atomic utilities land late in the cascade */
+  min-height: 72px !important; /* P1 invariant: primary never drops under 72 */
 }
 .bp-tenderscroll {
   background: var(--color-card, #ffffff);
@@ -445,16 +455,39 @@
 
 /* ── UX-1 P3.1 anchored checkout (card t_34560e00) ───────────────────────
    >=1100px + `ux1_anchored_checkout` (default ON wide) + online: 60/40
-   catalog/cart split. bp-main/bp-aside go display:contents so the leaf
-   blocks place directly on the root grid; the root is viewport-height
-   bound, the cart box scrolls internally, and the totals + TAKE PAYMENT
-   row is the last cart-column row — pinned visible by construction, no
-   sticky => no layout shift. Below 1100px (and offline) nothing changes:
-   the flag never engages, the classic stacked layout renders untouched. */
+   catalog/cart split. The bp-col* wrappers are display:contents in the
+   stacked layout (zero change) and become real flex columns here, so each
+   column sizes INDEPENDENTLY — the shared-grid-rows variant starved the
+   cart track and painted rows over each other. Root is viewport-height
+   bound; cart + products scroll internally; totals + TAKE PAYMENT are the
+   last cart-column row — pinned visible by construction, no sticky => no
+   layout shift. Below 1100px (and offline) nothing changes. */
 .bp-root--anchored {
+  align-items: stretch; /* the base .bp-root sets start — items must fill
+                           their tracks or every column sizes to content */
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); /* the 60/40 split */
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-  height: calc(100vh - 148px); /* shell header + keycap footer + root padding */
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Viewport budget, measured on the live shell: 191px of chrome above the
+     root (shell header + landing band) and ~137px below/beside it (panel +
+     content padding + keycap legend footer). 328 total — the root fills
+     exactly the space between them, so totals + TAKE PAYMENT are visible
+     with NO page scroll. min-height keeps the grid coherent if the chrome
+     ever changes; overflow-y is the graceful-degradation valve. */
+  height: calc(100vh - 308px);
+  min-height: 434px;
+  overflow: hidden;
+}
+
+/* Anchored chrome reclaim: the landing panel + shell content bottom padding
+   exists for the stacked scroll layout; anchored fits the viewport exactly,
+   so it gives those 20px back to the root (scoped via :has, stacked pages
+   unaffected). */
+.bp-landing__panel:has(.bp-root--anchored) {
+  padding-bottom: 8px;
+}
+
+.bp-shell__content:has(.bp-root--anchored) {
+  padding-bottom: 8px;
 }
 
 .bp-root--anchored > .bp-main,
@@ -462,59 +495,92 @@
   display: contents;
 }
 
+.bp-root--anchored .bp-colL {
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  grid-column: 1;
+  min-height: 0;
+  gap: 8px;
+}
+
+.bp-root--anchored .bp-colC {
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  grid-column: 2;
+  min-height: 0;
+  gap: 8px;
+}
+
+.bp-root--anchored .bp-colB {
+  display: flex;
+  flex-direction: column;
+  grid-row: 3;
+  grid-column: 1;
+  min-height: 0;
+  gap: 8px;
+}
+
 .bp-root--anchored > .bp-main > .bp-draftnote {
   grid-column: 1 / -1;
   grid-row: 1;
 }
 
-.bp-root--anchored > .bp-main > .bp-entry {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.bp-root--anchored > .bp-main > .bp-products {
-  grid-column: 1;
-  grid-row: 3;
-  overflow-y: auto;
+.bp-root--anchored .bp-products {
+  flex: 1;
   min-height: 0;
-}
-
-.bp-root--anchored > .bp-main > .bp-cartbox {
-  grid-column: 2;
-  grid-row: 3;
   overflow-y: auto;
-  min-height: 0;
 }
 
-.bp-root--anchored > .bp-main > .bp-undostrip {
-  grid-column: 2;
-  grid-row: 4;
-}
-
-.bp-root--anchored > .bp-main > .bp-cartactions {
-  grid-column: 2;
-  grid-row: 5;
+.bp-root--anchored .bp-cartbox {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
 }
 
 .bp-root--anchored > .bp-aside > .bp-totalbox {
+  grid-row: 3;
   grid-column: 2;
-  grid-row: 6;
 }
 
-.bp-root--anchored > .bp-aside > [data-testid="outbox-panel"] {
-  grid-column: 1;
-  grid-row: 4;
+/* Anchored right column budget: the secondary actions must NOT stack one
+   per row. Three-up grid with the inline min-widths relaxed; 44px height
+   floors are untouched (widths may shrink, heights may not). */
+.bp-root--anchored .bp-cartactions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.bp-root--anchored > .bp-aside > .bp-zlink {
-  grid-column: 1;
-  grid-row: 5;
-  justify-self: end;
+.bp-root--anchored .bp-cartactions .astryx-button,
+.bp-root--anchored .bp-cartactions button {
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.15;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
-.bp-root--anchored > .bp-aside > .bp-tenderscroll {
-  grid-column: 1;
-  grid-row: 6;
+/* Vertical budget: the totals card gives back air (the 72px CTA and every
+   figure stay; only padding relaxes) and the tender note scrolls, so the
+   bottom band stays compact and the cart keeps a real row at 800px-tall
+   windows. Padding only — no touch floor shrinks. */
+.bp-root--anchored .bp-totalbox {
+  padding: 6px 10px;
+  gap: 0;
+}
+
+.bp-root--anchored .bp-trow {
+  font-size: 14px;
+  line-height: 1.35;
+  padding-block: 1px;
+}
+
+.bp-root--anchored .bp-tenderscroll {
+  max-height: 96px;
+  overflow-y: auto;
 }
 
 /* the fallback toggle — 44px target, quiet by design */

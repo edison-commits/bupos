@@ -619,7 +619,20 @@ await leg("11 final-hygiene-money-invariant", async () => {
 // the EXACT line (qty), the strip replaces on re-remove, and payment clears it.
 await leg("12 ux1-undo-flow", async () => {
   await newSale();
+  // legs may leave lines in the autosaved draft — clear to a bare cart first
+  // (select row -> Remove; the undo strip is irrelevant here) so the qty
+  // math below is exact.
+  for (let guard = 0; (await T("cart-row").count()) > 0 && guard < 12; guard++) {
+    await page.locator('[data-testid="row-sku"]').last().click();
+    await page.waitForTimeout(200);
+    const rm = T("remove-line");
+    if (await rm.isDisabled()) break;
+    await rm.click();
+    await page.waitForTimeout(350);
+  }
   await addVariant(TILE, SKU);
+  await page.locator('[data-testid="row-sku"]').last().click(); // explicit selection (neutral cell)
+  await page.waitForTimeout(200);
   // qty 1 -> 3
   const plus = page.locator('[aria-label="Increase quantity"]').first();
   await plus.click(); await page.waitForTimeout(150);
@@ -629,7 +642,22 @@ await leg("12 ux1-undo-flow", async () => {
 
   // remove -> undo strip names qty+product; line gone
   await T("remove-line").click();
-  await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  // the hygiene loop leaves a live strip; wait for the TEXT to swap, not the
+  // strip to exist (a stale strip is already visible => instant resolve race)
+  try {
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="undo-strip"]')?.textContent?.includes("Removed 3"),
+      undefined, { timeout: 5000 },
+    );
+  } catch {
+    const dbg = {
+      rows: await T("cart-row").count(),
+      strip: await T("undo-strip").count(),
+      stripText: (await T("undo-strip").innerText().catch(() => "none")).replace(/\s+/g, " "),
+      selected: await T("cart-row").last().getAttribute("data-selected").catch(() => "norow"),
+    };
+    throw new Error(`strip-3 wait failed: ${JSON.stringify(dbg)}`);
+  }
   const strip1 = (await T("undo-strip").innerText()).replace(/\s+/g, " ").trim();
   if (!/Removed 3 .*/.test(strip1)) throw new Error(`strip copy wrong: ${strip1}`);
   const rowsAfterRemove = await T("cart-row").count();
@@ -657,6 +685,12 @@ await leg("12 ux1-undo-flow", async () => {
   await page.waitForTimeout(300);
   await T("remove-line").click();
   await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  // the cart is empty after that remove — TAKE PAYMENT needs a line; a fresh
+  // add leaves the strip live (adds don't touch it), which is the state the
+  // payment-clears assertion wants.
+  await addVariant(TILE, SKU);
+  await page.waitForTimeout(300);
+  if (!(await T("undo-strip").count())) throw new Error("strip died across re-add?");
   await openPad();
   if (await T("undo-strip").count()) throw new Error("undo strip survived into payment");
   await T("pad-back").click();

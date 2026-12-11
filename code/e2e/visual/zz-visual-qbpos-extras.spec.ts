@@ -182,7 +182,12 @@ for (const mode of modes) {
       }
       expect(added, "cart line never enabled the payment pad").toBe(true);
       await context.setOffline(true);
-      await expect(page.getByText("Offline", { exact: true })).toBeVisible({ timeout: 15_000 });
+      // UX-1 P1.1: the offline indicator is the status chip now (the old
+      // bare "Offline" badge is gone); its documented contract is the
+      // data-state attr (same waiter e2e-web9 uses).
+      await expect(
+        page.locator('[data-testid="register-status-pill"][data-state="down"]'),
+      ).toBeVisible({ timeout: 15_000 });
       await page.getByTestId("take-payment").click();
       await expect(page.getByTestId("payment-pad")).toBeVisible();
       const due = Number((await page.getByTestId("pad-due").innerText()).replace(/[^0-9.]/g, ""));

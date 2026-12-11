@@ -24,7 +24,7 @@
  * registered, so it applies); the commit-side consumption check stays WEB-6.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
@@ -415,16 +415,24 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // effect (pre-paint) — no mount-time reflow, no CLS.
   const [anchoredOn, setAnchoredOn] = useState(false);
   const [wideViewport, setWideViewport] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1100px)");
+  // useLayoutEffect: the flag must resolve BEFORE first paint — as a plain
+  // effect it flipped after paint and cost a measurable layout shift on load
+  // (CLS audit: 0.178 vs 0.153 stacked baseline; layout effect => parity).
+  useLayoutEffect(() => {
+    // Wide = >=1100px wide AND >=768px tall: the anchored chrome (scan row +
+    // cart + actions + pinned totals, all with untouched 44/72px floors) needs
+    // ~760px of viewport height; below that (e.g. the 1280x720 kiosk class)
+    // the proven stacked layout stays — the kiosk contract is respected by
+    // the same media query, not a special case.
+    const wide = window.matchMedia("(min-width: 1100px) and (min-height: 768px)");
     const resolve = () => {
       const stored = window.localStorage.getItem("ux1_anchored_checkout");
-      setWideViewport(mq.matches);
-      setAnchoredOn(stored ? stored === "on" : mq.matches);
+      setWideViewport(wide.matches);
+      setAnchoredOn(stored ? stored === "on" : wide.matches);
     };
     resolve();
-    mq.addEventListener("change", resolve);
-    return () => mq.removeEventListener("change", resolve);
+    wide.addEventListener("change", resolve);
+    return () => wide.removeEventListener("change", resolve);
   }, []);
   const toggleAnchored = useCallback(() => {
     const next = !anchoredOn;
@@ -462,6 +470,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           </div>
         )}
 
+        <div className="bp-colL">
         <div className="bp-entry">
           <div ref={scanEntryRef} data-testid="scan-entry">
             <div className="bp-label">Scan barcode or enter SKU</div>
@@ -550,6 +559,9 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           </div>
         </div>
 
+        </div>
+
+        <div className="bp-colC">
         <div className="bp-cartbox" data-testid="cart-box">
           {anchored && (
             <button
@@ -671,6 +683,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           </BpButton>
           {renderActionsDisabled("Reprint receipt", "(WEB-6)")}
         </div>
+        </div>
       </div>
 
       {/* ── Right: totals + tender strip skeleton ─────────────────────────── */}
@@ -729,6 +742,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         {/* WEB-9 (t_02cbceea): operator-visible offline outbox — queue depth,
             held/poison entries, sync-now. Lives above the tender strip; the
             40px collapsed strip keeps the WEB-5 sell geometry intact. */}
+        <div className="bp-colB">
         <OutboxPanel />
 
         {/* OFF-3: Z draft entry — sits under the outbox strip, same
@@ -757,6 +771,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             manager approvals queue and replay on reconnect — approvals use the
             rules cached at session start and never apply stale ones (ADR-0003).
           </p>
+        </div>
         </div>
       </div>
 

@@ -1,0 +1,25 @@
+  ✓  88 [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:237:9 › qbpos peripheral evidence — light › customer display (idle) light (qbpos) (retry #1) (788ms)
+  ✓  89 [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:147:9 › qbpos peripheral evidence — dark › z-draft panel dark (qbpos) (retry #1) (2.2s)
+  ✓  90 [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:158:9 › qbpos peripheral evidence — dark › outbox row (offline queued sale) dark (qbpos) (retry #1) (6.4s)
+  ✓  91 [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:210:9 › qbpos peripheral evidence — dark › error boundary dark (qbpos) (retry #1) (523ms)
+  ✓  92 [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:237:9 › qbpos peripheral evidence — dark › customer display (idle) dark (qbpos) (retry #1) (759ms)
+
+
+  1) [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:147:9 › qbpos peripheral evidence — light › z-draft panel light (qbpos) 
+
+    [31mTest timeout of 180000ms exceeded.[39m
+
+    Error Context: test-results/visual/zz-visual-qbpos-extras-qbp-81c0d--z-draft-panel-light-qbpos--chromium-kiosk/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/visual/zz-visual-qbpos-extras-qbp-81c0d--z-draft-panel-light-qbpos--chromium-kiosk/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/visual/zz-visual-qbpos-extras-qbp-81c0d--z-draft-panel-light-qbpos--chromium-kiosk/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 flaky
+    [chromium-kiosk] › e2e/visual/zz-visual-qbpos-extras.spec.ts:147:9 › qbpos peripheral evidence — light › z-draft panel light (qbpos) 
+  83 passed (5.6m)
+CHECK3_RC=0

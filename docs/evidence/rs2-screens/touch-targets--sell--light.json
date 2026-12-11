@@ -52,9 +52,9 @@
     "violation": null
    },
    {
-    "selector": "button",
+    "selector": "button[data-testid=remove-line]",
     "label": "Remove selected line",
-    "w": 172,
+    "w": 170,
     "h": 64,
     "violation": null
    },
@@ -97,7 +97,7 @@
     "selector": "button[data-testid=take-payment]",
     "label": "Take payment",
     "w": 376,
-    "h": 64,
+    "h": 72,
     "violation": null
    },
    {

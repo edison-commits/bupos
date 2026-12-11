@@ -1,0 +1,13 @@
+UX-1 final gates (t_34560e00) — final tree, 2026-12-11
+vitest           : 131 files / 2100 tests passed (rc0)
+eslint           : clean
+tsc --noEmit     : clean
+npm run check:all: rc0 (prod-drift check self-test only, no PROD_DATABASE_URL)
+next build       : rc0 (visual-server shell env; Node 26 --env-file quirk)
+e2e-web9         : 13/13 legs rc0 (see e2e-web9-final.log) incl new 12 ux1-undo-flow
+visual mint      : see visual-mint.log (final-tree re-mint)
+layout assert    : LAYOUT-OK @1280x800 anchored (no overlap; pay above fold; hit-tests pass)
+pay floor        : TAKE PAYMENT computed height 72px (astra class consumption documented)
+visual check (final) : rc0 — 83 passed / 1 flaky-recovered / 5.6m (check3.tail; server wedge postscript in evidence doc)
+vitest (re-run final): 131 files / 2100 tests rc0; tsc rc0; eslint rc0 (14:22)
+zz-extras locator    : stale pre-UX1 Offline exact-text -> register-status-pill[data-state=down]

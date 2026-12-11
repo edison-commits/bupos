@@ -1,0 +1,4 @@
+UX-1 P3 CLS audit (t_34560e00) — 2026-12-11, final build
+anchored 1280x800 : load 0.0236; +0.000 from add/remove/undo; +0.000 across anchored->stacked->anchored toggle
+stacked  1280x720 : load 0.1532 (baseline; same build, kiosk shape)
+conclusion: anchored layout adds no layout shift; toggle is shift-free.

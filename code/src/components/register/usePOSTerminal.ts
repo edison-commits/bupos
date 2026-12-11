@@ -268,9 +268,10 @@ export function usePOSTerminal({
   // updaters; the React state mirrors it post-commit for the strip render.
   const [undo, setUndo] = useState<UndoState>(initialUndoState);
   const undoRef = useRef<UndoState>(initialUndoState);
-  const pendingUndoRef = useRef<UndoState | null>(null);
+  const undoCommittedRef = useRef<UndoState>(undoRef.current);
   const commitUndo = useCallback((u: UndoState) => {
     undoRef.current = u;
+    undoCommittedRef.current = u;
     setUndo(u);
   }, []);
 
@@ -726,26 +727,30 @@ export function usePOSTerminal({
   // captured line is EXACT (id/qty/modifiers/discount) and is restored at
   // its original index by applyUndo.
   const handleRemoveItemDirect = useCallback((lineItemId: string) => {
-    let nextUndo: UndoState | null = null;
     setCart((prev) => {
       const res = removeLineWithUndo(prev, undoRef.current, lineItemId, Date.now());
       if (!res.removed) return prev;
       logEvent("item_removed", prev.id, { line_item_id: lineItemId, reason_code: "remove", note: "undoable" });
-      nextUndo = res.undo;
       undoRef.current = res.undo; // synchronous mirror for chained updaters
       return res.cart;
     });
-    // React state mirrors the ref after the updater ran (same tick batch).
-    if (nextUndo) pendingUndoRef.current = nextUndo;
+    // The undo state itself is published by the layout effect below — it is
+    // NOT safe to touch React state from in here, and the updater may run
+    // lazily (queued behind other setCart updates), so any "read the result
+    // right after dispatch" scheme silently drops the strip. Learned via
+    // e2e leg 12: strip appeared once, then never again once the updater
+    // stopped running eagerly.
   }, [logEvent]);
 
-  const pendingUndoFlushRef = useRef(false);
+  // Publish undoRef -> React state whenever a mutator moved it inside a
+  // setCart updater. Dep-free by design (must run after EVERY commit that
+  // may have moved the ref); the identity check makes it a no-op when
+  // nothing changed, so no update chain is possible.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (pendingUndoRef.current && !pendingUndoFlushRef.current) {
-      pendingUndoFlushRef.current = true;
-      const u = pendingUndoRef.current;
-      pendingUndoRef.current = null;
-      commitUndo(u);
+    if (undoRef.current !== undoCommittedRef.current) {
+      undoCommittedRef.current = undoRef.current;
+      setUndo(undoRef.current);
     }
   });
 
@@ -763,8 +768,8 @@ export function usePOSTerminal({
       price: entry.line.unitPrice.toFixed(2),
       note: "undo-remove",
     });
-    pendingUndoRef.current = { entry: null };
-  }, [logEvent]);
+    commitUndo({ entry: null });
+  }, [logEvent, commitUndo]);
 
   const handleSetDiscount = useCallback((amount: number) => {
     setCart((prev) => {

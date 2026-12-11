@@ -4,7 +4,7 @@
   "branch": "web-register/web9-offline-resilience",
   "server": "next start (prod build) :54332; lifecycle + client offline driven in-process",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-12-09 07:52:07",
+  "runStart": "2026-12-11 19:28:03",
   "cutWindow": {
     "a": "legs 02+03 — kill after local-ack; reconnect auto-replay lands ONE tx; key singleton; SUM=grand; panel returns to rest",
     "b": "leg 05 — kill mid-replay; converge to exactly one completed tx; no partial tender rows; no duplicate",
@@ -12,6 +12,7 @@
   },
   "poison": "leg 09 — 3 network-shaped failures ⇒ attempts=3 ∧ held=true; HELD badge + entry error operator-visible; release drains to exactly ONE completed tx (dup instances=1)",
   "degraded": "leg 10 — storage-degraded + offline ⇒ commit refused loudly (sell-error names degraded storage, no receipt, queue stays empty)",
+  "undo": "leg 12 — UX-1 remove-then-undo: strip names qty+product; undo restores the EXACT line (qty 3); rapid cycles keep one strip; payment clears it",
   "legs": [
     {
       "name": "00 reset-and-seed",
@@ -22,15 +23,15 @@
           "pending": 0,
           "held": 0
         },
-        "runStart": "2026-12-09 07:52:07"
+        "runStart": "2026-12-11 19:28:03"
       }
     },
     {
       "name": "01 online-baseline-sale",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:1f7c5b38-595c-4fb3-b699-18e614137e7a",
-        "txId": "032c3257-5909-45d1-96fa-2386a2119566",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:fa75da13-f038-4063-9b45-ccb08ea0cefe",
+        "txId": "df8a5223-173e-42dd-933d-3e76c66c4d8e",
         "grand": "27.18",
         "changeDue": "0.00",
         "tenderRows": "1",
@@ -42,7 +43,7 @@
       "name": "02 cut-a-offline-sale-queued",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:089bdf93-1136-442d-8dc9-680c7fc56a4e",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:aef923be-4fdf-427a-a148-88904614c114",
         "attempts": 0,
         "receiptTotal": "$27.18",
         "panelPending": 1,
@@ -53,8 +54,8 @@
       "name": "03 cut-a-replay-commits-once",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:089bdf93-1136-442d-8dc9-680c7fc56a4e",
-        "txId": "241aabe6-36cc-4a09-a16f-bb4d2b32025e",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:aef923be-4fdf-427a-a148-88904614c114",
+        "txId": "4b7ebfbf-e918-4d4a-bb52-5afc0bd571aa",
         "grand": "27.18",
         "sum": "27.18",
         "status": "completed",
@@ -70,16 +71,16 @@
       "details": {
         "rows": 1,
         "parity": "type+amount+metadata-keys identical; change_due equal",
-        "onlineTx": "032c3257-5909-45d1-96fa-2386a2119566",
-        "replayedTx": "241aabe6-36cc-4a09-a16f-bb4d2b32025e"
+        "onlineTx": "df8a5223-173e-42dd-933d-3e76c66c4d8e",
+        "replayedTx": "4b7ebfbf-e918-4d4a-bb52-5afc0bd571aa"
       }
     },
     {
       "name": "05 cut-b-mid-replay-idempotent",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:fabc09f8-afa1-4a88-b061-ff5b3d196497",
-        "txId": "898915ec-e856-4f51-addb-6a818b826fab",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:f6bf43aa-8e3b-41cd-94ad-bb77f55b7dbc",
+        "txId": "45fad2ec-6616-4ae0-af8b-f9f93bd96295",
         "tenderRows": 1,
         "txDelta": 1,
         "grand": "27.18",
@@ -100,7 +101,7 @@
       "name": "07 offline-card-slip-gate",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:e9a3463a-7d9b-4343-8807-5bb8473ae63d",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:fdb039b9-aad9-474a-890f-38e44d2fe6c5",
         "slip": "SBX-E2E-0917",
         "due": 27.18,
         "refusal": "Slip reference required — enter the terminal slip's referenc",
@@ -111,8 +112,8 @@
       "name": "08 card-replay-terminal-ref",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:e9a3463a-7d9b-4343-8807-5bb8473ae63d",
-        "txId": "76f77df6-be18-4f84-be3c-e74ec4eec536",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:fdb039b9-aad9-474a-890f-38e44d2fe6c5",
+        "txId": "12db7ff1-0b40-43d3-9a02-099e5f95d114",
         "terminal_ref": "SBX-E2E-0917",
         "tenderRow": "card 27.18"
       }
@@ -121,10 +122,10 @@
       "name": "09 poison-hold-then-drain",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:4e6b2c58-e77e-4ee0-9169-a152ab176bd9",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:10bea12a-e2df-4158-a5a0-8ea49268ccf9",
         "attemptsToHold": 3,
         "heldBadgeWhileHeld": true,
-        "drainTx": "213caf48-f25a-4b1f-bb8e-0b917634b8aa",
+        "drainTx": "6443f333-f885-4a23-be21-5a813f094934",
         "delta": 1,
         "dupInstances": 1,
         "heldAfterDrain": 0
@@ -151,10 +152,20 @@
         "foreignRows": 0,
         "consoleErrors": 44
       }
+    },
+    {
+      "name": "12 ux1-undo-flow",
+      "ok": true,
+      "details": {
+        "strip1": "Removed 3 × Classic Crew Tee Undo",
+        "rowsAfterRemove": 0,
+        "restoredQty": 3,
+        "rowsEnd": 1
+      }
     }
   ],
-  "passed": 12,
-  "total": 12,
+  "passed": 13,
+  "total": 13,
   "consoleErrors": [
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
@@ -196,6 +207,19 @@
     "Failed to load resource: net::ERR_CONNECTION_REFUSED",
     "Failed to load resource: net::ERR_CONNECTION_REFUSED",
     "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
