@@ -442,3 +442,103 @@
   cursor: pointer;
   font-size: var(--text-label-size, 13px);
 }
+
+/* ── UX-1 P3.1 anchored checkout (card t_34560e00) ───────────────────────
+   >=1100px + `ux1_anchored_checkout` (default ON wide) + online: 60/40
+   catalog/cart split. bp-main/bp-aside go display:contents so the leaf
+   blocks place directly on the root grid; the root is viewport-height
+   bound, the cart box scrolls internally, and the totals + TAKE PAYMENT
+   row is the last cart-column row — pinned visible by construction, no
+   sticky => no layout shift. Below 1100px (and offline) nothing changes:
+   the flag never engages, the classic stacked layout renders untouched. */
+.bp-root--anchored {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); /* the 60/40 split */
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  height: calc(100vh - 148px); /* shell header + keycap footer + root padding */
+}
+
+.bp-root--anchored > .bp-main,
+.bp-root--anchored > .bp-aside {
+  display: contents;
+}
+
+.bp-root--anchored > .bp-main > .bp-draftnote {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.bp-root--anchored > .bp-main > .bp-entry {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.bp-root--anchored > .bp-main > .bp-products {
+  grid-column: 1;
+  grid-row: 3;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.bp-root--anchored > .bp-main > .bp-cartbox {
+  grid-column: 2;
+  grid-row: 3;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.bp-root--anchored > .bp-main > .bp-undostrip {
+  grid-column: 2;
+  grid-row: 4;
+}
+
+.bp-root--anchored > .bp-main > .bp-cartactions {
+  grid-column: 2;
+  grid-row: 5;
+}
+
+.bp-root--anchored > .bp-aside > .bp-totalbox {
+  grid-column: 2;
+  grid-row: 6;
+}
+
+.bp-root--anchored > .bp-aside > [data-testid="outbox-panel"] {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.bp-root--anchored > .bp-aside > .bp-zlink {
+  grid-column: 1;
+  grid-row: 5;
+  justify-self: end;
+}
+
+.bp-root--anchored > .bp-aside > .bp-tenderscroll {
+  grid-column: 1;
+  grid-row: 6;
+}
+
+/* the fallback toggle — 44px target, quiet by design */
+.bp-layouttoggle {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-emphasized, #b7c1cf);
+  border-radius: var(--radius-element, 8px);
+  background: transparent;
+  color: var(--color-text-secondary, #5b6472);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bp-layouttoggle--cart {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  min-height: 32px;
+}
+
+.bp-root--anchored .bp-cartbox {
+  position: relative; /* anchor for the in-cart toggle */
+}

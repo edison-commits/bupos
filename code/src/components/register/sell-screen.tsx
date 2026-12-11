@@ -47,6 +47,7 @@ import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
 import { lineDiscountAmount } from "@/lib/cart/cart";
 import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
+import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
 import { formatCurrency } from "@/lib/format";
 
 import "./sell-screen.css";
@@ -165,6 +166,20 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     const t = setTimeout(() => setUndoTick((x) => x + 1), wait);
     return () => clearTimeout(t);
   }, [undoEntry]);
+  // UX-1 P3.2: the header Manager menu (manager/owner only) opens this
+  // panel over a window CustomEvent — the menu lives in the shell, the
+  // panel state lives here. Both entries land on the same OFF-3 surface
+  // (it IS the recon gate); the event names are the seam.
+  useEffect(() => {
+    const open = () => setShowZDraft(true);
+    window.addEventListener(MANAGER_OPEN_ZDRAFT_EVENT, open);
+    window.addEventListener(MANAGER_OPEN_EOD_EVENT, open);
+    return () => {
+      window.removeEventListener(MANAGER_OPEN_ZDRAFT_EVENT, open);
+      window.removeEventListener(MANAGER_OPEN_EOD_EVENT, open);
+    };
+  }, []);
+
   const liveUndoEntry = useMemo<UndoEntry | null>(() => {
     void undoTick;
     if (!undoEntry) return null;
@@ -392,6 +407,33 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     handleUpdateQuantity(lineId, qty - 1);
   };
 
+  // ── UX-1 P3.1: anchored checkout flag (card t_34560e00) ─────────────────
+  // `ux1_anchored_checkout` in localStorage: 'on' | 'off'; UNSET means the
+  // default — ON at >=1100px, stacked below (which is also the kiosk shape,
+  // so the kiosk contract is respected by the same media query). The initial
+  // render is the classic stacked layout and the flag resolves in a layout
+  // effect (pre-paint) — no mount-time reflow, no CLS.
+  const [anchoredOn, setAnchoredOn] = useState(false);
+  const [wideViewport, setWideViewport] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1100px)");
+    const resolve = () => {
+      const stored = window.localStorage.getItem("ux1_anchored_checkout");
+      setWideViewport(mq.matches);
+      setAnchoredOn(stored ? stored === "on" : mq.matches);
+    };
+    resolve();
+    mq.addEventListener("change", resolve);
+    return () => mq.removeEventListener("change", resolve);
+  }, []);
+  const toggleAnchored = useCallback(() => {
+    const next = !anchoredOn;
+    window.localStorage.setItem("ux1_anchored_checkout", next ? "on" : "off");
+    setAnchoredOn(next);
+  }, [anchoredOn]);
+  // Offline keeps its own right-column contract (the queue panel owns it).
+  const anchored = anchoredOn && isOnline;
+
   const renderActionsDisabled = (label: string, reason: string): ReactNode => (
     <BpButton label={label} variant="secondary" isDisabled data-testid={`action-${label.toLowerCase().replace(/\s+/g, "-")}`}>
       <span>
@@ -401,7 +443,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   );
 
   return (
-    <div className="bp-root" data-testid="sell-root">
+    <div className={`bp-root${anchored ? " bp-root--anchored" : ""}`} data-testid="sell-root" data-anchored={anchored ? "true" : "false"}>
       {/* ── Left: entry / products / cart ─────────────────────────────────── */}
       <div className="bp-main">
         {restorableDraft && (
@@ -509,6 +551,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         </div>
 
         <div className="bp-cartbox" data-testid="cart-box">
+          {anchored && (
+            <button
+              type="button"
+              className="bp-layouttoggle bp-layouttoggle--cart"
+              onClick={toggleAnchored}
+              data-testid="anchored-toggle-cart"
+              aria-pressed={anchored}
+            >
+              Stacked layout
+            </button>
+          )}
           <div className="bp-cartcols bp-carthead">
             <span>QTY</span>
             <span>SKU</span>
@@ -622,6 +675,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
 
       {/* ── Right: totals + tender strip skeleton ─────────────────────────── */}
       <div className="bp-aside" data-testid="aside">
+        {!anchored && wideViewport && (
+          <button
+            type="button"
+            className="bp-layouttoggle"
+            onClick={toggleAnchored}
+            data-testid="anchored-toggle"
+            aria-pressed={anchored}
+          >
+            Anchored layout
+          </button>
+        )}
         <div className="bp-totalbox">
           <div className="bp-trow">
             <span>Subtotal</span>
@@ -672,17 +736,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         {/* OFF-3 / UX-1 P3.2: the in-column Z draft entry stays for the
             cashier view; manager/owner reach it from the header Manager menu
             (manager-menu.tsx) — one home per flow. */}
-        <div style={{ marginTop: 2, textAlign: "right" }}>
+        {(employee.roleKey !== "manager" && employee.roleKey !== "owner") && <div style={{ marginTop: 2, textAlign: "right" }}>
           <button
             type="button"
             onClick={() => setShowZDraft(true)}
             data-testid="z-draft-open"
-            className="bp-link"
+            className="bp-link bp-zlink"
             style={{ background: "none", border: "none", padding: "0 4px", margin: "-9px 0", minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer", font: "inherit", fontSize: "var(--text-label-size)" }}
           >
             Z DRAFT / EOD RECON
           </button>
-        </div>
+        </div>}
 
         <div className="bp-tenderscroll" data-testid="tender-strip">
           <div className="bp-label">TENDER — PAYMENT PAD</div>

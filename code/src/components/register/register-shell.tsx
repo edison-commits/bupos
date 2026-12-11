@@ -27,6 +27,7 @@ export default function RegisterShell({
   sessionKey,
   contextLine,
   probeForce,
+  managerSlot,
 }: {
   children: ReactNode;
   /** Register session id — presence arms the storage probe (session-open assertion). */
@@ -35,6 +36,8 @@ export default function RegisterShell({
   contextLine?: string;
   /** Force the probe's unavailable branch (storage lab fixture only). */
   probeForce?: boolean;
+  /** UX-1 P3.2: role-gated header slot (ManagerMenu island; page passes it). */
+  managerSlot?: ReactNode;
 }) {
   return (
     <StorageProbeProvider sessionKey={sessionKey} forceUnavailable={probeForce}>
@@ -45,6 +48,7 @@ export default function RegisterShell({
             {contextLine ? <span className="bp-shell__context">{contextLine}</span> : null}
           </div>
           <div className="bp-shell__header-right">
+            {managerSlot}
             <RegisterStatusPill />
             <ShellClock />
           </div>

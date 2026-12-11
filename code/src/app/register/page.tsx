@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import RegisterShell from "@/components/register/register-shell";
 import { RoleLanding } from "@/components/register/role-landing";
 import { SellScreen } from "@/components/register/sell-screen";
+import { ManagerMenu } from "@/components/register/manager-menu";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
@@ -165,6 +166,7 @@ export default async function RegisterPage({
       sessionKey={session?.session.id}
       contextLine={contextLine}
       probeForce={params.probe_force === "1"}
+      managerSlot={session ? <ManagerMenu roleKey={session.employee.roleKey} /> : undefined}
     >
       {/*
         Sets the CLIENT default timezone to the org's value DURING render so
