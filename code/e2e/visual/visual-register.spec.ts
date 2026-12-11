@@ -161,7 +161,12 @@ for (const mode of modes) {
       // is the admin app-nav surface; the ADR-0002 register offline shell is
       // OFF-lane work, not RS-1)
       await context.setOffline(true);
-      await expect(page.getByText("Offline", { exact: true })).toBeVisible({ timeout: 15_000 });
+      // UX-1 (t_34560e00): the status chip's state contract is data-state —
+      // the label gained a queue suffix ("Offline · n queued") and a state
+      // glyph, so the exact-text probe became the state attribute.
+      await expect(
+        page.locator('[data-testid="register-status-pill"][data-state="down"]'),
+      ).toBeVisible({ timeout: 15_000 });
       await expect(page).toHaveScreenshot(`sell-offline--${mode}${sfx}.png`, {
         mask: clockMask(page),
       });

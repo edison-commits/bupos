@@ -342,33 +342,52 @@ export function StorageProbeProvider({
   return <StorageProbeContext.Provider value={value}>{children}</StorageProbeContext.Provider>;
 }
 
+
 /**
- * Operator-facing degraded banner (ADR-0002 rule 1: "operator-visible
- * degraded-mode banner, never a background recreate"). Renders nothing while
- * the probe is ok/idle; announces degraded state politely when not.
+ * Actionable failure banner (UX-1 P1.1, card t_34560e00 — ADR-0002 rule 1
+ * "operator-visible degraded-mode banner, never a background recreate").
+ *
+ * UX-1 contract: the routine degraded read moved to the header status chip
+ * (`Sync delayed`); THIS banner survives only for the actionable hard
+ * failure — the local queue substrate itself is not trustworthy, so offline
+ * sales genuinely cannot be saved on this device. That is worth interrupting
+ * the cashier for; a persist-grant advisory is not. Dismissible per session
+ * (component state — a remount re-runs the probe and re-announces).
  */
 export function StorageDegradedBanner() {
-  const { state, reasons } = useStorageProbeResult();
-  if (state !== 'degraded' || reasons.length === 0) return null;
+  const probe = useStorageProbeResult();
+  const [dismissed, setDismissed] = useState(false);
+  const hardFailure = probe.state === 'degraded' && !outboxSubstrateOk(probe);
+  if (!hardFailure || dismissed || probe.reasons.length === 0) return null;
   return (
     <div
-      className="bp-storage-banner"
+      className="bp-storage-banner bp-storage-banner--actionable"
       role="status"
       aria-live="polite"
       data-testid="storage-degraded-banner"
       data-state="degraded"
     >
       <div className="bp-storage-banner__head">
-        <span className="bp-storage-banner__title">Register storage is degraded</span>
+        <span className="bp-storage-banner__title">
+          Offline sales can’t be saved on this device — notify a manager
+        </span>
         <span className="bp-storage-banner__sub">
-          Sales still commit to the server, but local offline drafts and the queue are not trustworthy until this is fixed.
+          Sales still commit to the server, but the local offline queue is not trustworthy until this is fixed.
         </span>
       </div>
       <ul className="bp-storage-banner__list">
-        {reasons.map((reason) => (
+        {probe.reasons.map((reason) => (
           <li key={reason}>{reason}</li>
         ))}
       </ul>
+      <button
+        type="button"
+        className="bp-storage-banner__dismiss"
+        onClick={() => setDismissed(true)}
+        data-testid="storage-banner-dismiss"
+      >
+        Dismiss
+      </button>
     </div>
   );
 }

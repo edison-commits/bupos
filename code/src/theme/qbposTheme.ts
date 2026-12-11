@@ -55,8 +55,12 @@ export const qbposTheme = defineTheme({
   extends: themes.neutral,
   tokens: {
     // ── Surfaces (light gray chrome field / white cards) ──────────────────
-    '--color-background-body': 'light-dark(#EEF1F5, #141C2B)',
-    '--color-background-card': 'light-dark(#FFFFFF, #1B2536)',
+    // UX-1 P1.5 (t_34560e00): flat semantic surface ramp — light canvas
+    // #F1F5F9 / dark canvas #0F172A, dark surface #1E293B (Codex set). The
+    // light card stays #FFFFFF; the light ink stays the QB navy (identity).
+    // Every pair re-asserted by the contrast suite.
+    '--color-background-body': 'light-dark(#F1F5F9, #0F172A)',
+    '--color-background-card': 'light-dark(#FFFFFF, #1E293B)',
     '--color-background-muted': 'light-dark(#E7EBF1, #232F44)',
     '--color-background-teal': 'light-dark(#D8E2F0, #2A3B55)', // band/chip surface
     // ── Brand / accent (QB v10 bright blue; AA-darkened, see header) ──────
@@ -64,7 +68,7 @@ export const qbposTheme = defineTheme({
     '--color-on-accent': 'light-dark(#FFFFFF, #0F1B30)',
     '--color-text-accent': 'light-dark(#2A6496, #9FC1EF)', // links
     // ── Text ──────────────────────────────────────────────────────────────
-    '--color-text-primary': 'light-dark(#1F3A5F, #EDF1F7)', // title navy ink
+    '--color-text-primary': 'light-dark(#1F3A5F, #F8FAFC)', // title navy ink; dark = UX-1 slate ink
     '--color-text-secondary': 'light-dark(#5B6472, #A9B6C9)',
     // DisabledOpacity composited to >= 4.5 on every register surface
     // (0.75 light — raised for the lighter ink; 0.55 dark — RS-1 pattern).

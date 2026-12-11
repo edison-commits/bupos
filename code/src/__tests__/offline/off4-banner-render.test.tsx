@@ -108,8 +108,32 @@ describe("OFF-4 degraded-storage banner stays the probe-failure surface", () => 
       </StorageProbeContext.Provider>,
     );
     expect(html).toContain('data-testid="storage-degraded-banner"');
-    expect(html).toContain("Register storage is degraded");
+    // UX-1 (t_34560e00): actionable-only copy — the routine degraded read
+    // moved to the header status chip; the banner survives for hard failures.
+    expect(html).toContain("Offline sales can’t be saved on this device");
+    expect(html).toContain("notify a manager");
     expect(html).toContain("op-log v3 shape");
+  });
+
+  it("UX-1: degraded-but-substrate-ok => NO banner (the status chip carries it)", () => {
+    const degradedOk: StorageProbeResult = {
+      state: "degraded",
+      reasons: ["Persistence not granted (advisory)"],
+      idbVersion: 4,
+      idbStores: ["pendingTransactions", "catalog", "cartDrafts", "ackedOps", "zMeta"],
+      persistSupported: true,
+      persistGranted: false,
+      quotaBytes: 1_000_000,
+      usageBytes: 1_000,
+      byOpTypeIndex: true,
+      projections: null,
+    };
+    const html = renderToStaticMarkup(
+      <StorageProbeContext.Provider value={{ ...degradedOk, recheck: () => {} }}>
+        <StorageDegradedBanner />
+      </StorageProbeContext.Provider>,
+    );
+    expect(html).not.toContain("storage-degraded-banner");
   });
 
   it("provider shell still mounts the degraded banner slot (idle renders nothing, no crash)", () => {

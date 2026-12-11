@@ -125,6 +125,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   const [pickerItem, setPickerItem] = useState<ProductGridItem | null>(null);
   const [scanText, setScanText] = useState("");
   const [filterText, setFilterText] = useState("");
+  // UX-1 P1.3 (t_34560e00) scan contract: the typed-SKU hint lives until the
+  // FIRST successful add this session; the not-found note clears on input.
+  const [scanHintDismissed, setScanHintDismissed] = useState(false);
+  const [scanNotFound, setScanNotFound] = useState(false);
+  const scanEntryRef = useRef<HTMLDivElement | null>(null);
   const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
   // OFF-2 (t_c83bcb8d): session-start cache of the approval matrix + version
   // stamp — same discipline as POSTerminal. /register mounts SellScreen, so
@@ -169,6 +174,37 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     return () => document.removeEventListener("keydown", h);
   }, [pickerItem]);
 
+  // UX-1 P1.3: the scan field owns focus on mount and after every add — but
+  // NEVER steals it from an active interaction: a open modal/picker/desk, a
+  // non-selling screen, or a populated/ocused filter box all win.
+  const refocusScan = useCallback(() => {
+    if (
+      pickerItem ||
+      voidState ||
+      lineDiscountLineId ||
+      approvalRequest ||
+      returnDeskOpen ||
+      showZDraft ||
+      screen !== "selling" ||
+      filterText.trim() !== ""
+    ) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      const filterEl = scanEntryRef.current?.parentElement?.querySelector<HTMLInputElement>('[data-testid="filter-box"] input, [data-testid="filter-box"]');
+      if (filterEl && (active === filterEl || filterEl.contains(active))) return;
+    }
+    const input = scanEntryRef.current?.querySelector<HTMLInputElement>('input');
+    input?.focus();
+  }, [pickerItem, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, screen, filterText]);
+
+  useEffect(() => {
+    refocusScan();
+    // mount-only: put the cashier straight on the scan field
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const selectedLine = useMemo(
     () => cart.items.find((i) => i.id === selectedLineId) ?? null,
     [cart.items, selectedLineId],
@@ -209,19 +245,23 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     (item: ProductGridItem) => {
       if (item.variants.length === 1) {
         handleAddItem(item.variants[0], item.product);
+        setScanHintDismissed(true);
+        refocusScan();
         return;
       }
       setPickerItem(item);
     },
-    [handleAddItem],
+    [handleAddItem, refocusScan],
   );
 
   const pickVariant = useCallback(
     (variant: ProductVariant, product: Product) => {
       handleAddItem(variant, product);
       setPickerItem(null);
+      setScanHintDismissed(true);
+      refocusScan();
     },
-    [handleAddItem],
+    [handleAddItem, refocusScan],
   );
 
   // Scan box: exact SKU / barcode match adds straight to the cart (the
@@ -243,12 +283,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     if (!q) return;
     const match = scanEntries.get(q);
     if (!match) {
-      setError(`No product found for barcode/SKU: ${scanText.trim()}`);
+      // UX-1 P1.3: not-found is an INLINE state beside the field (recovery
+      // copy, clears on the next keystroke) — no toast for a typo.
+      setScanNotFound(true);
       return;
     }
     handleAddItem(match.variant, match.product);
     setScanText("");
-  }, [scanText, scanEntries, handleAddItem, setError]);
+    setScanNotFound(false);
+    setScanHintDismissed(true);
+    refocusScan();
+  }, [scanText, scanEntries, handleAddItem, refocusScan]);
 
   // Line-discount confirm wrapper: mirror the hook's client-side threshold
   // gate so the component knows whether the confirm raised the approval pad
@@ -337,12 +382,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         )}
 
         <div className="bp-entry">
-          <div>
-            <div className="bp-label">Scan or type SKU</div>
+          <div ref={scanEntryRef} data-testid="scan-entry">
+            <div className="bp-label">Scan barcode or enter SKU</div>
             <BpTouchInput
-              label="Scan or type SKU"
+              label="Scan barcode or enter SKU"
               value={scanText}
-              onChange={setScanText}
+              onChange={(v: string) => {
+                setScanText(v);
+                if (v) setScanNotFound(false);
+              }}
               onEnter={handleScanEnter}
               placeholder=""
               size="lg"
@@ -351,6 +399,16 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
               controlClassName="bp-amountcontrol"
               data-testid="scan-box"
             />
+            {!scanHintDismissed && (
+              <div className="bp-scanhint" data-testid="scan-helper">
+                Press Enter to add a typed SKU
+              </div>
+            )}
+            {scanNotFound && (
+              <div className="bp-scannotfound" role="status" data-testid="scan-not-found">
+                SKU not found — check the number or search products
+              </div>
+            )}
           </div>
           <div>
             <div className="bp-label">FILTER PRODUCTS — optional; Enter adds the top hit</div>
@@ -530,11 +588,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             isDisabled={cart.items.length === 0 || !activeShift || processing}
             onClick={handleCheckout}
             className="bp-paybtn"
-            style={{ width: "100%", borderRadius: 4 }}
+            style={{ width: "100%", borderRadius: "var(--radius-element, 12px)" }}
             data-testid="take-payment"
           >
             <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-              <span style={{ fontSize: "var(--text-large-size)", fontWeight: "bold" }}>TAKE PAYMENT</span>
+              <span style={{ fontSize: "20px", fontWeight: 700 }}>TAKE PAYMENT</span>
               <span style={{ fontSize: "var(--text-label-size)" }}>
                 {cart.items.length === 0 ? "  — ring a sale first" : !activeShift ? "  — open a shift" : "  — payment pad"}
               </span>

@@ -56,6 +56,30 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+/* ── UX-1 P1.3 scan contract (card t_34560e00) ─────────────────────────── */
+/* typed-SKU hint: lives until the first successful add (session-scoped). */
+.bp-scanhint {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-supporting, #605e5c);
+}
+
+/* not-found: inline recovery copy beside the field; clears on next input. */
+.bp-scannotfound {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-error, #b3261e);
+}
+
+/* focus contract: 2px action-family ring, 2px offset, on the entry controls. */
+.bp-amountcontrol input:focus-visible,
+.bp-amountcontrol:focus-within {
+  outline: 2px solid var(--focus-ring-action, #2f6fd0);
+  outline-offset: 2px;
+}
 .bp-amountcontrol input {
   min-height: 48px;
 }

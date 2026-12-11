@@ -154,6 +154,29 @@
   --cd-glass-bg: light-dark(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
   --cd-accent-border: light-dark(rgba(20, 184, 166, 0.4), rgba(20, 184, 166, 0.4)); /* teal-500/40 */
   --cd-glow: light-dark(rgba(19, 78, 74, 0.3), rgba(19, 78, 74, 0.3)); /* teal-900/30 receipt wash */
+
+  /* ── UX-1 (card t_34560e00) P1 semantic status/action tokens ───────────
+     Register-wide contract (consensus: DeepSeek + Codex gpt-6.2-sol). The
+     status chip and the flat primary action are theme-independent SEMANTICS:
+     every variant re-pins these below if its identity needs different hues.
+     Light values are the card-spec hexes verbatim (AA verified: ok 6.03,
+     warn 5.47 on the chip bg; white on --action-primary 4.88). Dark values
+     are the slate-ramp reading on the #26334D chip fill (ok 7.15, warn 7.39;
+     white on the dark action 8.72) — every pair asserted by
+     src/__tests__/theme/register-token-contrast.test.ts (ux1 block). */
+  --status-ok-fg: light-dark(#1E6B3A, #8FD47E);
+  --status-warn-fg: light-dark(#8A5A00, #E2C286);
+  --status-down-fg: light-dark(#1F3A5F, #C7D8F2); /* offline: informational ink, never error red */
+  --status-chip-bg: light-dark(#F4F6F9, #26334D);
+  --status-chip-border: light-dark(#D6DCE5, #3D4C6B);
+  --action-primary: light-dark(#2F6FD0, #1E40AF);
+  --action-primary-fg: light-dark(#FFFFFF, #FFFFFF); /* label on the flat action, both modes */
+  --action-primary-hover: light-dark(#2A62B8, #1B3A9C);
+  --action-primary-pressed: light-dark(#24549F, #17338A);
+  /* Focus ring for the scan/entry contract: 2px ring, 2px offset (geometry
+     lives in sell-screen.css); the color is the action family so focus reads
+     as "the money path". 5.36/4.39 against the dark canvases. */
+  --focus-ring-action: light-dark(#2F6FD0, #5B8BE8);
 }
 
 /* Legacy frame for the astryx-lab old/new compare: pre-RS-1 light values,
@@ -343,13 +366,17 @@
 .bp-theme-qbpos {
   /* Brand: v10 bright blue; the reference #3B7DD8 is AA-darkened to #3774C9
      (white 4.66) — hover/pressed continue down the same hue, white >= 4.5. */
-  --bp-brand: light-dark(#3774C9, #82ADEA);
-  --bp-brandhover: light-dark(#326AB8, #93B2E0);
-  --bp-brandpressed: light-dark(#2C5FA6, #6B8FC7);
-  /* Glossy face: the light top stop of the primary-button gradient.
-     Reference #6FA8DC darkened to #5D92CE (white 3.25, AA-large on the 26px
-     bold labels); asserted --color-on-accent vs this stop at the 3.0 bar. */
-  --bp-btnface-hi: light-dark(#5D92CE, #8FB0E8);
+  /* UX-1 P1.2: the glossy gradient is RETIRED from the active set — the
+     primary action reads flat solid --action-primary. Token names stay (the
+     structure rules below keep compiling); the values collapse the former
+     #6FA8DC->#3B7DD8 ramp into the flat #2F6FD0 family (white 4.88 light /
+     8.72 dark). Hover/pressed continue down the same hue. */
+  --bp-brand: light-dark(#2F6FD0, #1E40AF);
+  --bp-brandhover: light-dark(#2A62B8, #1B3A9C);
+  --bp-brandpressed: light-dark(#24549F, #17338A);
+  /* Former gloss top stop; now the flat face itself (same value as the brand
+     stop -> the "gradient" renders as one solid). */
+  --bp-btnface-hi: light-dark(#2F6FD0, #1E40AF);
   /* Hero pill (ONE green accent): the register-landing "Sell" panel title —
      the action-group-header analog. Reference #7AB648/#6FA33A AA-darkened;
      white 3.28 / 3.76, asserted AA-large. Money/success semantics untouched. */
@@ -406,7 +433,8 @@
 
   /* Zebra row fill: the v10 list stripe (#FFFFFF rows are the card surface;
      the odd stripe is this token). No vertical gridlines anywhere. */
-  --bp-row-alt: light-dark(#EFF3F8, #1E2A40);
+  /* UX-1 P1.5: zebra stripe pinned to the card-spec #EFF3FA (was #EFF3F8). */
+  --bp-row-alt: light-dark(#EFF3FA, #1E2A40);
 
   /* Screen-requested aliases. */
   --color-card: var(--color-background-card);
@@ -470,17 +498,18 @@
    bupos/astryx rendering is untouched. Specificity mirrors the bp-controls
    WEB-3 bump convention where a stylex base rule must be beaten. */
 
-/* Glossy primary action: vertical gradient light-top -> brand -> pressed,
-   inset top highlight, per the v10 button read. Hover/pressed swap the deep
-   stop; the base color under the image keeps the Astryx disabled fade. */
+/* UX-1 P1.2: FLAT primary action — the former v10 gloss gradient renders as
+   one solid (--bp-btnface-hi == --bp-brand == --action-primary family), the
+   inset highlight is gone (decorative shadows off the payment path, P1.5).
+   Hover/pressed keep the same-token darker stops. */
 .bp-theme-qbpos .bp-button--accent:not(#\#):not(#\#):not(#\#) {
+  color: var(--action-primary-fg);
   background-image: linear-gradient(
     to bottom,
     var(--bp-btnface-hi),
     var(--bp-brand) 55%,
     var(--bp-brandpressed)
   );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .bp-theme-qbpos .bp-button--accent:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
@@ -501,10 +530,67 @@
   );
 }
 
-/* Card shadow ceiling + hairline: v10 cards float 1px max. */
+/* UX-1 P1.5: flat surfaces — the decorative card shadow is retired; cards
+   separate by the 1px hairline token only. */
 .bp-theme-qbpos .bp-cartbox:not(#\#):not(#\#):not(#\#),
 .bp-theme-qbpos .bp-totalbox:not(#\#):not(#\#):not(#\#) {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+}
+
+/* ── UX-1 P1.2/P1.4 qbpos structure additions (card t_34560e00) ─────────── */
+
+/* Secondary actions demote to quiet outline buttons: 1px hairline, surface
+   ink, no fill. Geometry stays >= the 44px floor (the house touch floor
+   above still applies; these only restyle). Scoped to the action row + the
+   Z-draft link row so product tiles keep their own idiom. */
+.bp-theme-qbpos .bp-cartactions .bp-button.bp-button--tile:not(#\#):not(#\#):not(#\#) {
+  background: transparent;
+  border: 1px solid var(--color-border-emphasized);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.bp-theme-qbpos .bp-cartactions .bp-button.bp-button--tile:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background: var(--bp-tilehover);
+}
+
+/* Type/density ramp (P1.4): cart lines 16px/500; money tabular right
+   16px/600 (tiles 20px/700); section headers 13px/700 tracked. The shared
+   type scale tokens are untouched — these are qbpos-scope reads. */
+.bp-theme-qbpos .bp-cartcell:not(#\#):not(#\#):not(#\#) {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.bp-theme-qbpos .bp-qtybox:not(#\#):not(#\#):not(#\#) {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.bp-theme-qbpos .bp-money:not(#\#):not(#\#):not(#\#) {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.bp-theme-qbpos .bp-money-strong:not(#\#):not(#\#):not(#\#) {
+  font-weight: 700;
+}
+
+.bp-theme-qbpos .bp-tileprice:not(#\#):not(#\#):not(#\#) {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.bp-theme-qbpos .bp-carthead:not(#\#):not(#\#):not(#\#),
+.bp-theme-qbpos .bp-label:not(#\#):not(#\#):not(#\#) {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.bp-theme-qbpos .bp-label:not(#\#):not(#\#):not(#\#) {
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 /* Zebra list rows: odd data rows take the stripe; the selected-row state and

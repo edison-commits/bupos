@@ -74,43 +74,42 @@
   white-space: nowrap;
 }
 
-/* Status pill */
+/* ── Status chip (UX-1 P1.1, card t_34560e00) ────────────────────────────
+   ONE quiet sync chip. Colors are the theme-neutral --status-* tokens
+   (register-tokens.css); the glyph SHAPE differs per state so state never
+   rides on color alone. 44px hit floor per the touch contract; text
+   12px/600 per the chip spec. */
 .bp-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   padding: 4px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-muted);
-  font-size: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--status-chip-border, #d6dce5);
+  background: var(--status-chip-bg, #f4f6f9);
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--color-text-primary);
   white-space: nowrap;
 }
 
-.bp-status-pill__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-text-secondary);
+.bp-status-pill__glyph {
+  font-size: 9px;
+  line-height: 1;
 }
 
-.bp-status-pill--ok .bp-status-pill__dot {
-  background: var(--color-success);
+.bp-status-pill--ok {
+  color: var(--status-ok-fg, #1e6b3a);
 }
 
 .bp-status-pill--warn {
-  border-color: var(--color-warning);
-  background: var(--color-warning-muted);
+  color: var(--status-warn-fg, #8a5a00);
 }
 
-.bp-status-pill--warn .bp-status-pill__dot {
-  background: var(--color-warning);
-}
-
-.bp-status-pill--down .bp-status-pill__dot {
-  background: var(--color-error);
+.bp-status-pill--down {
+  color: var(--status-down-fg, var(--color-text-primary));
 }
 
 /* ── Storage degraded banner ─────────────────────────────────────────── */
@@ -144,6 +143,35 @@
   margin: 6px 0 0;
   padding-left: 20px;
   font-size: 14px;
+}
+
+/* UX-1 P1.1: the actionable hard-failure variant — error tone, dismissible.
+   The amber base above stays for the OFF-4 staleness grammar; storage hard
+   failures read as errors (#B3261E family), per the card. */
+.bp-storage-banner--actionable {
+  border-color: var(--color-error);
+  background: var(--bp-tone-error-bg, #fef2f2);
+  color: var(--bp-tone-error-fg, #b91c1c);
+}
+
+.bp-storage-banner--actionable .bp-storage-banner__title,
+.bp-storage-banner--actionable .bp-storage-banner__sub,
+.bp-storage-banner--actionable .bp-storage-banner__list {
+  color: var(--bp-tone-error-fg, #b91c1c);
+}
+
+.bp-storage-banner__dismiss {
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--bp-tone-error-fg, #b91c1c);
+  border-radius: var(--radius-element, 6px);
+  background: transparent;
+  color: var(--bp-tone-error-fg, #b91c1c);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* ── Staleness banner (OFF-4) — same grammar as the storage banner;

@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { Kbd } from '@astryxdesign/core/Kbd';
 
 import { useOnlineStatus } from '@/lib/offline/use-online-status';
+import { getPendingTransactions, OUTBOX_CHANGED_EVENT } from '@/lib/offline/idb-store';
 
 import { useStorageProbeResult } from './storage-probe';
 
@@ -46,24 +47,64 @@ export function ShellClock() {
 }
 
 /**
- * Register status pill: network state × storage-probe state on one glanceable
- * chip (the shell's "status" half of parity row 16's status+keycap grammar).
- * `ok`    — online, probe ok (or not yet run: logged-out shell).
- * `warn`  — online, probe degraded.
- * `down`  — offline (probe state still shown via title).
+ * Durable-queue depth, read-only: the sync chip's "n queued" figure. unlike
+ * `useOutbox` this mounts NO reconciler — the chip is status chrome and must
+ * not trigger replays as a side effect of rendering. It re-reads on the
+ * outbox-changed event and on mount; IDB hiccups read as 0 (the probe/banners
+ * carry the storage truth — the chip never lies by inventing a count).
  */
+function useOutboxDepth(): number {
+  const [depth, setDepth] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      getPendingTransactions()
+        .then((entries) => {
+          if (alive) setDepth(entries.length);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener(OUTBOX_CHANGED_EVENT, refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener(OUTBOX_CHANGED_EVENT, refresh);
+    };
+  }, []);
+  return depth;
+}
+
+/**
+ * Register status chip (UX-1 P1.1, card t_34560e00): ONE quiet sync-state
+ * chip — `● Sync OK` / `◆ Sync delayed` / `■ Offline · n queued`. The
+ * persistent amber "storage degraded" banner is gone; a degraded probe (or
+ * unsynced queue) reads here, and the banner slot keeps ONLY actionable hard
+ * failures (see StorageDegradedBanner). The glyph SHAPE differs per state so
+ * the state never rides on color alone (colorblind-safe contract); the chip
+ * colors are the theme-neutral --status-* tokens.
+ * `data-state` ok|warn|down is a consumed contract (e2e-web9 waiter) — kept.
+ */
+const STATUS_GLYPH = { ok: '\u25CF', warn: '\u25C6', down: '\u25A0' } as const;
+
 export function RegisterStatusPill() {
   const { isOnline: online } = useOnlineStatus();
   const probe = useStorageProbeResult();
+  const queued = useOutboxDepth();
   const probeDegraded = probe.state === 'degraded';
 
   const state = !online ? 'down' : probeDegraded ? 'warn' : 'ok';
-  const label = !online ? 'Offline' : probeDegraded ? 'Storage degraded' : 'Ready';
+  const label = !online
+    ? queued > 0
+      ? `Offline \u00B7 ${queued} queued`
+      : 'Offline'
+    : probeDegraded
+      ? 'Sync delayed'
+      : 'Sync OK';
 
   const title = !online
-    ? 'Network offline — the register runs degraded until the link returns.'
+    ? 'Network offline — sales queue locally and replay on reconnect.'
     : probe.state === 'degraded'
-      ? `Storage probe: ${probe.reasons.join(' · ')}`
+      ? `Storage probe: ${probe.reasons.join(' \u00B7 ')}`
       : probe.state === 'ok'
         ? 'Storage probe ok — local persistence asserted at session open.'
         : 'Storage probe has not run yet (runs at session open).';
@@ -74,9 +115,12 @@ export function RegisterStatusPill() {
       data-testid="register-status-pill"
       data-state={state}
       data-probe={probe.state}
+      data-queued={queued}
       title={title}
     >
-      <span className="bp-status-pill__dot" aria-hidden="true" />
+      <span className="bp-status-pill__glyph" aria-hidden="true">
+        {STATUS_GLYPH[state]}
+      </span>
       {label}
     </span>
   );

@@ -237,6 +237,8 @@ type Pair = {
   bg: string | [string, string];
   min: number;
   note?: string;
+  /** UX-1: scope a pair to the variants that render it ("qbpos" | "core). */
+  only?: "core" | "qbpos";
 };
 
 function pairRows(): Pair[] {
@@ -257,6 +259,11 @@ function pairRows(): Pair[] {
     { fg: "--color-text-error", bg: "--color-background-card", min: 4.5 },
     { fg: "--color-warning", bg: "--color-warning-muted", min: 4.5, note: "warning banner" },
     { fg: "--color-warning", bg: "--color-background-card", min: 4.5 },
+    // UX-1 (t_34560e00): status chip + flat primary action, theme-neutral
+    { fg: "--status-ok-fg", bg: "--status-chip-bg", min: 4.5, note: "UX-1 status chip ok" },
+    { fg: "--status-warn-fg", bg: "--status-chip-bg", min: 4.5, note: "UX-1 status chip warn" },
+    { fg: "--status-down-fg", bg: "--status-chip-bg", min: 4.5, note: "UX-1 status chip offline" },
+    { fg: "--action-primary-fg", bg: "--action-primary", min: 4.5, note: "UX-1 flat TAKE PAYMENT" },
     // register raw tokens
     { fg: "--color-text-primary", bg: "--bp-hubband", min: 4.5, note: "hub chip text" },
     { fg: "--color-text-primary", bg: "--bp-tilehover", min: 4.5, note: "tile hover state" },
@@ -264,11 +271,17 @@ function pairRows(): Pair[] {
     // QB-2 (t_c56c8962): v10 glossy face + hero pill. The gradient top stop and
     // the hero pill carry large bold labels (26px button / panel-title bold),
     // so the AA-large 3.0 bar applies — same precedent as the focus pairs.
-    { fg: "--color-on-accent", bg: "--bp-btnface-hi", min: 3.0, note: "gloss gradient top stop (large bold label)" },
+    { fg: "--color-on-accent", bg: "--bp-btnface-hi", min: 3.0, only: "core", note: "gloss gradient top stop (large bold label)" },
+    // UX-1: qbpos renders the flat action with the white --action-primary-fg
+    // label (the qbpos accent rule), so its face/hover/pressed pairs assert
+    // against that token, not the theme's --color-on-accent.
+    { fg: "--action-primary-fg", bg: "--bp-btnface-hi", min: 3.0, only: "qbpos", note: "UX-1 flat action face (large bold label)" },
+    { fg: "--action-primary-fg", bg: "--bp-brandhover", min: 4.5, only: "qbpos", note: "UX-1 flat action hover" },
+    { fg: "--action-primary-fg", bg: "--bp-brandpressed", min: 4.5, only: "qbpos", note: "UX-1 flat action pressed" },
     { fg: "--bp-hero-fg", bg: "--bp-hero-from", min: 3.0, note: "hero pill top (large bold title)" },
     { fg: "--bp-hero-fg", bg: "--bp-hero-to", min: 3.0, note: "hero pill end (large bold title)" },
-    { fg: "--color-on-accent", bg: "--bp-brandhover", min: 4.5, note: "accent button hover" },
-    { fg: "--color-on-accent", bg: "--bp-brandpressed", min: 4.5, note: "accent button pressed" },
+    { fg: "--color-on-accent", bg: "--bp-brandhover", min: 4.5, only: "core", note: "accent button hover" },
+    { fg: "--color-on-accent", bg: "--bp-brandpressed", min: 4.5, only: "core", note: "accent button pressed" },
     { fg: "--bp-focus-onsurface", bg: "--color-background-card", min: 3.0, note: "focus ring, WCAG 1.4.11 non-text" },
     { fg: "--bp-focus-onbrand", bg: "--color-accent", min: 3.0, note: "focus ring on brand, WCAG 1.4.11" },
     { fg: "--bp-success", bg: "--color-background-card", min: 4.5 },
@@ -382,6 +395,8 @@ describe("register token AA contrast (RS-1/RS-2/QB-1)", () => {
       });
 
       for (const p of pairRows()) {
+        if (p.only === "qbpos" && !variant.name.includes("qbpos")) continue;
+        if (p.only === "core" && variant.name.includes("qbpos")) continue;
         const fgName = Array.isArray(p.fg) ? p.fg[0] : p.fg;
         const bgName = Array.isArray(p.bg) ? p.bg[1] : p.bg;
         test(`${fgName} on ${bgName} >= ${p.min}${p.note ? ` (${p.note})` : ""}`, () => {
