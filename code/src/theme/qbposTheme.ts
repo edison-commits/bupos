@@ -1,12 +1,4 @@
 /**
- * QB-3 (card t_bad4a800): `bupos-qbpos` — the QuickBooks Point of Sale register
- * theme, v3 "authentic QBPOS chrome" (two-model consensus: DeepSeek + Codex).
- * v2's glossy blue pass re-read as structure, not hue: ONE warm accent (the
- * yellow TAKE PAYMENT / clock chip), flat white stage instead of elevated
- * cards, one beveled 4px button system, QB chrome bands, Tahoma. Values below;
- * structure rules in register-tokens.css `.bp-theme-qbpos`. Deltas from the
- * reference hexes documented in docs/evidence/qb3-qbpos-authentic.md.
- *
  * QB-2 (card t_c56c8962): `bupos-qbpos` — the QuickBooks Point of Sale register
  * theme, v2. Re-aim of the QB-1 palette (t_a2b07c6a) at the QBPOS v10
  * "Web 2.0 glossy" reference (operator-attached POSguys product shot of the
@@ -64,41 +56,40 @@ export const qbposTheme = defineTheme({
   tokens: {
     // ── Surfaces (light gray chrome field / white cards) ──────────────────
     '--color-background-body': 'light-dark(#EEF1F5, #141C2B)',
-    '--color-background-card': 'light-dark(#FFFFFF, #18243A)', // v3 stage: dimmed-QB row base
-    '--color-background-muted': 'light-dark(#E8EEF7, #273750)', // v3 band surface
+    '--color-background-card': 'light-dark(#FFFFFF, #1B2536)',
+    '--color-background-muted': 'light-dark(#E7EBF1, #232F44)',
     '--color-background-teal': 'light-dark(#D8E2F0, #2A3B55)', // band/chip surface
     // ── Brand / accent (QB v10 bright blue; AA-darkened, see header) ──────
-    '--color-accent': 'light-dark(#3A5CA8, #345397)', // v3 bevel body (Codex AA ramp #4264AC->#2A4E9E)
-    '--color-on-accent': 'light-dark(#FFFFFF, #FFFFFF)', // v3 dark bevel is dark navy -> white label
-    '--color-text-accent': 'light-dark(#2A6496, #E8EEF7)', // links; dark side per dimmed-QB remap
+    '--color-accent': 'light-dark(#3774C9, #82ADEA)',
+    '--color-on-accent': 'light-dark(#FFFFFF, #0F1B30)',
+    '--color-text-accent': 'light-dark(#2A6496, #9FC1EF)', // links
     // ── Text ──────────────────────────────────────────────────────────────
-    '--color-text-primary': 'light-dark(#1F3A5F, #E8EEF7)', // title navy / dimmed-QB ink
+    '--color-text-primary': 'light-dark(#1F3A5F, #EDF1F7)', // title navy ink
     '--color-text-secondary': 'light-dark(#5B6472, #A9B6C9)',
     // DisabledOpacity composited to >= 4.5 on every register surface
-    // (0.75 light — raised for the lighter ink; 0.62 dark — raised for the
-    // v3 band-muted surface, same RS-1 raised-alpha pattern).
-    '--color-text-disabled': 'light-dark(rgba(31, 58, 95, 0.75), rgba(232, 238, 247, 0.62))',
-    '--color-icon-disabled': 'light-dark(rgba(31, 58, 95, 0.75), rgba(232, 238, 247, 0.62))',
+    // (0.75 light — raised for the lighter ink; 0.55 dark — RS-1 pattern).
+    '--color-text-disabled': 'light-dark(rgba(31, 58, 95, 0.75), rgba(237, 241, 247, 0.55))',
+    '--color-icon-disabled': 'light-dark(rgba(31, 58, 95, 0.75), rgba(237, 241, 247, 0.55))',
     // ── State (QB green money/success; semantics unchanged from QB-1) ─────
     '--color-success': 'light-dark(#1E7A12, #6FBF5A)',
     '--color-text-success': 'light-dark(#1E7A12, #8FD47E)',
     '--color-error': 'light-dark(#B3261E, #F08C7D)',
     '--color-text-error': 'light-dark(#B3261E, #F5A496)',
-    '--color-warning': 'light-dark(#1C3F95, #B8CCF0)', // v3: banners/pills read navy chrome, not amber
-    '--color-warning-muted': 'light-dark(#E8EEF7, #273750)', // v3 navy-chrome banner surface
+    '--color-warning': 'light-dark(#7A4B00, #E2C286)',
+    '--color-warning-muted': 'light-dark(#FFF4E0, #3D3416)',
     // ── Borders (v10 hairline gray-blue) ──────────────────────────────────
-    '--color-border': 'light-dark(#D6DEEC, #405477)', // v3 hairline grid
+    '--color-border': 'light-dark(#D8DDE4, #33415C)',
     '--color-border-emphasized': 'light-dark(#B7C1CF, #52648A)',
-    // ── Geometry: QB-3 stage scale — element/inner/container 4px (borderless
-    // stage; the bevel carries the craft, per consensus). Pills set their own;
-    // the globals.css layer (--radius-control/card) is pinned to the same 4px
-    // in register-tokens.css `.bp-theme-qbpos` ──────────────────────────────
-    '--radius-element': '4px',
-    '--radius-inner': '4px',
-    '--radius-container': '4px',
+    // ── Geometry: rounded scale per London ("too boxy") — buttons 12, inner
+    // 8, containers 16 (mode-invariant; pills set their own) ──────────────
+    '--radius-element': '12px',
+    '--radius-inner': '8px',
+    '--radius-container': '16px',
     // ── Typography: system stack over the UNCHANGED senior POS scale ──────
-    '--font-family-body': 'Tahoma, Verdana, sans-serif', // QB-3 desktop-era stack
-    '--font-family-heading': 'Tahoma, Verdana, sans-serif',
+    '--font-family-body':
+      "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+    '--font-family-heading':
+      "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
     '--font-family-code': "Consolas, 'Liberation Mono', 'Courier New', monospace",
     '--text-body-size': '20px',
     '--text-large-size': '26px',

@@ -267,14 +267,6 @@ function pairRows(): Pair[] {
     { fg: "--color-on-accent", bg: "--bp-btnface-hi", min: 3.0, note: "gloss gradient top stop (large bold label)" },
     { fg: "--bp-hero-fg", bg: "--bp-hero-from", min: 3.0, note: "hero pill top (large bold title)" },
     { fg: "--bp-hero-fg", bg: "--bp-hero-to", min: 3.0, note: "hero pill end (large bold title)" },
-    // QB-3 (t_bad4a800): the yellow-CTA ramp (label 26px bold but every stop
-    // clears 4.5 — asserted at the full bar) and the chrome bands.
-    { fg: "--bp-cta-fg", bg: "--bp-cta-from", min: 4.5, note: "yellow CTA top (TAKE PAYMENT / clock chip)" },
-    { fg: "--bp-cta-fg", bg: "--bp-cta-to", min: 4.5, note: "yellow CTA end" },
-    { fg: "--bp-cta-fg", bg: "--bp-cta-to-hover", min: 4.5, note: "yellow CTA hover end" },
-    { fg: "--color-text-primary", bg: "--bp-band", min: 4.5, note: "header chrome band" },
-    { fg: "--color-text-primary", bg: "--bp-tray", min: 4.5, note: "payment/action tray" },
-    { fg: "--color-text-secondary", bg: "--bp-tray", min: 4.5, note: "payment/action tray hint" },
     { fg: "--color-on-accent", bg: "--bp-brandhover", min: 4.5, note: "accent button hover" },
     { fg: "--color-on-accent", bg: "--bp-brandpressed", min: 4.5, note: "accent button pressed" },
     { fg: "--bp-focus-onsurface", bg: "--color-background-card", min: 3.0, note: "focus ring, WCAG 1.4.11 non-text" },
