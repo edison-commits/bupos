@@ -99,6 +99,32 @@
   flex: 0 0 auto;
   overflow: hidden;
 }
+/* ── UX-1 P2.2 stock badge / out state ────────────────────────────────── */
+.bp-tilestock {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--color-text-secondary, #5b6472);
+  pointer-events: none;
+}
+
+/* Out: dimmed but NEVER dead — the tap explains (inline notice online) or
+   queues (offline, unchanged semantics). 55% per the card; the dimmed ink
+   still clears AA on the tile surface (evidence ux1 §P2.2). */
+.bp-tilebtn--out {
+  opacity: 0.55;
+}
+
+.bp-stocknotice {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f3a5f);
+}
+
 .bp-tileinner {
   position: absolute;
   inset: 0;
@@ -215,6 +241,25 @@
   border-radius: 6px;
   padding: 12px;
   pointer-events: none;
+}
+
+/* ── UX-1 P2.1 undo strip ─────────────────────────────────────────────── */
+.bp-undostrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 2px 8px;
+  border: 1px dashed var(--color-border-emphasized, #b7c1cf);
+  border-radius: var(--radius-element, 8px);
+  background: var(--color-card, #ffffff);
+}
+
+.bp-undostrip__label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f3a5f);
 }
 
 .bp-cartactions {

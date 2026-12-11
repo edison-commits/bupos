@@ -46,6 +46,7 @@ import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
 import { lineDiscountAmount } from "@/lib/cart/cart";
+import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { formatCurrency } from "@/lib/format";
 
 import "./sell-screen.css";
@@ -90,7 +91,9 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     storeName,
     handleAddItem,
     handleUpdateQuantity,
-    handleRemoveItem,
+    handleRemoveItemDirect,
+    handleUndoLastRemove,
+    undoEntry,
     handleRemoveItemConfirmed,
     handleVoidCart,
     handleVoidCartConfirmed,
@@ -129,6 +132,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // FIRST successful add this session; the not-found note clears on input.
   const [scanHintDismissed, setScanHintDismissed] = useState(false);
   const [scanNotFound, setScanNotFound] = useState(false);
+  // UX-1 P2.2: inline out-of-stock notice (tile taps are never dead).
+  const [stockNotice, setStockNotice] = useState<string | null>(null);
   const scanEntryRef = useRef<HTMLDivElement | null>(null);
   const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
   // OFF-2 (t_c83bcb8d): session-start cache of the approval matrix + version
@@ -151,6 +156,20 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // the status strip; the draft never server-closes, the recon gate drives
   // the production close action.
   const [showZDraft, setShowZDraft] = useState(false);
+  // UX-1 P2.1: the undo strip's 6s idle expiry — a tick state exists purely
+  // so the strip re-renders when the window lapses without a cart change.
+  const [undoTick, setUndoTick] = useState(0);
+  useEffect(() => {
+    if (!undoEntry) return;
+    const wait = Math.max(0, undoEntry.removedAt + UNDO_IDLE_MS - Date.now()) + 50;
+    const t = setTimeout(() => setUndoTick((x) => x + 1), wait);
+    return () => clearTimeout(t);
+  }, [undoEntry]);
+  const liveUndoEntry = useMemo<UndoEntry | null>(() => {
+    void undoTick;
+    if (!undoEntry) return null;
+    return Date.now() - undoEntry.removedAt <= UNDO_IDLE_MS ? undoEntry : null;
+  }, [undoEntry, undoTick]);
   const commitNotice = props.commitNotice && !commitNoticeDismissed ? props.commitNotice : null;
 
   // Keep the selection valid as lines come and go; default to the first row
@@ -232,17 +251,37 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     return m;
   }, [gridItems]);
 
+  // UX-1 P2.2: the stock badge reflects KNOWN state only — a tile with no
+  // inventory records shows no badge (unknown ≠ zero). Out tiles stay
+  // tappable: online the tap explains itself (inline notice, no dead tap);
+  // offline the add runs the existing queue semantics unchanged.
   const tileFlags = useCallback(
     (item: ProductGridItem) => {
       const noPrice = item.variants.every((v) => !(v.price > 0));
+      const known = item.inventory.length > 0;
       const totalStock = item.inventory.reduce((s, inv) => s + inv.onHand, 0);
-      return { noPrice, outOfStock: totalStock <= 0, disabled: noPrice || totalStock <= 0 };
+      return {
+        noPrice,
+        knownStock: known,
+        stockCount: totalStock,
+        outOfStock: known && totalStock <= 0,
+        disabled: noPrice,
+      };
     },
     [],
   );
 
   const addFromTile = useCallback(
     (item: ProductGridItem) => {
+      const known = item.inventory.length > 0;
+      const out = known && item.inventory.reduce((s, inv) => s + inv.onHand, 0) <= 0;
+      if (out && isOnline) {
+        // Online with known-zero stock: the tap is never dead — it explains,
+        // and the cashier path is the physical shelf, not a phantom unit.
+        setStockNotice(`${item.product.name} is out of stock`);
+        return;
+      }
+      setStockNotice(null);
       if (item.variants.length === 1) {
         handleAddItem(item.variants[0], item.product);
         setScanHintDismissed(true);
@@ -251,7 +290,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       }
       setPickerItem(item);
     },
-    [handleAddItem, refocusScan],
+    [handleAddItem, refocusScan, isOnline],
   );
 
   const pickVariant = useCallback(
@@ -429,7 +468,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           <div className="bp-label">PRODUCTS — tap to add to the sale</div>
           <div className="bp-tilewrap">
             {filteredItems.map((item) => {
-              const { noPrice, disabled } = tileFlags(item);
+              const { noPrice, knownStock, stockCount, outOfStock, disabled } = tileFlags(item);
               const defaultVariant =
                 item.variants.find((v) => v.id === item.product.defaultVariantId) ?? item.variants[0];
               return (
@@ -439,7 +478,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
                   variant="secondary"
                   isDisabled={disabled}
                   onClick={() => addFromTile(item)}
-                  className="bp-tilebtn"
+                  className={`bp-tilebtn${outOfStock ? " bp-tilebtn--out" : ""}`}
                   style={{
                     width: 170, /* ProductTile 170x110 */
                     height: 110,
@@ -448,6 +487,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
                   }}
                   data-testid={`tile-${item.product.slug}`}
                 >
+                  {knownStock && (
+                    <span className="bp-tilestock" data-testid={`stock-${item.product.slug}`}>
+                      {outOfStock ? "Out" : `${stockCount} left`}
+                    </span>
+                  )}
                   <span className="bp-tileinner">
                     <span className="bp-tilename">{item.product.name}</span>
                     <span className="bp-tileprice">{noPrice ? "—" : formatCurrency(defaultVariant?.price ?? 0)}</span>
@@ -456,6 +500,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
               );
             })}
             {filteredItems.length === 0 && <span className="bp-noproducts">No products match.</span>}
+            {stockNotice && (
+              <div className="bp-stocknotice" role="status" data-testid="stock-notice">
+                {stockNotice} — check the shelf or receive stock first
+              </div>
+            )}
           </div>
         </div>
 
@@ -518,17 +567,30 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           )}
         </div>
 
+        {liveUndoEntry && (
+          <div className="bp-undostrip" role="status" data-testid="undo-strip">
+            <span className="bp-undostrip__label">{undoLabel(liveUndoEntry)}</span>
+            <BpButton
+              label="Undo last line removal"
+              variant="secondary"
+              onClick={handleUndoLastRemove}
+              data-testid="undo-btn"
+            >
+              Undo
+            </BpButton>
+          </div>
+        )}
+
         <div className="bp-cartactions" data-testid="cart-actions">
           <BpButton
             label="Remove selected line"
             variant="secondary"
             isDisabled={!selectedLine}
-            onClick={() => selectedLine && handleRemoveItem(selectedLine.id)}
+            onClick={() => selectedLine && handleRemoveItemDirect(selectedLine.id)}
             style={{ minWidth: 170 }}
+            data-testid="remove-line"
           >
-            <span>
-              Remove line <span className="bp-actionhint">(asks)</span>
-            </span>
+            <span>Remove</span>
           </BpButton>
           <BpButton
             label="Discount the selected line"
@@ -607,6 +669,9 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
 
         {/* OFF-3: Z draft entry — sits under the outbox strip, same
             plain-element house rule; one slim row keeps the sell geometry. */}
+        {/* OFF-3 / UX-1 P3.2: the in-column Z draft entry stays for the
+            cashier view; manager/owner reach it from the header Manager menu
+            (manager-menu.tsx) — one home per flow. */}
         <div style={{ marginTop: 2, textAlign: "right" }}>
           <button
             type="button"

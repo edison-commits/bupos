@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
 import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, lineDiscountAmount } from "@/lib/cart/cart";
+import { applyUndo, clearUndo, initialUndoState, liveUndo, removeLineWithUndo, type UndoState } from "@/lib/cart/undo";
 import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
@@ -261,6 +262,17 @@ export function usePOSTerminal({
 
   // Void reason state
   const [voidState, setVoidState] = useState<VoidState | null>(null);
+  // UX-1 P2.1 (t_34560e00): remove-then-undo. The undo entry is captured at
+  // removal and lives by the undo.ts rules (replacement / payment / 6s idle).
+  // undoRef is the synchronous mirror the mutators read inside setCart
+  // updaters; the React state mirrors it post-commit for the strip render.
+  const [undo, setUndo] = useState<UndoState>(initialUndoState);
+  const undoRef = useRef<UndoState>(initialUndoState);
+  const pendingUndoRef = useRef<UndoState | null>(null);
+  const commitUndo = useCallback((u: UndoState) => {
+    undoRef.current = u;
+    setUndo(u);
+  }, []);
 
   // Price override
   const [priceOverrideLineId, setPriceOverrideLineId] = useState<string | null>(null);
@@ -709,6 +721,51 @@ export function usePOSTerminal({
     setVoidState(null);
   }, [logEvent]);
 
+  // ─── UX-1 P2.1: remove-then-undo (sell screen path) ────────────────────
+  // Direct removal: no confirm modal, the undo strip arms instead. The
+  // captured line is EXACT (id/qty/modifiers/discount) and is restored at
+  // its original index by applyUndo.
+  const handleRemoveItemDirect = useCallback((lineItemId: string) => {
+    let nextUndo: UndoState | null = null;
+    setCart((prev) => {
+      const res = removeLineWithUndo(prev, undoRef.current, lineItemId, Date.now());
+      if (!res.removed) return prev;
+      logEvent("item_removed", prev.id, { line_item_id: lineItemId, reason_code: "remove", note: "undoable" });
+      nextUndo = res.undo;
+      undoRef.current = res.undo; // synchronous mirror for chained updaters
+      return res.cart;
+    });
+    // React state mirrors the ref after the updater ran (same tick batch).
+    if (nextUndo) pendingUndoRef.current = nextUndo;
+  }, [logEvent]);
+
+  const pendingUndoFlushRef = useRef(false);
+  useLayoutEffect(() => {
+    if (pendingUndoRef.current && !pendingUndoFlushRef.current) {
+      pendingUndoFlushRef.current = true;
+      const u = pendingUndoRef.current;
+      pendingUndoRef.current = null;
+      commitUndo(u);
+    }
+  });
+
+  const handleUndoLastRemove = useCallback(() => {
+    const entry = liveUndo(undoRef.current, Date.now());
+    if (!entry) return;
+    setCart((prev) => {
+      const res = applyUndo(prev, { entry }, Date.now());
+      undoRef.current = res.undo;
+      return res.cart;
+    });
+    logEvent("item_added", entry.line.productVariantId, {
+      variant_id: entry.line.productVariantId,
+      product_name: entry.line.productName,
+      price: entry.line.unitPrice.toFixed(2),
+      note: "undo-remove",
+    });
+    pendingUndoRef.current = { entry: null };
+  }, [logEvent]);
+
   const handleSetDiscount = useCallback((amount: number) => {
     setCart((prev) => {
       const next = setDiscount(prev, amount);
@@ -888,6 +945,7 @@ export function usePOSTerminal({
   }, [cart.items.length, freshCart]);
 
   const handleVoidCartConfirmed = useCallback((reasonCode: string, note: string) => {
+    commitUndo(clearUndo());
     setCart((prev) => {
       voidCart(prev);
       logEvent("cart_voided", prev.id, { reason_code: reasonCode, note, item_count: String(prev.items.length) });
@@ -899,7 +957,7 @@ export function usePOSTerminal({
     setApprovedExceptions([]);
     clearCurrentDraft();
     playVoid();
-  }, [freshCart, logEvent, clearCurrentDraft]);
+  }, [freshCart, logEvent, clearCurrentDraft, commitUndo]);
 
   // ─── Hold / Recall ──────────────────────────────────
 
@@ -1062,6 +1120,8 @@ export function usePOSTerminal({
   // ─── Checkout ───────────────────────────────────────
 
   const handleCheckout = useCallback(() => {
+    // UX-1 P2.1: payment owns the screen — the undo strip dies here.
+    commitUndo(clearUndo());
     const thresholds = registerConfig.approvalThresholds;
     // Compute effective cart discount for threshold check.
     //
@@ -1105,7 +1165,7 @@ export function usePOSTerminal({
     });
     setScreen("tender");
     setError(null);
-  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, appliedPromo, exchangeCredit]);
+  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, commitUndo, appliedPromo, exchangeCredit]);
 
   // WEB-8 G2: the void commit — approval pad path resumes here with the
   // exception id; the manager/owner path calls it directly. The store
@@ -1394,6 +1454,7 @@ export function usePOSTerminal({
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display
     broadcastCustomerDisplay({ type: "cart_clear" });
+    commitUndo(clearUndo());
     setCart(freshCart());
     setReceipt(null);
     setScreen("selling");
@@ -1407,7 +1468,7 @@ export function usePOSTerminal({
     setVoidState(null);
     setPriceOverrideLineId(null);
     clearCurrentDraft();
-  }, [freshCart, clearCurrentDraft]);
+  }, [freshCart, clearCurrentDraft, commitUndo]);
 
   const handlePrint = useCallback(() => {
     window.print();
@@ -1547,6 +1608,9 @@ export function usePOSTerminal({
     handleAddBundle,
     handleUpdateQuantity,
     handleRemoveItem,
+    handleRemoveItemDirect,
+    handleUndoLastRemove,
+    undoEntry: undo.entry,
     handleRemoveItemConfirmed,
     handleSetDiscount,
     handleSetDiscountMode,

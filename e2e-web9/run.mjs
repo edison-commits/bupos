@@ -615,6 +615,57 @@ await leg("11 final-hygiene-money-invariant", async () => {
   return { strip, runTransactions: replayedOrOnline, invariant: "SUM(tender)=grand_total ∧ completed ∧ ≥1 tender — all green", foreignRows: foreign, consoleErrors: consoleErrors.length };
 });
 
+// LEG 12 — UX-1 P2.1 undo flow (card t_34560e00): remove-then-undo restores
+// the EXACT line (qty), the strip replaces on re-remove, and payment clears it.
+await leg("12 ux1-undo-flow", async () => {
+  await newSale();
+  await addVariant(TILE, SKU);
+  // qty 1 -> 3
+  const plus = page.locator('[aria-label="Increase quantity"]').first();
+  await plus.click(); await page.waitForTimeout(150);
+  await plus.click(); await page.waitForTimeout(250);
+  const qtyOf = async () => (await T("qty-value").first().innerText()).trim();
+  if ((await qtyOf()) !== "3") throw new Error(`qty setup failed: ${await qtyOf()}`);
+
+  // remove -> undo strip names qty+product; line gone
+  await T("remove-line").click();
+  await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  const strip1 = (await T("undo-strip").innerText()).replace(/\s+/g, " ").trim();
+  if (!/Removed 3 .*/.test(strip1)) throw new Error(`strip copy wrong: ${strip1}`);
+  const rowsAfterRemove = await T("cart-row").count();
+  if (rowsAfterRemove !== 0) throw new Error(`row not removed: ${rowsAfterRemove}`);
+
+  // undo -> exact restore (same line, qty 3), strip gone
+  await T("undo-btn").click();
+  await page.waitForTimeout(400);
+  if ((await T("cart-row").count()) !== 1) throw new Error("undo did not restore the line");
+  if ((await qtyOf()) !== "3") throw new Error(`undo restore lost qty: ${await qtyOf()}`);
+  if (await T("undo-strip").count()) throw new Error("strip lingered after undo");
+
+  // rapid remove-undo-remove: the strip REPLACES, never doubles
+  await T("remove-line").click();
+  await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  await T("undo-btn").click();
+  await page.waitForTimeout(300);
+  await T("remove-line").click();
+  await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  if ((await T("undo-strip").count()) !== 1) throw new Error("strip not singular after rapid cycle");
+  if ((await T("cart-row").count()) !== 0) throw new Error("line back after final remove?");
+
+  // undo again to leave a clean cart, then payment kills a live strip
+  await T("undo-btn").click();
+  await page.waitForTimeout(300);
+  await T("remove-line").click();
+  await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
+  await openPad();
+  if (await T("undo-strip").count()) throw new Error("undo strip survived into payment");
+  await T("pad-back").click();
+  await page.waitForTimeout(300);
+  // leave exactly one line (clean state for any later leg / reruns)
+  const rowsEnd = await T("cart-row").count();
+  return { strip1, rowsAfterRemove, restoredQty: 3, rowsEnd };
+});
+
 // ── close out ───────────────────────────────────────────────────────────────
 const passed = legs.filter((l) => l.ok).length;
 const results = {
@@ -631,6 +682,7 @@ const results = {
   },
   poison: "leg 09 — 3 network-shaped failures ⇒ attempts=3 ∧ held=true; HELD badge + entry error operator-visible; release drains to exactly ONE completed tx (dup instances=1)",
   degraded: "leg 10 — storage-degraded + offline ⇒ commit refused loudly (sell-error names degraded storage, no receipt, queue stays empty)",
+    undo: "leg 12 — UX-1 remove-then-undo: strip names qty+product; undo restores the EXACT line (qty 3); rapid cycles keep one strip; payment clears it",
   legs,
   passed,
   total: legs.length,
