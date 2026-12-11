@@ -51,7 +51,21 @@
      ramp and the zebra row fill. Base values are neutral/bupos-hued so every
      variant resolves them (the contrast suite asserts the new pairs for all
      three); ONLY the .bp-theme-qbpos block + its structure rules render them. */
-  --bp-btnface-hi: light-dark(#115e59, #2dd4bf); /* gloss gradient top stop */
+  --bp-btnface-hi: light-dark(#115e59, #2dd4bf); /* gloss / bevel gradient top stop */
+  /* QB-3 (card t_bad4a800) shared names: the yellow-CTA ramp, the bevel
+     dressing, and the chrome bands. Neutral/bupos-hued bases; ONLY the
+     .bp-theme-qbpos block + its structure rules render them (same pattern as
+     the QB-2 row above); pairs asserted per variant by the contrast suite. */
+  --bp-cta-from: light-dark(#0f766e, #0f766e); /* yellow-CTA gradient top */
+  --bp-cta-to: light-dark(#115e59, #115e59); /* yellow-CTA gradient end */
+  --bp-cta-to-hover: light-dark(#115e59, #115e59); /* CTA hover end */
+  --bp-cta-to-pressed: light-dark(#134e4a, #134e4a); /* CTA pressed end */
+  --bp-cta-fg: light-dark(#ffffff, #ffffff); /* CTA label ink */
+  --bp-bevel-edge: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.28)); /* inset top highlight */
+  --bp-bevel-keyline: light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.35)); /* 1px keyline ring */
+  --bp-bevel-glyph: rgba(0, 0, 0, 0.35); /* label glyph shadow */
+  --bp-band: light-dark(#F4F4F5, #27272A); /* header band surface */
+  --bp-tray: light-dark(#FAFAFA, #1F1F1F); /* payment/action tray surface */
   --bp-hero-from: light-dark(#0f766e, #0f766e); /* hero pill gradient top */
   --bp-hero-to: light-dark(#115e59, #0f766e); /* hero pill gradient end */
   --bp-hero-fg: light-dark(#ffffff, #ffffff);
@@ -341,30 +355,46 @@
    hierarchy) live BELOW the block — every color they use is a token from this
    file; no rule carries a hex. */
 .bp-theme-qbpos {
-  /* Brand: v10 bright blue; the reference #3B7DD8 is AA-darkened to #3774C9
-     (white 4.66) — hover/pressed continue down the same hue, white >= 4.5. */
-  --bp-brand: light-dark(#3774C9, #82ADEA);
-  --bp-brandhover: light-dark(#326AB8, #93B2E0);
-  --bp-brandpressed: light-dark(#2C5FA6, #6B8FC7);
-  /* Glossy face: the light top stop of the primary-button gradient.
-     Reference #6FA8DC darkened to #5D92CE (white 3.25, AA-large on the 26px
-     bold labels); asserted --color-on-accent vs this stop at the 3.0 bar. */
-  --bp-btnface-hi: light-dark(#5D92CE, #8FB0E8);
+  /* QB-3 bevel ramp (Codex): reference top stop #5B7FD0 AA-darkened to
+     #4264AC so the bold white label clears 4.5 on EVERY stop (5.75 top /
+     6.41 mid / 7.83 pressed) — the delta-from-reference is documented in
+     docs/evidence/qb3-qbpos-authentic.md. Dark side darkens ~10% further
+     (dimmed room). */
+  --bp-brand: light-dark(#3A5CA8, #345397);
+  --bp-brandhover: light-dark(#4468B4, #4566AF);
+  --bp-brandpressed: light-dark(#2A4E9E, #26468E);
+  --bp-btnface-hi: light-dark(#4264AC, #3C5A9A);
+  /* Yellow CTA exception (THE one warm accent): TAKE PAYMENT + clock chip.
+     Reference ramp verbatim #FDE94E -> #E8C400; navy ink 7.72 / 5.62 — no
+     delta. Hover/pressed deepen the end stop only (5.06 / ~4.7). */
+  --bp-cta-from: #FDE94E;
+  --bp-cta-to: #E8C400;
+  --bp-cta-to-hover: #D8BC00;
+  --bp-cta-to-pressed: #CDB300;
+  --bp-cta-fg: #1C3F95;
+  /* Bevel dressing: reference values verbatim (edge #8FA9E0, keyline
+     #1C3F94, glyph #18346F); dark side dims the edge/keyline with the room. */
+  --bp-bevel-edge: light-dark(#8FA9E0, #5674B8);
+  --bp-bevel-keyline: light-dark(#1C3F94, #142E75);
+  --bp-bevel-glyph: #18346F;
+  /* QB chrome bands (header / payment-action tray); dark = band surface. */
+  --bp-band: light-dark(#E8EEF7, #273750);
+  --bp-tray: light-dark(#F0F2F5, #273750);
   /* Hero pill (ONE green accent): the register-landing "Sell" panel title —
      the action-group-header analog. Reference #7AB648/#6FA33A AA-darkened;
      white 3.28 / 3.76, asserted AA-large. Money/success semantics untouched. */
   --bp-hero-from: light-dark(#699C36, #6C8F2F);
   --bp-hero-to: light-dark(#5F9130, #5F8028);
   --bp-hero-fg: light-dark(#FFFFFF, #FFFFFF);
-  /* Hub band chip. */
-  --bp-hubband: light-dark(#D8E2F0, #2A3B55);
+  /* Hub band chip (dark side joins the band family). */
+  --bp-hubband: light-dark(#D8E2F0, #273750);
   /* Tile hover/pressed: cool blue-gray ramp. */
   --bp-tilehover: light-dark(#DEE7F2, #24334A);
   --bp-tilepressed: light-dark(#CBD7E8, #1E2B3A);
   /* Focus-ring pair: v10 blue ring rgba(59,125,216,.35) per spec (the wash
      token; ring geometry is theme-invariant). On-brand focus stays white. */
   --bp-focus-onsurface: light-dark(#2A6496, #9FC1EB);
-  --bp-focus-onbrand: light-dark(#FFFFFF, #0F1B30);
+  --bp-focus-onbrand: light-dark(#FFFFFF, #E8EEF7); /* ring on the dark bevel */
   --bp-focus-ring: light-dark(rgba(59, 125, 216, 0.35), rgba(130, 173, 234, 0.4));
 
   /* Status tones — ok/warn keep the QB-1 semantic hues; info re-aims to the
@@ -379,14 +409,17 @@
   --bp-tone-ok-btn-bg-hover: light-dark(#B0CD9E, #32513A);
   --bp-tone-action-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.1));
 
-  --bp-tone-warn-bg: light-dark(#FCE9AE, #3D3416);
-  --bp-tone-warn-fg: light-dark(#7A4B00, #E2C286);
-  --bp-tone-warn-fg-muted: light-dark(#8A5500, #D4B26B);
-  --bp-tone-warn-border: light-dark(#F3D888, #8A6A1D);
-  --bp-tone-warn-dot: light-dark(#D97706, #D4B26B);
-  --bp-tone-warn-btn-bg: light-dark(#F3D888, #57430F);
-  --bp-tone-warn-btn-fg: light-dark(#7A4B00, #E2C286);
-  --bp-tone-warn-btn-bg-hover: light-dark(#ECD170, #6B5414);
+  /* QB-3: the warn tone loses its amber — banners/pills read as navy chrome
+     (#E8EEF7 surface / #1C3F95 ink / #D6DEEC hairline); the error family
+     keeps its #B00020-side red. Dark side = band surface + dimmed ink. */
+  --bp-tone-warn-bg: light-dark(#E8EEF7, #273750);
+  --bp-tone-warn-fg: light-dark(#1C3F95, #E8EEF7);
+  --bp-tone-warn-fg-muted: light-dark(rgba(28, 63, 149, 0.85), #B8CCF0);
+  --bp-tone-warn-border: light-dark(#D6DEEC, #405477);
+  --bp-tone-warn-dot: light-dark(#2A4E9E, #82ADEA);
+  --bp-tone-warn-btn-bg: light-dark(#FFFFFF, #324563);
+  --bp-tone-warn-btn-fg: light-dark(#1C3F95, #E8EEF7);
+  --bp-tone-warn-btn-bg-hover: light-dark(#EFF3FA, #3A5070);
 
   --bp-tone-info-bg: light-dark(#D6E0F2, #253552);
   --bp-tone-info-fg: light-dark(#1E3F8F, #9FBCE4);
@@ -404,41 +437,43 @@
   /* v10 ink dimmed label on any panel (0.72 over the lighter ink >= 4.5). */
   --bp-fg-muted: light-dark(rgba(31, 58, 95, 0.72), rgba(255, 255, 255, 0.75));
 
-  /* Zebra row fill: the v10 list stripe (#FFFFFF rows are the card surface;
-     the odd stripe is this token). No vertical gridlines anywhere. */
-  --bp-row-alt: light-dark(#EFF3F8, #1E2A40);
+  /* Zebra row fill: the v10 list stripe (#FFFFFF rows are the stage surface;
+     the odd stripe is this token). QB-3: light stripe #EFF3FA per spec; dark
+     side is the dimmed-QB zebra #202F48 over the #18243A row base. */
+  --bp-row-alt: light-dark(#EFF3FA, #202F48);
 
   /* Screen-requested aliases. */
   --color-card: var(--color-background-card);
   --color-body: var(--color-text-primary);
   --color-supporting: var(--color-text-secondary);
-  --color-muted: light-dark(#E7EBF1, #2A3550);
+  --color-muted: light-dark(#D6DEEC, #405477); /* v3 hairline grid */
   --color-teal-muted: light-dark(#D8E2F0, #22304A); /* band tint */
 
   --bp-success: light-dark(#1E7A12, #6FBF5A); /* QB green, text-shade */
   --bp-shortcut: light-dark(#5B6472, #8B99AF);
-  --bp-radius-card: 16px; /* rounded scale per London ("too boxy"); pills keep own radius */
-
-  /* W11 base-layer radius levers (globals.css --radius-control/card consumed
-     by .touch-button, button.rounded-*, .card): qbpos rounded scale —
-     controls 12px, cards 16px. Scope-local; bupos/astryx keep 4/8px. */
-  --radius-control: 12px;
-  --radius-card: 16px;
+  /* QB-3 stage scale: element/inner/container 4px (theme layer) AND the W11
+     base-layer levers — globals.css --radius-control/--radius-card win the
+     cascade on .touch-button / button.rounded-* / .card (the astryx
+     --radius-* vars never reach them), so BOTH layers pin 4px or buttons
+     stay rounded while the stage goes flat. Pills keep 9999. */
+  --bp-radius-card: 4px; /* follows the stage rule: borderless work surface */
+  --radius-control: 4px;
+  --radius-card: 4px;
 
   /* ── RS-3 peripheral mirrors (v10 ramp; same names) ───────────────────── */
   --bp-overlay: light-dark(rgba(15, 32, 64, 0.5), rgba(4, 10, 20, 0.6));
-  --bp-panel-line: light-dark(#D8DDE4, #33415C);
-  --bp-line-faint: light-dark(#E7EBF1, #202B40);
-  --bp-panel-muted: light-dark(#EEF1F5, #212D45);
+  --bp-panel-line: light-dark(#D6DEEC, #405477); /* v3 hairline grid */
+  --bp-line-faint: light-dark(#E7EBF1, #2A3A55);
+  --bp-panel-muted: light-dark(#F0F2F5, #202F48); /* tray family inset */
   /* Secondary action: the spec flat gray #D9D9D9, dark ink (asserted 8.1). */
   --bp-neutralbtn-bg: light-dark(#D9D9D9, #3A4456);
   --bp-neutralbtn-bg-hover: light-dark(#CCCCCC, #454F63);
-  /* Shared header gradient: the v10 bright blue chrome (reference #3B7DD8
-     AA-lightened stops; white 4.66/5.9, muted 4.5+ — asserted, both modes). */
-  --bp-headergrad-from: light-dark(#3672C5, #2B57A8);
-  --bp-headergrad-to: light-dark(#2E5FB5, #24488F);
-  --bp-header-fg: light-dark(#FFFFFF, #FFFFFF);
-  --bp-header-fg-muted: light-dark(#F3F9FF, #C7D8F2);
+  /* Shared surface header: QB-3 chrome band — pale #E8EEF7 w/ navy title
+     (reference header read); dark side = band surface, white title. */
+  --bp-headergrad-from: light-dark(#E8EEF7, #273750);
+  --bp-headergrad-to: light-dark(#E8EEF7, #273750);
+  --bp-header-fg: light-dark(#1F3A5F, #FFFFFF);
+  --bp-header-fg-muted: light-dark(rgba(31, 58, 95, 0.75), #C7D8F2);
   /* Outbox op-type chip: light = white wash (bupos pattern); dark side is a
      black/18 dip (QB-1 pattern, keeps every tone >= 4.9; asserted). */
   --bp-badge-bg: light-dark(rgba(255, 255, 255, 0.65), rgba(0, 0, 0, 0.18));
@@ -465,25 +500,34 @@
   --cd-glow: light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
 }
 
-/* ── QB-2 structure rules (fill/border/radius ONLY — no geometry, no layout,
-   no hex; every color is a token above). Scoped to the variant class so the
-   bupos/astryx rendering is untouched. Specificity mirrors the bp-controls
-   WEB-3 bump convention where a stylex base rule must be beaten. */
+/* ── QB-3 structure rules (card t_bad4a800 — "authentic QBPOS chrome").
+   Fill/border/radius/shadow/font-weight ONLY — no layout, no geometry beyond
+   the clock chip's inline padding (a non-interactive chrome label; the 44/72px
+   tap floors and every touch box are untouched). No hex — every color is a
+   token above. Scoped to the variant class; bupos/astryx untouched.
+   Specificity mirrors the bp-controls WEB-3 bump convention. */
 
-/* Glossy primary action: vertical gradient light-top -> brand -> pressed,
-   inset top highlight, per the v10 button read. Hover/pressed swap the deep
-   stop; the base color under the image keeps the Astryx disabled fade. */
-.bp-theme-qbpos .bp-button--accent:not(#\#):not(#\#):not(#\#) {
+/* ONE BEVELED BUTTON SYSTEM (replaces the v2 gloss + 12px radius): every
+   register action button wears the same top-lit bevel — vertical gradient,
+   1px inset top highlight inside a 1px keyline ring (box-shadow ring, so
+   geometry is untouched), 0 1px 2px drop, bold label w/ glyph shadow. */
+.bp-theme-qbpos .bp-button:not(#\#):not(#\#):not(#\#) {
   background-image: linear-gradient(
     to bottom,
     var(--bp-btnface-hi),
     var(--bp-brand) 55%,
     var(--bp-brandpressed)
   );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow:
+    inset 0 1px 0 var(--bp-bevel-edge),
+    inset 0 0 0 1px var(--bp-bevel-keyline),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+  color: var(--color-on-accent);
+  font-weight: 700;
+  text-shadow: 0 1px 0 var(--bp-bevel-glyph);
 }
 
-.bp-theme-qbpos .bp-button--accent:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+.bp-theme-qbpos .bp-button:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
   background-image: linear-gradient(
     to bottom,
     var(--bp-btnface-hi),
@@ -492,7 +536,7 @@
   );
 }
 
-.bp-theme-qbpos .bp-button--accent:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
+.bp-theme-qbpos .bp-button:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
   background-image: linear-gradient(
     to bottom,
     var(--bp-btnface-hi),
@@ -501,10 +545,106 @@
   );
 }
 
-/* Card shadow ceiling + hairline: v10 cards float 1px max. */
+/* YELLOW CTA EXCEPTION — TAKE PAYMENT (sell rail + payment pad): the ONE
+   warm accent on the register. Reference ramp verbatim; navy label, no glyph
+   shadow (the bevel keyline stays). */
+.bp-theme-qbpos .bp-paybtn:not(#\#):not(#\#):not(#\#),
+.bp-theme-qbpos .pp-paybtn:not(#\#):not(#\#):not(#\#) {
+  background-image: linear-gradient(to bottom, var(--bp-cta-from), var(--bp-cta-to));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 0 0 1px var(--bp-bevel-keyline),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+  color: var(--bp-cta-fg);
+  text-shadow: none;
+}
+
+.bp-theme-qbpos .bp-paybtn:hover:not(#\#):not(#\#):not(#\#):not(:disabled),
+.bp-theme-qbpos .pp-paybtn:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-image: linear-gradient(to bottom, var(--bp-cta-from), var(--bp-cta-to-hover));
+}
+
+.bp-theme-qbpos .bp-paybtn:active:not(#\#):not(#\#):not(#\#):not(:disabled),
+.bp-theme-qbpos .pp-paybtn:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-image: linear-gradient(to bottom, var(--bp-cta-from), var(--bp-cta-to-pressed));
+}
+
+/* Clock chip: the yellow exception's second seat (the shell clock reads as
+   the QB time chip). Inline padding is chrome dressing on a non-interactive
+   label — no tap target, no floor touched. */
+.bp-theme-qbpos .bp-shell__clock:not(#\#):not(#\#):not(#\#) {
+  background-image: linear-gradient(to bottom, var(--bp-cta-from), var(--bp-cta-to));
+  box-shadow: inset 0 0 0 1px var(--bp-bevel-keyline);
+  color: var(--bp-cta-fg);
+  padding: 2px 12px;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+/* STAGE, NOT CARDS: the work surfaces are the white stage — no elevation, no
+   card shadow (v2's 1px float is removed; radius rides the 4px stage tokens). */
 .bp-theme-qbpos .bp-cartbox:not(#\#):not(#\#):not(#\#),
 .bp-theme-qbpos .bp-totalbox:not(#\#):not(#\#):not(#\#) {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+}
+
+/* Product tiles: flat white catalog cells — hairline ring (box-shadow, no
+   geometry), 3px radius, navy bold label. Not action buttons: no bevel. */
+.bp-theme-qbpos .bp-tilebtn:not(#\#):not(#\#):not(#\#) {
+  background-image: none;
+  background-color: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  border-radius: 3px;
+  color: var(--color-text-primary);
+  text-shadow: none;
+}
+
+.bp-theme-qbpos .bp-tilebtn:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-image: none;
+  background-color: var(--bp-tilehover);
+}
+
+.bp-theme-qbpos .bp-tilebtn:active:not(#\#):not(#\#):not(#\#):not(:disabled) {
+  background-image: none;
+  background-color: var(--bp-tilepressed);
+}
+
+.bp-theme-qbpos .bp-tilebtn:not(#\#):not(#\#):not(#\#) .bp-tilename {
+  font-weight: 700;
+}
+
+/* QB chrome bands: header band surface (hairline bottom is the shell's own
+   1px --color-border) and the payment/action tray behind the tender row
+   (inset top hairline — zero geometry). */
+.bp-theme-qbpos .bp-shell__header:not(#\#):not(#\#):not(#\#) {
+  background: var(--bp-band);
+}
+
+.bp-theme-qbpos .bp-tenderscroll:not(#\#):not(#\#):not(#\#) {
+  background: var(--bp-tray);
+  box-shadow: inset 0 1px 0 var(--color-border);
+}
+
+/* Status pills lose the chip: no fill, no outline — plain bold navy ink
+   (border-color transparent keeps the box). Semantic dots keep their token
+   colors (now navy for warn via the tone re-pin above). */
+.bp-theme-qbpos .bp-status-pill:not(#\#):not(#\#):not(#\#) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+/* Hook error toast: the error family keeps its red identity (allowed warm
+   exception); asserted pair --bp-tone-error-fg/bg. */
+.bp-theme-qbpos .bp-errtoast:not(#\#):not(#\#):not(#\#) {
+  background: var(--bp-tone-error-bg);
+  color: var(--bp-tone-error-fg);
+}
+
+.bp-theme-qbpos .bp-errtoast__x:not(#\#):not(#\#):not(#\#) {
+  border-color: var(--color-border);
+  color: var(--bp-tone-error-fg);
 }
 
 /* Zebra list rows: odd data rows take the stripe; the selected-row state and
@@ -517,12 +657,6 @@
 
 /* Outbox entry rows zebra the same way (stripes compose over the tone panel). */
 .bp-theme-qbpos .bp-tone-entry:nth-child(even) {
-  background-color: var(--bp-row-alt);
-}
-
-/* Product grid: even tiles take the stripe (buttons keep hover semantics via
-   bp-controls, which outranks this on :hover). */
-.bp-theme-qbpos .bp-tilebtn:nth-child(even):not(#\#):not(#\#):not(#\#) {
   background-color: var(--bp-row-alt);
 }
 

@@ -1,9 +1,11 @@
 /**
- * QB-2 evidence shots (card t_c56c8962) — qbpos v2; the v1 set lives in docs/evidence/qb1/shots/ for the pixel-delta record — the qbpos variant on the peripheral
+ * QB-3 evidence shots (card t_bad4a800) — qbpos v3 "authentic QBPOS chrome";
+ * the v2 set lives in docs/evidence/qb2/shots/ for the pixel-delta record —
+ * the qbpos variant on the peripheral
  * surfaces the RS-3 lane tokenized (z-draft panel, outbox row, customer
  * display): the register visual baselines above only cover the five core
  screens, so these surfaces are captured as EVIDENCE screenshots under
- * docs/evidence/qb2/shots/ (not committed baselines — same policy as the RS-3
+ * docs/evidence/qb3/shots/ (not committed baselines — same policy as the RS-3
  * peripheral record). Every shot is the qbpos theme (`bp-register-theme`
  cookie), both modes, both config viewports (kiosk 800x600 + 1280x720).
  *
@@ -135,7 +137,7 @@ async function qbposSellPage(
 }
 
 function shotPath(name: string): string {
-  const dir = path.resolve(process.cwd(), "..", "docs", "evidence", "qb2", "shots");
+  const dir = path.resolve(process.cwd(), "..", "docs", "evidence", "qb3", "shots");
   fs.mkdirSync(dir, { recursive: true });
   return path.join(dir, `${name}--${test.info().project.name}.png`);
 }

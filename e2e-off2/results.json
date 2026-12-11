@@ -4,7 +4,7 @@
   "branch": "web-register/off2-t_c83bcb8d",
   "server": "next start (prod build) :54333; lifecycle + client offline driven in-process",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-12-09 07:53:33",
+  "runStart": "2026-12-11 01:01:35",
   "coverage": {
     "burnSymmetric": "leg 01 — offline pad op replays FIRST, sale replay burns pending→consumed, R49 audit same-tx",
     "verbatimReturn": "leg 02 — offline return vs cached receipt; server-rederived refund = negative tender; restock +1",
@@ -28,7 +28,7 @@
       "name": "01 offline-approval-pad-burn-symmetric",
       "ok": true,
       "details": {
-        "approvalOpId": "62c3c65a-bf99-4a87-ba8e-3cb432053026",
+        "approvalOpId": "d3f86056-c5a3-4431-aca0-5d6343fac484",
         "exceptionStatus": "consumed",
         "approvedAmount": "24.99",
         "grand": 27.18,
@@ -39,7 +39,7 @@
       "name": "02 offline-return-desk-verbatim-parity",
       "ok": true,
       "details": {
-        "returnId": "042c4e8d-d69c-4426-a036-3437402306f5",
+        "returnId": "3b435eef-23b5-484c-97d5-d070a27b7490",
         "refund": 13.04,
         "tender": "cash",
         "restock": "98->99",
