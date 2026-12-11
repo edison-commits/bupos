@@ -37,7 +37,11 @@ export type RegisterThemeSlug = 'bupos' | 'astryx' | 'qbpos';
 function resolveSlug(raw: string | undefined | null): RegisterThemeSlug {
   if (raw === 'astryx') return 'astryx';
   if (raw === 'qbpos') return 'qbpos'; // QB-1 (t_a2b07c6a)
-  return 'bupos';
+  if (raw === 'bupos') return 'bupos'; // explicit rollback cookie must win
+  // DEFAULT = qbpos since 12-11 (London A/B verdict: v2 over v3) — the
+  // default-on pilot. One-toggle rollback per RESTYLE-BRIEF #5: any terminal
+  // can pin the classic look with ?theme=bupos (persists via cookie).
+  return 'qbpos';
 }
 
 export default function RegisterThemeShell({
