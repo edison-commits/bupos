@@ -143,3 +143,57 @@ UX-1 rows, variant-scoped) — green both modes.
   skin. (The 72px primary-floor CSS rides in the sell-screen stylesheet
   touched by p3; reverting p1 after p3 needs the trivial hunk resolved —
   keep `button[data-testid="take-payment"]` height 72.)
+
+## UX-1.1 — pre-push polish (card t_b4e179b7, branch `web-register/ux11-t_b4e179b7`)
+
+Three defects observed live on the UX-1 merge (sell view, empty cart). The
+master visual baselines were minted WITH these defects, so the affected
+snapshots were re-minted after the fix (list below). Product tiles were
+verified fine by DOM probe (name+price+stock present; the vision pass
+misread them) and are untouched.
+
+### Defect → fix
+
+| # | Defect (live, 1280x800 sell, empty cart) | Root cause (DOM-measured) | Fix |
+|---|---|---|---|
+| 1 | "Cart is empty — tap a product above…" paints over the QTY/SKU cart header row | Anchored grid starves the cart track (row 3 totals/outbox band is content-sized, 228px of the 492px root) → `.bp-cartbox` sits at its 80px floor; the absolute `.bp-empty` (`inset-top 44px`) keeps a ~28px band, and the centered 15px 2-line message spills ~5px back up over the header | Empty-state-only geometry via `:has(.bp-empty)`: box pad-top 8→4, header pad `1px 0 2px`/lh 1.2, empty `inset: 31px 8px 2px`, 12px/1.3 message. Measured: header→message gap +2px, text fully inside the box at 1280 anchored, kiosk 800x600, and stacked-toggle 1280. Populated-cart geometry untouched (`:has` scopes every rule; no non-empty pixel moves) |
+| 2 | Action labels truncate/overlap: `Clear cart` clipped, buttons paint over each other (3 rect overlaps), disabled hint buttons wrap 5 lines past the 64px floor | The P3 anchored overrides (`min-width:0`, 12px, pad 4px) never beat (a) the per-instance inline `minWidth` 120–170px and (b) Astryx's id-bumped `(3,1,0)` type rules — computed 18px font + 12px h-pad in ~86px grid cells; `bp-actionhint` resolves `--text-label-size` = 18px → 21px line boxes | Mirror the bp-controls `:not(#\#)` bump ×3 so the house rules win: grid owns width (`min-width:0 !important` + `width:100%`), 12px/1.15 type, pad `3px 6px`, label span block/normal wrap, all inner spans pinned 12px. Stacked/kiosk keeps the flex row + inline min-widths; added `flex-shrink:0` so the kiosk row can't squeeze the no-min-width hint buttons below their label. Measured: 0 button-rect overlaps, every text line inside its button border box, 64px floors untouched — anchored 1280, kiosk, stacked |
+| 3 | TAKE PAYMENT helper suffix "— ring a sale fir…" clipped | Title+hint are one nowrap baseline flex line: 345px of content in the 302px button content box (333px button) | `.bp-paybtn__stack` column: 20px/700 title over a 13px hint line, centered, inside the unchanged 72px primary. Hint inherits the button fg: white — AA 4.66:1 on qbpos `action-primary` (#374CC9-family blue), 5.47:1 on bupos teal; both ≥ the 4.5 small-text floor (pairs asserted in `register-token-contrast.test.ts`, 463/463 unit green) |
+
+Note: the card's "`Repeat last` → `Rep...`" label does not exist in the tree
+(exhaustive grep; the live action row is Remove / Discount line / Discount
+sale / Returns / Exch / Clear cart / Reprint receipt) — treated as a vision
+pass paraphrase, same as the tile misread the card itself calls out. The
+fixes above make EVERY action-row label render full, which covers it either
+way.
+
+### Verification (all rc0)
+
+- `npm run typecheck` ✓, `npm run lint` ✓ (no warnings)
+- Touched-surface units: `npx vitest run src/__tests__/register src/__tests__/theme` → 463/463
+- `next build` ✓ (prod build via `scripts/visual-server.sh`, served :3102)
+- DOM paint audit (three layouts, range-rect based; script kept at
+  `docs/evidence/ux1/polish/dom-paint-audit.mjs`): anchored 1280x800, kiosk
+  800x600, stacked-toggle 1280 — `fails: []` on the final build
+- Visual re-mint: `playwright.visual.config.ts -g "sell" --update-snapshots=all`
+  → 28/28 passed; exactly 24 snapshots regenerated (sell + sell-offline ×
+  classic/astryx/qbpos × light/dark × 1280x720/kiosk) — no collateral
+- Visual full check: **84/84 passed** (5.5m). The card predicted 83; the
+  suite carries one more test than at UX-1 final (zz-extras set) — noted, no
+  failure hidden. Byte-stable elsewhere: only the 24 re-mints + the qb2
+  peripheral evidence shots the full run re-renders (z-draft ×3 + outbox-row
+  ×4 — they frame the same sell chrome) changed
+- e2e-web9: **13/13 legs passed** (`results.json` refreshed; behavior
+  unchanged — smoke only)
+
+### Deviations
+
+- `check:all` not run (CSS-only card; the scoped gates above + full visual +
+  web9 cover the touched surface). Full unit suite (~1600 tests) not run for
+  the same reason; register+theme scopes green.
+
+### Evidence crops
+
+`docs/evidence/ux1/polish/`: `before-{cart-empty,actions,pay}-1280.png` /
+`after-{cart-empty,actions,pay}-1280.png` (anchored 1280x800, pre-patch
+build vs final build), `after-actions-kiosk-800.png` (kiosk stacked).

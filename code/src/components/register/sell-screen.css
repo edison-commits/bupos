@@ -608,3 +608,92 @@ button[data-testid="take-payment"] {
 .bp-root--anchored .bp-cartbox {
   position: relative; /* anchor for the in-cart toggle */
 }
+
+/* ── UX-1.1 pre-push polish (card t_b4e179b7) ──────────────────────────────
+   Three defects observed on the UX-1 merge (1280x800 sell, empty cart):
+
+   1) Empty-cart overlap: the anchored grid starves the cart track (row 3
+      totals/outbox band is content-sized and tall), so .bp-cartbox sits at its
+      80px floor; the absolute .bp-empty overlay (inset-top 44) keeps only a
+      ~28px band under the header and its centered 2-line 15px message spills
+      back up over the QTY/SKU header row. While the cart is empty we tighten
+      the header block and the box cap so the message band fits BELOW the
+      header with real clearance; :has(.bp-empty) scopes every change to the
+      empty state — populated-cart geometry is untouched (baseline-stable).
+
+   2) Action-label truncation: the anchored 4-col action grid hands each cell
+      ~86px, but the per-instance inline min-widths (120–170px) outrank the
+      P3 `min-width: 0` override and Astryx's id-bumped (3,1,0) type rules
+      outrank the P3 12px shrink — buttons painted over their neighbors and
+      every label clipped. Mirror the bp-controls id-bump so the house rules
+      win, neutralize the inline min-widths (grid owns the width), and let
+      labels wrap (block + normal white-space) inside the untouched 64px
+      floor. Stacked/kiosk keeps its flex row; flex-shrink:0 stops the kiosk
+      row from squeezing the no-min-width hint buttons below their label.
+
+   3) TAKE PAYMENT caption clip: the title+hint pair is one nowrap flex line
+      (345px) in a 309px content box — the suffix painted past the padding.
+      The .bp-paybtn stack lays the 20px title and the 13px hint on two
+      centered lines inside the unchanged 72px primary; hint inherits the
+      button fg (white) — AA 4.66:1 on qbpos action-primary, 5.47:1 on bupos
+      teal, both >= the 4.5 small-text floor (pairs asserted in
+      register-token-contrast.test.ts). */
+
+/* 1) empty-cart geometry (empty state only) */
+.bp-cartbox:has(.bp-empty) {
+  padding-top: 4px;
+}
+.bp-cartbox:has(.bp-empty) .bp-carthead {
+  padding: 1px 0 2px;
+  line-height: 1.2;
+}
+.bp-cartbox:has(.bp-empty) .bp-empty {
+  inset: 31px 8px 2px;
+  padding: 3px 10px;
+  font-size: 12px; /* explicit: --text-label-size resolves 18px in the register
+                      scope, which wraps the message to 3 lines and re-overflows */
+  line-height: 1.3;
+}
+
+/* 2) action row: kiosk shrink guard + anchored grid ownership */
+.bp-cartactions .bp-button.bp-button--touch:not(#\#):not(#\#):not(#\#),
+.bp-cartactions .bp-button.bp-button--primary:not(#\#):not(#\#):not(#\#) {
+  flex-shrink: 0;
+}
+.bp-root--anchored .bp-cartactions .bp-button.bp-button--touch:not(#\#):not(#\#):not(#\#) {
+  min-width: 0 !important; /* the per-instance inline min-widths are stacked
+                              layout intent; the anchored grid owns width */
+  width: 100%;
+}
+.bp-root--anchored .bp-cartactions .bp-button:not(#\#):not(#\#):not(#\#) {
+  font-size: 12px;
+  line-height: 1.15;
+  padding: 3px 6px; /* astryx 12px h-pad leaves a ~60px text column whose
+                       wraps overflow the 64px floor; 6px h / 3px v + the
+                       1.15 pitch keeps the 4-line worst case inside it */
+}
+.bp-root--anchored .bp-cartactions .bp-button > span:not(#\#):not(#\#):not(#\#) {
+  display: block;
+  white-space: normal;
+}
+.bp-root--anchored .bp-cartactions .bp-button span:not(#\#):not(#\#):not(#\#) {
+  font-size: 12px; /* the bp-actionhint token resolves 18px -> 21px line boxes
+                      -> wraps overflow the floor; pin the whole label */
+  line-height: 1.15;
+}
+
+/* 3) TAKE PAYMENT two-line stack */
+.bp-paybtn__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.2;
+}
+.bp-paybtn__title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.bp-paybtn__hint {
+  font-size: var(--text-label-size, 13px);
+}

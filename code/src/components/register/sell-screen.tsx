@@ -730,10 +730,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
             style={{ width: "100%", borderRadius: "var(--radius-element, 12px)" }}
             data-testid="take-payment"
           >
-            <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-              <span style={{ fontSize: "20px", fontWeight: 700 }}>TAKE PAYMENT</span>
-              <span style={{ fontSize: "var(--text-label-size)" }}>
-                {cart.items.length === 0 ? "  — ring a sale first" : !activeShift ? "  — open a shift" : "  — payment pad"}
+            <span className="bp-paybtn__stack">
+              <span className="bp-paybtn__title">TAKE PAYMENT</span>
+              <span className="bp-paybtn__hint">
+                {cart.items.length === 0 ? "— ring a sale first" : !activeShift ? "— open a shift" : "— payment pad"}
               </span>
             </span>
           </BpButton>
