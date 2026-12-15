@@ -57,7 +57,11 @@
   // defense at next.config.ts). It's a public URL, not a secret.
   "vars": {
     "USE_POSTGRES": "true",
-    "NEXT_PUBLIC_SUPABASE_URL": "https://jkdgdcfpgxjfdlccvqjf.supabase.co"
+    "NEXT_PUBLIC_SUPABASE_URL": "https://jkdgdcfpgxjfdlccvqjf.supabase.co",
+    // AUTH-1 2026-12-15: temporary pin/password bypass per London directive
+    // ("til i say to add it back in"). Remove this line to restore all
+    // PIN/password checks. See docs/evidence/auth1-bypass.md.
+    "BP_AUTH_BYPASS": "1"
   },
 
 
