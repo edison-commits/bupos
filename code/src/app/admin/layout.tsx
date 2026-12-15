@@ -11,6 +11,10 @@ import { getAdminSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { AdminShell } from "@/components/layout/admin-shell";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag for admin client surfaces
+// (password-gate step-up prompts). Env read HERE, server-side only.
+import { isAuthBypass } from "@/lib/auth/bypass";
+import { AuthBypassProvider } from "@/components/auth/auth-bypass-context";
 
 export const metadata: Metadata = {
   title: {
@@ -30,7 +34,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       adminName={session.employee.displayName}
       adminRole={session.employee.roleKey}
     >
-      {children}
+      {/* AUTH-1 2026-12-15: bypass flag threaded from the server (remove on restore). */}
+      <AuthBypassProvider bypass={isAuthBypass()}>{children}</AuthBypassProvider>
     </AdminShell>
   );
 }

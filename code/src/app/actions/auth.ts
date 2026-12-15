@@ -7,6 +7,8 @@ import { headers } from "next/headers";
 // helper). signInAdmin is still in use; the rest were just leftover
 // from a prior refactor.
 import { signInAdmin } from "@/lib/auth/session";
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from "@/lib/auth/bypass";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { hashSecret, sha256Hex } from "@/lib/auth/crypto";
 import { randomUUID } from "@/lib/uuid";
@@ -19,7 +21,10 @@ export async function loginAction(_prev: { error: string } | null, formData: For
   const email = (formData.get("email") as string)?.trim().toLowerCase();
   const password = formData.get("password") as string;
 
-  if (!email || !password) {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // Email-only sign-in: empty password accepted, signInAdmin skips the hash compare
+  // (existence/active/role checks unchanged inside).
+  if (!email || (!password && !isAuthBypass())) {
     return { error: "Email and password are required." };
   }
 

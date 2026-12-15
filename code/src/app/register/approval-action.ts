@@ -6,6 +6,8 @@ import { hasPermission } from "@/lib/domain/permissions";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { verifySecret } from "@/lib/auth/crypto";
 import { requireRegisterPermission } from "@/lib/authz";
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from "@/lib/auth/bypass";
 import { getRegisterConfig } from "@/lib/config/register-config";
 import type { PermissionKey, RoleKey } from "@/lib/domain/types";
 
@@ -158,7 +160,21 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   // because the credential hashes live in the in-memory store there.
   let approverEmployee: { id: string; displayName: string; roleKey: RoleKey; isActive: boolean } | null = null;
 
-  if (isPg()) {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // The SECRET gate (PIN -> employee resolution below) is skipped: the SESSION user is the
+  // approver. The RBAC permission check (step 2) and server-side threshold check (step 3b)
+  // still run, and the manager_override audit event records the session user as approver —
+  // the audit trail is intact; only the secret compare is relaxed. The two-person
+  // self-approval rule (step 3) is skipped while bypassed: with no second PIN holder in the
+  // loop there is no second approver to require.
+  if (isAuthBypass()) {
+    approverEmployee = {
+      id: authCtx.employee.id,
+      displayName: authCtx.employee.displayName,
+      roleKey: authCtx.employee.roleKey,
+      isActive: true,
+    };
+  } else if (isPg()) {
     const { pgFindCredentialByPin } = await import("@/lib/persistence/postgres-store");
     const cred = await pgFindCredentialByPin(pin, organizationId);
     if (cred) {
@@ -213,7 +229,10 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   }
 
   // 3. Approver must not be the same as the cashier (unless they are an owner)
-  if (approverEmployee.id === cashierEmployeeId && approverEmployee.roleKey !== "owner") {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // Under bypass the approver IS the session user, so the different-manager rule has no
+  // second person to require — skipped only while the flag is set.
+  if (!isAuthBypass() && approverEmployee.id === cashierEmployeeId && approverEmployee.roleKey !== "owner") {
     return { approved: false, reason: "A different manager must approve this action." };
   }
 

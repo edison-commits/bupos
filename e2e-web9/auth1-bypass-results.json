@@ -1,0 +1,31 @@
+[
+  {
+    "name": "A manager-tap-in-no-pin",
+    "ok": true,
+    "details": {
+      "pinKeypadShown": 0,
+      "url": "http://localhost:54333/register?notice=Clocked+in",
+      "note": "manager clocked in with no PIN entry; sell screen reached"
+    }
+  },
+  {
+    "name": "B approval-no-pin",
+    "ok": true,
+    "details": {
+      "receiptTotal": "$13.59",
+      "approvedBy": "5a1b0000-0000-4000-8000-000000000004",
+      "exceptionCode": "discount_threshold",
+      "auditActor": "5a1b0000-0000-4000-8000-000000000004",
+      "managerId": "5a1b0000-0000-4000-8000-000000000004",
+      "note": "empty-pin approval; exception + manager_override audit record the SESSION user"
+    }
+  },
+  {
+    "name": "C admin-email-only-login",
+    "ok": true,
+    "details": {
+      "url": "http://localhost:54333/admin",
+      "note": "empty password accepted; dashboard reached"
+    }
+  }
+]

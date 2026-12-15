@@ -1,3 +1,5 @@
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from "@/lib/auth/bypass";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { verifySecret, runDecoyVerify } from "@/lib/auth/crypto";
 import { randomUUID } from "@/lib/uuid";
@@ -28,7 +30,10 @@ export async function POST(request: Request) {
     password = (body.password as string) ?? null;
   }
 
-  if (!email || !password) {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // Email-only sign-in: empty password accepted; the hash compare below is skipped
+  // (existence/active/role checks unchanged).
+  if (!email || (!password && !isAuthBypass())) {
     return Response.json({ error: "Email and password are required." }, { status: 400 });
   }
 
@@ -113,10 +118,11 @@ export async function POST(request: Request) {
       lookup.is_active !== true ||
       !["owner", "manager"].includes(lookup.role_key as string);
     if (inactiveOrWrongRole) {
-      await runDecoyVerify(password);
+      await runDecoyVerify(password ?? "");
       return Response.json({ error: "Invalid email or password." }, { status: 401 });
     }
-    if (!(await verifySecret(password, lookup.password_hash as string))) {
+    // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+    if (!isAuthBypass() && !(await verifySecret(password ?? "", lookup.password_hash as string))) {
       return Response.json({ error: "Invalid email or password." }, { status: 401 });
     }
 

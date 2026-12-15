@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { clockInAction } from "@/app/register/actions";
 import { OfflineSurfaceGate } from "@/components/register/offline-surface-gate";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
+import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 
 /**
  * "Tap your name" register sign-in: pick a store, then tap your name to
@@ -56,6 +58,10 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
   // When a manager/owner is tapped, collect their PIN before submitting.
   const [pinFor, setPinFor] = useState<Employee | null>(null);
   const [pin, setPin] = useState("");
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes the client-side manager PIN pad —
+  // elevated names tap straight through exactly like cashiers; the server still re-validates
+  // row/permission/org and only skips the secret compare.
+  const authBypass = useAuthBypass();
 
   useEffect(() => {
     setDeviceId(getDeviceId());
@@ -245,7 +251,7 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {store.employees.map((e) =>
-            requiresPin(e.role) ? (
+            requiresPin(e.role) && !authBypass ? (
               // Manager/owner — open the PIN keypad instead of submitting.
               <button
                 key={e.id}

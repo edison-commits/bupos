@@ -5,6 +5,8 @@ import { addDays } from "@/lib/utils/date";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySecret } from "@/lib/auth/crypto";
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see ./bypass.ts).
+import { isAuthBypass } from "@/lib/auth/bypass";
 import { hasPermission } from "@/lib/domain/permissions";
 // AUTH-AUDIT6-HIGH1: register PIN-login rate-limiting moved to the shared
 // `enforceRegisterPinRateLimits` gate; signInRegister no longer rate-limits
@@ -630,7 +632,10 @@ export async function signInAdmin(email: string, password: string) {
           await runDecoyVerify(password);
           throw new Error("Invalid admin credentials");
         }
-        if (!await verifySecret(password, lookup.password_hash as string)) {
+        // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+        // Email-only sign-in: the lookup/active/role checks above are unchanged, only the
+        // PBKDF2 hash compare is skipped while the flag is set.
+        if (!isAuthBypass() && !await verifySecret(password, lookup.password_hash as string)) {
           throw new Error("Invalid admin credentials");
         }
 
@@ -695,7 +700,8 @@ export async function signInAdmin(email: string, password: string) {
       throw new Error("Invalid admin credentials");
     }
 
-    if (!await verifySecret(password, credential.passwordHash)) {
+    // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+    if (!isAuthBypass() && !await verifySecret(password, credential.passwordHash)) {
       throw new Error("Invalid admin credentials");
     }
 
@@ -757,7 +763,8 @@ export async function signInAdmin(email: string, password: string) {
       return null;
     }
 
-    if (!await verifySecret(password, credential.passwordHash)) {
+    // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+    if (!isAuthBypass() && !await verifySecret(password, credential.passwordHash)) {
       return null;
     }
 
@@ -858,12 +865,17 @@ export async function signInRegisterByEmployee(
     // everywhere else (statically imported, line 7). A wrong/empty PIN, or
     // a manager with no PIN on file, fails closed back to the roster.
     if (roleKey === "owner" || roleKey === "manager") {
-      const cleanPin = (pin ?? "").trim();
-      if (!cleanPin) {
-        redirect("/register?error=Enter+the+manager+PIN+to+clock+in.");
-      }
-      if (!row.pin_hash || !(await verifySecret(cleanPin, row.pin_hash))) {
-        redirect("/register?error=Incorrect+PIN.+Please+try+again.");
+      // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+      // Only the SECRET gate (PIN presence + PBKDF2 verify) is skipped — the row resolution,
+      // org bind (SEC-AUDIT7-CRIT1), and register permission checks above are unchanged.
+      if (!isAuthBypass()) {
+        const cleanPin = (pin ?? "").trim();
+        if (!cleanPin) {
+          redirect("/register?error=Enter+the+manager+PIN+to+clock+in.");
+        }
+        if (!row.pin_hash || !(await verifySecret(cleanPin, row.pin_hash))) {
+          redirect("/register?error=Incorrect+PIN.+Please+try+again.");
+        }
       }
     }
     const organizationId = row.organization_id;
@@ -956,11 +968,20 @@ export async function signInRegister(pin: string, locationId: string, deviceId?:
       // R15-M-1: serial-with-early-exit; see /api/auth/register-login for
       // the full rationale. Same DoS-vector + CPU-pool pressure fix.
       let match: typeof candidates[number] | null = null;
-      for (const c of candidates) {
-        if (!c.pin_hash) continue;
-        if (await verifyPinAsync(cleanPin, c.pin_hash)) {
-          match = c;
-          break;
+      // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+      // Empty pin becomes acceptable: with no secret to disambiguate, the first candidate with a
+      // PIN credential wins — the SAME first-match order the verified loop below produces. A
+      // non-empty pin still runs the normal verify path. Candidate resolution, role permission,
+      // and location-membership checks below are unchanged.
+      if (!cleanPin && isAuthBypass()) {
+        match = candidates.find((c) => !!c.pin_hash) ?? null;
+      } else {
+        for (const c of candidates) {
+          if (!c.pin_hash) continue;
+          if (await verifyPinAsync(cleanPin, c.pin_hash)) {
+            match = c;
+            break;
+          }
         }
       }
       if (!match) redirect("/register?error=PIN+login+failed");
@@ -1161,7 +1182,15 @@ export async function signInRegister(pin: string, locationId: string, deviceId?:
   const session = await mutateStore(async (store) => {
     let credential = null;
     for (const entry of store.authCredentials) {
-      if (entry.pinHash && await verifySecret(cleanPin, entry.pinHash)) {
+      if (!entry.pinHash) continue;
+      // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+      // Empty pin acceptable — first credential with a PIN wins (same first-match order as the
+      // verified path). Non-empty pins still verify normally.
+      if (isAuthBypass() && !cleanPin) {
+        credential = entry;
+        break;
+      }
+      if (await verifySecret(cleanPin, entry.pinHash)) {
         credential = entry;
         break;
       }

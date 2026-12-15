@@ -3,6 +3,8 @@ import pool, { orgTx } from '@/lib/db';
 import type { Category, Customer, Employee, InventoryLevel, Product, ProductVariant, RegisterSessionRecord, ShiftRecord } from '@/lib/domain/types';
 import type { AuthCredentialRecord, InventoryAdjustmentRecord } from '@/lib/persistence/types';
 import { safeErr } from '@/lib/logging/safe-err';
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from '@/lib/auth/bypass';
 // Static import: the Workers runtime flag `no_handle_cross_request_promise_resolution`
 // cancels in-flight Promises when the response returns. A previous
 // `void import('...').then(invalidateStoreCache)` pattern would drop the
@@ -727,10 +729,14 @@ export async function pgFindCredentialByPin(pin: string, orgId?: string): Promis
   // for scan paths lives at the CALLER level
   // (`checkRateLimit("approval:...")`). Dropped both here.
   let match: Record<string, unknown> | null = null;
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // Empty pin becomes acceptable: with no secret to verify, the first org-scoped candidate with a
+  // PIN credential wins (same first-match order as the verified loop). Non-empty pins still verify.
+  const bypassEmptyPin = isAuthBypass() && !pin;
   for (const r of rows) {
     const row = r as Record<string, unknown>;
     if (!row.pin_hash) continue;
-    if (await verifySecretAsync(pin, row.pin_hash as string)) {
+    if (bypassEmptyPin || await verifySecretAsync(pin, row.pin_hash as string)) {
       match = row;
       break;
     }

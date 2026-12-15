@@ -1,3 +1,5 @@
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from "@/lib/auth/bypass";
 import { randomUUID } from "@/lib/uuid";
 import { addDays } from "@/lib/utils/date";
 import { hasPermission } from "@/lib/domain/permissions";
@@ -40,7 +42,10 @@ export async function POST(request: Request) {
     deviceId = (body.deviceId as string) || null;
   }
 
-  if (!pin || !locationId) {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // Empty pin acceptable; the candidate verify below takes its bypass branch
+  // (location/org/permission checks unchanged).
+  if ((!pin && !isAuthBypass()) || !locationId) {
     return Response.json({ error: "PIN and location are required." }, { status: 400 });
   }
 
@@ -81,7 +86,7 @@ export async function POST(request: Request) {
   const { clientIpFrom } = await import("@/lib/net/client-ip");
   const clientIp = clientIpFrom(request.headers);
   const { enforceRegisterPinRateLimits } = await import("@/lib/auth/register-pin-rate-limit");
-  const rl = await enforceRegisterPinRateLimits({ pin, locationId, clientIp });
+  const rl = await enforceRegisterPinRateLimits({ pin: pin ?? "", locationId, clientIp });
   if (!rl.allowed) {
     return Response.json({ error: rl.message ?? "Too many attempts. Try again shortly." }, { status: 429 });
   }
@@ -131,9 +136,13 @@ export async function POST(request: Request) {
     // worst case (no match) does the same total work without the thread
     // pool pressure.
     let match: typeof candidates[number] | null = null;
+    // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+    // Empty pin: first candidate with a PIN credential wins (same first-match order as the
+    // verified loop). Non-empty pins verify normally.
+    const bypassEmptyPin = isAuthBypass() && !pin;
     for (const c of candidates) {
       if (!c.pin_hash) continue;
-      if (await verifyPin(pin!, c.pin_hash)) {
+      if (bypassEmptyPin || await verifyPin(pin ?? "", c.pin_hash)) {
         match = c;
         break;
       }

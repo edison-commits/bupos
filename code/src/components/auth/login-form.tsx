@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
+import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 
 export function LoginForm() {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes the client-side required
+  // password field (email-only sign-in); the server route still validates existence.
+  const authBypass = useAuthBypass();
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
@@ -69,7 +74,7 @@ export function LoginForm() {
         <input
           name="password"
           type="password"
-          required
+          required={!authBypass}
           autoComplete="current-password"
           placeholder="••••••••"
           className="rounded-xl border bg-[var(--color-background-card,#ffffff)] px-4 py-3 text-[color:var(--color-text-primary,#18181b)] placeholder:text-[color:var(--bp-fg-muted,#a1a1aa)] focus:border-[color:var(--bp-focus-onsurface,#0f766e)] focus:outline-none focus:ring-2 focus:ring-[color:var(--bp-focus-ring,rgba(20,184,166,0.2))]"

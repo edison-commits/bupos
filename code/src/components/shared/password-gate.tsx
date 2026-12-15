@@ -27,6 +27,8 @@
  *   {gate}
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
+import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 
 export interface PasswordPromptOptions {
   /** Short noun phrase shown as the modal heading. */
@@ -61,6 +63,10 @@ export function usePasswordGate(): [
   (opts: PasswordPromptOptions) => Promise<string | null>,
   React.ReactElement,
 ] {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes the client-side required
+  // password field; the server-side requireStepUp gate skips the hash compare while
+  // the flag is set (session remains the proof of identity).
+  const authBypass = useAuthBypass();
   const [state, setState] = useState<State | null>(null);
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -160,7 +166,8 @@ export function usePasswordGate(): [
   const handleConfirm = () => {
     if (!state) return;
     const pwd = password.trim();
-    if (!pwd) {
+    // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+    if (!pwd && !authBypass) {
       setErrorMsg("Password is required.");
       return;
     }
@@ -212,7 +219,7 @@ export function usePasswordGate(): [
               }}
               autoComplete="current-password"
               className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
-              required
+              required={!authBypass}
             />
           </label>
           {errorMsg && <p className="mt-2 text-sm text-red-600">{errorMsg}</p>}

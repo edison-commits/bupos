@@ -1,4 +1,8 @@
 import { LoginForm } from "@/components/auth/login-form";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag for the client form
+// (env is read HERE, server-side only — never in the client bundle).
+import { isAuthBypass } from "@/lib/auth/bypass";
+import { AuthBypassProvider } from "@/components/auth/auth-bypass-context";
 import Link from "next/link";
 import { getAdminSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
@@ -37,7 +41,10 @@ export default async function LoginPage() {
           <h2 className="text-lg font-semibold" style={{ color: "var(--text-primary)" }}>Sign in</h2>
           <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>Enter your admin credentials to continue.</p>
 
-          <LoginForm />
+          {/* AUTH-1 2026-12-15: bypass flag threaded from the server (remove on restore). */}
+          <AuthBypassProvider bypass={isAuthBypass()}>
+            <LoginForm />
+          </AuthBypassProvider>
         </div>
 
         {/* Signup CTA */}

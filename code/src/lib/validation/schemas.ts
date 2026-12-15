@@ -870,7 +870,11 @@ export const employeePatchSchema = z.object({
   // R27-M7 + R28-H4: step-up auth. Required for ALL three actions now —
   // the prior exemption for `deactivate` let a session-theft attacker
   // silently DoS the store or re-hire fired employees.
-  actorPassword: z.string().min(1).max(200).optional(),
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS — empty string accepted here so the
+  // bypassed step-up (requireStepUp short-circuits ok) is reachable with an empty
+  // password field; with the flag off an empty value still fails at requireStepUp
+  // with the same 400 status, so non-bypass behavior is preserved.
+  actorPassword: z.string().max(200).optional(),
 });
 
 // ---------------------------------------------------------------------------

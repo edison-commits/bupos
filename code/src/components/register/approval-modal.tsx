@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { verifyManagerApproval, type ApprovalRequest, type ApprovalResult } from "@/app/register/approval-action";
+// AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
+import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 import { formatCurrency } from "@/lib/format";
 
 interface ApprovalModalProps {
@@ -29,6 +31,10 @@ const REASON_CODES = [
 ];
 
 export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalProps) {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes the client-side 4-6 digit
+  // requirement — the pad may be left empty; the server records the SESSION user as
+  // approver (audit trail intact) and skips only the secret compare.
+  const authBypass = useAuthBypass();
   const [pin, setPin] = useState("");
   const [reasonCode, setReasonCode] = useState("customer_request");
   const [processing, setProcessing] = useState(false);
@@ -89,7 +95,7 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
     // for privileged roles). Prior `length !== 4` hard-reject made
     // every 6-digit manager approval impossible — breaks discount,
     // price-override, and return threshold flows entirely.
-    if (pin.length < 4 || pin.length > 6) {
+    if (!authBypass && (pin.length < 4 || pin.length > 6)) {
       setError("Enter a 4-6 digit manager PIN.");
       return;
     }
@@ -256,9 +262,9 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={processing || pin.length < 4 || pin.length > 6}
+            disabled={processing || (!authBypass && (pin.length < 4 || pin.length > 6))}
             className={`touch-button flex-1 rounded-2xl px-4 text-sm font-bold transition-colors ${
-              processing || pin.length < 4 || pin.length > 6
+              processing || (!authBypass && (pin.length < 4 || pin.length > 6))
                 ? "cursor-not-allowed bg-zinc-200 text-zinc-400"
                 : "bg-amber-600 text-white hover:bg-amber-700 active:bg-amber-800"
             }`}

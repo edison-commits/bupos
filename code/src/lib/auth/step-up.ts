@@ -26,6 +26,8 @@
  *     return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
  *   }
  */
+// AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
+import { isAuthBypass } from '@/lib/auth/bypass';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { verifySecret, runDecoyVerify } from '@/lib/auth/crypto';
 import { orgQuery } from '@/lib/supabase-rest';
@@ -67,6 +69,14 @@ export async function requireStepUp({
   bucketKey,
   sessionId,
 }: StepUpInput): Promise<StepUpResult> {
+  // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
+  // While the flag is set the step-up password re-entry is skipped for every password-gate
+  // consumer — the still-valid session is the proof of identity. Rate limiting below is
+  // not reached; no structural check (permission, org scope, caller audits) changes.
+  if (isAuthBypass()) {
+    return { ok: true };
+  }
+
   if (!actorPassword || typeof actorPassword !== 'string') {
     return { ok: false, error: 'Your password is required to perform this action.', status: 400 };
   }
