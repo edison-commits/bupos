@@ -49,6 +49,11 @@ export default function RegisterShell({
           </div>
           <div className="bp-shell__header-right">
             {managerSlot}
+            {/* LAY-1 (t_ea9d9e66): portal mount for the sell-screen layout
+                toggle — the anchored-mode control lives in the header cluster
+                next to the sync chip instead of overlapping the cart header
+                row. Empty (zero-size) on every non-sell surface. */}
+            <span id="bp-shell-header-slot" data-testid="shell-header-slot" />
             <RegisterStatusPill />
             <ShellClock />
           </div>

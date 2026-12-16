@@ -20,7 +20,7 @@
     "selector": "button[data-testid=clock-in-name]",
     "label": "clock-in-name",
     "w": 281,
-    "h": 60,
+    "h": 80,
     "violation": null
    }
   ]

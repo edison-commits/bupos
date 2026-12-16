@@ -26,6 +26,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
 import { OutboxPanel } from "./outbox-panel";
@@ -415,6 +416,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // effect (pre-paint) — no mount-time reflow, no CLS.
   const [anchoredOn, setAnchoredOn] = useState(false);
   const [wideViewport, setWideViewport] = useState(false);
+  // LAY-1 (t_ea9d9e66): the anchored-mode toggle renders into the shell
+  // header's slot (next to the sync chip) via portal — the cart header row
+  // regains full width. Null until the layout effect runs; the in-cart
+  // fallback below keeps isolated renders (storybook) unchanged.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   // useLayoutEffect: the flag must resolve BEFORE first paint — as a plain
   // effect it flipped after paint and cost a measurable layout shift on load
   // (CLS audit: 0.178 vs 0.153 stacked baseline; layout effect => parity).
@@ -431,6 +437,9 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       setAnchoredOn(stored ? stored === "on" : wide.matches);
     };
     resolve();
+    // LAY-1: same pre-paint pass grabs the header portal mount, so the
+    // toggle appears with the anchored chrome in one commit (no extra CLS).
+    setHeaderSlot(document.getElementById("bp-shell-header-slot"));
     wide.addEventListener("change", resolve);
     return () => wide.removeEventListener("change", resolve);
   }, []);
@@ -563,17 +572,34 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
 
         <div className="bp-colC">
         <div className="bp-cartbox" data-testid="cart-box">
-          {anchored && (
-            <button
-              type="button"
-              className="bp-layouttoggle bp-layouttoggle--cart"
-              onClick={toggleAnchored}
-              data-testid="anchored-toggle-cart"
-              aria-pressed={anchored}
-            >
-              Stacked layout
-            </button>
-          )}
+          {anchored &&
+            (headerSlot ? (
+              createPortal(
+                <button
+                  type="button"
+                  className="bp-layouttoggle bp-layouttoggle--header"
+                  onClick={toggleAnchored}
+                  data-testid="anchored-toggle-cart"
+                  aria-pressed={anchored}
+                >
+                  <span className="bp-layouttoggle__icon" aria-hidden="true">
+                    ▤
+                  </span>
+                  Stacked layout
+                </button>,
+                headerSlot,
+              )
+            ) : (
+              <button
+                type="button"
+                className="bp-layouttoggle bp-layouttoggle--cart"
+                onClick={toggleAnchored}
+                data-testid="anchored-toggle-cart"
+                aria-pressed={anchored}
+              >
+                Stacked layout
+              </button>
+            ))}
           <div className="bp-cartcols bp-carthead">
             <span>QTY</span>
             <span>SKU</span>

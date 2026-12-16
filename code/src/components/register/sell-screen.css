@@ -144,6 +144,14 @@
   text-align: left;
   pointer-events: none;
 }
+.bp-tileinner > .bp-tilename,
+.bp-tileinner > .bp-tileprice {
+  /* LAY-1 (D2): the column-flex items sized to max-content and painted past
+     the 170px tile edge (overflow:hidden clipped long names mid-glyph — the
+     "stock only, name hidden" chip defect). Constrain to the tile box so the
+     name wraps into its existing 2-line clamp instead. */
+  max-width: 100%;
+}
 .bp-tilename {
   font-size: var(--text-label-size, 13px);
   font-weight: 600;
@@ -172,17 +180,25 @@
 }
 .bp-cartcols {
   display: grid;
-  grid-template-columns: 196px 64px 1fr 70px 64px 80px;
+  /* LAY-1: tracks sized to the content's real floor (the spike's 196px QTY
+     track padded ~20px of air); header and row templates stay aligned.
+     Floors: stepper 64+64+34px controls + gaps/padding = 170 <= 176;
+     unit price "$124.99" = 70 <= 72. */
+  grid-template-columns: 176px 56px 1fr 72px 56px 76px;
   align-items: center;
 }
 .bp-carthead {
-  font-size: var(--text-label-size, 13px);
+  /* LAY-1: explicit 13px — the register scope inflates --text-label-size to
+     18px, and 6 headers x 18px cannot fit the cart track (ux11 precedent:
+     explicit px where token inflation defeats the layout). */
+  font-size: 13px;
   color: var(--color-supporting, #605e5c);
   padding: 2px 0 6px;
 }
 .bp-cartrow {
   display: grid;
-  grid-template-columns: 3px 193px 64px 1fr 70px 64px 80px; /* 3px accent + 196.. (spike) */
+  /* LAY-1: mirrors .bp-cartcols (3px accent + 176px stepper track). */
+  grid-template-columns: 3px 173px 56px 1fr 72px 56px 76px;
   align-items: center;
   min-height: 64px; /* TouchCartRow pitch */
   border-top: 1px solid var(--color-muted, #edebe9);
@@ -465,7 +481,12 @@ button[data-testid="take-payment"] {
 .bp-root--anchored {
   align-items: stretch; /* the base .bp-root sets start — items must fill
                            their tracks or every column sizes to content */
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); /* the 60/40 split */
+  /* LAY-1: the cart column carries a 380px floor and a wider share — the
+     960px landing cap used to squeeze it to ~352px, starve the 6-column
+     cart grid (618px of tracks) and clip the DISC/TOTAL headers. 45/55 at
+     1280 gives the cart ~550px inner: every header fits untruncated; the
+     catalog column still tiles 3-up. */
+  grid-template-columns: minmax(0, 11fr) minmax(380px, 9fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   /* Viewport budget, measured on the live shell: 191px of chrome above the
      root (shell header + landing band) and ~137px below/beside it (panel +
@@ -478,18 +499,47 @@ button[data-testid="take-payment"] {
   overflow: hidden;
 }
 
+/* LAY-1 (t_ea9d9e66) full-bleed shell: inside the register shell the sell
+   view IS the viewport — the shell locks to 100dvh (fixed header row,
+   flexing content row, fixed footer F-key bar), the landing drops its
+   centered 960px card chrome on the sell route only, and the anchored root
+   flex-fills the content row instead of the old `100vh - 308px` chrome
+   budget (the ~77px dead strip above the F-key bar). Surface tokens are
+   untouched — only layout containers change; every other register route
+   (login, labs) and every non-register page keeps its exact geometry via
+   the :has(.bp-root) scoping (bp-root renders only in the sell screen). */
+.bp-shell:has(.bp-root) {
+  height: 100dvh;
+}
+
+.bp-shell:has(.bp-root) .bp-shell__content {
+  padding: 8px; /* hairline gutter; card chrome lives in the surfaces */
+}
+
+.bp-landing:has(.bp-root) {
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+}
+
+.bp-landing__panel--sell:has(.bp-root) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.bp-landing__panel--sell:has(.bp-root--anchored) > .bp-root--anchored {
+  flex: 1; /* fills the content row: header/footer pinned, no dead strip */
+}
+
 /* Anchored chrome reclaim: the landing panel + shell content bottom padding
    exists for the stacked scroll layout; anchored fits the viewport exactly,
    so it gives those 20px back to the root (scoped via :has, stacked pages
    unaffected). */
-.bp-landing__panel:has(.bp-root--anchored) {
-  padding-bottom: 8px;
-}
-
-.bp-shell__content:has(.bp-root--anchored) {
-  padding-bottom: 8px;
-}
-
 .bp-root--anchored > .bp-main,
 .bp-root--anchored > .bp-aside {
   display: contents;
@@ -581,6 +631,28 @@ button[data-testid="take-payment"] {
 .bp-root--anchored .bp-tenderscroll {
   max-height: 96px;
   overflow-y: auto;
+}
+
+/* ── LAY-1: header-mounted layout toggle ────────────────────────────────
+   The anchored-mode toggle lives in the shell header's right cluster (portal
+   mount next to the sync chip) — the cart header row is never overlaid.
+   Same 44px floor as the fallback; icon+label per the card spec. The mount
+   itself is an empty zero-size span on non-sell surfaces. */
+.bp-shell__header-slot,
+#bp-shell-header-slot {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.bp-layouttoggle--header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bp-layouttoggle__icon {
+  font-size: 14px;
+  line-height: 1;
 }
 
 /* the fallback toggle — 44px target, quiet by design */
