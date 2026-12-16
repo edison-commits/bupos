@@ -123,7 +123,17 @@ async function testRegisterClockIn(page, registerPath) {
   async function clickCashierHere() {
     const c = await page.$('[data-testid="clock-in-name"][data-role="cashier"]');
     if (!c) return false;
-    await c.click();
+    // The clock-in click navigates/re-renders the roster, so the handle can
+    // detach mid-retry AFTER the tap landed (2026-12-15 deploy: click threw
+    // 'Element is not attached to the DOM' while the URL already showed
+    // notice=Clocked+in). Locator click + detach tolerance — the url/body
+    // assertion below stays the single verdict on whether clock-in worked.
+    try {
+      await page.locator('[data-testid="clock-in-name"][data-role="cashier"]').first().click({ timeout: 15000 });
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      if (!/not attached|detached|not visible|not enabled/i.test(msg)) throw err;
+    }
     await page.waitForTimeout(6000);
     return true;
   }
