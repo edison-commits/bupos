@@ -521,3 +521,23 @@ html.bp-fkeys-on .bp-shell__keycaps {
 .bp-headermenu__item:hover {
   background: var(--color-muted, #edebe9);
 }
+
+/* ── LAY-3 bonus (t_6c273a76): clock-in toast clears the TAKE PAYMENT CTA ──
+   The root layout's sonner Toaster (NoticeToaster; the `?notice=Clocked+in`
+   path) defaults to bottom-right — exactly where the anchored cart plants the
+   TAKE PAYMENT primary, so the transient toast painted over the money CTA
+   (LAY-2 audit nit). Geometry-level CSS only: on the lightspeed register
+   (guarded by :has(.bp-register-scope.bp-theme-lightspeed) — the bupos/qbpos
+   rollback skins and every admin route render exactly as before) it moves
+   above the shell header row (56px + border), clear of the cart column's CTA. Note:
+   sonner bottom-aligns its toasts to the container's bottom edge, and with
+   `bottom: auto` the used box collapses to the top offset — the toast renders
+   one toast-height ABOVE the declared top (measured 53.5px at 1280x720), so
+   top: 128px puts the toast body at ~74-128px: under the header, over nothing
+   interactive. The sonner default rule is (0,2,0); this lands (0,3,1). Same
+   edge anchoring, no DOM/logic change, no new paint on the pay path. */
+body:has(.bp-register-scope.bp-theme-lightspeed)
+  [data-sonner-toaster][data-y-position='bottom'] {
+  top: 128px;
+  bottom: auto;
+}

@@ -29,19 +29,22 @@ import type { ReactNode } from 'react';
 import { buposTheme } from '@/theme/buposTheme';
 import { buposAstryxTheme } from '@/theme/buposAstryxTheme';
 import { qbposTheme } from '@/theme/qbposTheme';
+import { lightspeedTheme } from '@/theme/lightspeedTheme';
 
 import { REGISTER_THEME_COOKIE } from './register-theme-cookie';
 
-export type RegisterThemeSlug = 'bupos' | 'astryx' | 'qbpos';
+export type RegisterThemeSlug = 'bupos' | 'astryx' | 'qbpos' | 'lightspeed';
 
 function resolveSlug(raw: string | undefined | null): RegisterThemeSlug {
   if (raw === 'astryx') return 'astryx';
   if (raw === 'qbpos') return 'qbpos'; // QB-1 (t_a2b07c6a)
+  if (raw === 'lightspeed') return 'lightspeed'; // LAY-3 (t_6c273a76)
   if (raw === 'bupos') return 'bupos'; // explicit rollback cookie must win
-  // DEFAULT = qbpos since 12-11 (London A/B verdict: v2 over v3) — the
-  // default-on pilot. One-toggle rollback per RESTYLE-BRIEF #5: any terminal
-  // can pin the classic look with ?theme=bupos (persists via cookie).
-  return 'qbpos';
+  // DEFAULT = lightspeed since 12-16 (LAY-3, London: "lighter theme... look
+  // like lightspeed pos") — light-first LS skin, the register default. One-
+  // toggle rollbacks per RESTYLE-BRIEF #5: ?theme=bupos (classic) or
+  // ?theme=qbpos (LAY-2 default) — either persists via cookie.
+  return 'lightspeed';
 }
 
 export default function RegisterThemeShell({
@@ -60,14 +63,26 @@ export default function RegisterThemeShell({
   // refresh so SSR and client agree (no post-hydration theme swap).
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get('theme');
-    if (param !== 'astryx' && param !== 'qbpos' && param !== 'bupos') return;
+    if (
+      param !== 'astryx' &&
+      param !== 'qbpos' &&
+      param !== 'lightspeed' &&
+      param !== 'bupos'
+    )
+      return;
     if (param === slug) return;
     document.cookie = `${REGISTER_THEME_COOKIE}=${param}; path=/; max-age=31536000; samesite=lax`;
     router.refresh();
   }, [slug, router]);
 
   const theme =
-    slug === 'astryx' ? buposAstryxTheme : slug === 'qbpos' ? qbposTheme : buposTheme;
+    slug === 'astryx'
+      ? buposAstryxTheme
+      : slug === 'qbpos'
+        ? qbposTheme
+        : slug === 'lightspeed'
+          ? lightspeedTheme
+          : buposTheme;
 
   return (
     <Theme theme={theme}>

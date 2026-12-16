@@ -638,3 +638,185 @@
   font-size: 52px;
   letter-spacing: -0.01em;
 }
+
+/* ── LAY-3 Lightspeed X-Series variant (card t_6c273a76) ────────────────────
+   `.bp-theme-lightspeed` re-pins EVERY --bp-* raw token (and the aliases + the
+   --cd-* customer-display ramp) to the Lightspeed X-Series Sell-screen
+   language — LIGHT-LOCKED. Reference: LS sell screen (light default; white
+   canvas, near-black ink, hairline separators, flat cards) + the
+   stephanye.design rebuild case study (product grid hero, cart/checkout fixed
+   right — the macro structure LAY-1/LAY-2 already deliver; this block is
+   skin-only). Same names, new values — zero screen changes, zero geometry
+   changes (RS-2 convention; 44/72px floors theme-invariant).
+
+   Every value is a PLAIN color: this theme IS the lighter theme and carries no
+   dark variant in this card — the color-scheme rules below pin the register
+   light even under the app dark toggle (LS: dark only follows the OS; here it
+   does not follow at all yet). Status semantics (ok/warn/info/error) keep the
+   bupos light values verbatim; focus rings + text links keep the BUPOS teal
+   light pair (brand continuity, LS-neutral chrome — the LS brand red is
+   marketing-site, NOT POS chrome); the primary CTA is the LS checkout
+   charcoal. AA: every pair asserted by
+   src/__tests__/theme/register-token-contrast.test.ts (lightspeed variant).
+   Rows are NOT zebra — the zebra structure rules are qbpos-scoped; lightspeed
+   rows stay flat on the card fill behind the hairline separators. */
+.bp-theme-lightspeed {
+  color-scheme: light;
+
+  /* Brand / CTA: LS checkout charcoal — solid #1D1D1F, pure #000 hover. */
+  --bp-brand: #1D1D1F;
+  --bp-brandhover: #000000;
+  --bp-brandpressed: #000000;
+  --bp-btnface-hi: #1D1D1F; /* flat face (qbpos gradient rule not scoped here) */
+  /* Hub band chip: neutral gray-green whisper (LS has no colored band). */
+  --bp-hubband: #E8EDEC;
+  /* Tile hover/pressed: the LS tile roll — a neutral gray-green whisper. */
+  --bp-tilehover: #F0F4F3;
+  --bp-tilepressed: #E3ECE9;
+  /* Focus-ring pair: BUPOS teal light (brand continuity). */
+  --bp-focus-onsurface: #0F766E;
+  --bp-focus-onbrand: #FFFFFF;
+  --bp-focus-ring: rgba(20, 184, 166, 0.2);
+
+  /* Hero pill tokens (the gradient rule is qbpos-scoped; defined for parity —
+     the lightspeed landing title reads as plain ink, no pill). */
+  --bp-hero-from: #1D1D1F;
+  --bp-hero-to: #000000;
+  --bp-hero-fg: #FFFFFF;
+  /* Rows NOT zebra — flat; the token mirrors the card fill (unused visually:
+    the zebra structure rules are qbpos-scoped). */
+  --bp-row-alt: #FAFAFA;
+
+  /* Status tones — bupos light values verbatim (semantics unchanged). */
+  --bp-tone-ok-bg: #ECFDF5;
+  --bp-tone-ok-fg: #047857;
+  --bp-tone-ok-fg-muted: #047857;
+  --bp-tone-ok-border: #A7F3D0;
+  --bp-tone-ok-dot: #10B981;
+  --bp-tone-ok-btn-bg: #D1FAE5;
+  --bp-tone-ok-btn-fg: #065F46;
+  --bp-tone-ok-btn-bg-hover: #A7F3D0;
+  --bp-tone-action-bg: rgba(255, 255, 255, 0.92);
+
+  --bp-tone-warn-bg: #FFFBEB;
+  --bp-tone-warn-fg: #92400E;
+  --bp-tone-warn-fg-muted: #B45309;
+  --bp-tone-warn-border: #FCD34D;
+  --bp-tone-warn-dot: #F59E0B;
+  --bp-tone-warn-btn-bg: #FDE68A;
+  --bp-tone-warn-btn-fg: #92400E;
+  --bp-tone-warn-btn-bg-hover: #FCD34D;
+
+  --bp-tone-info-bg: #EFF6FF;
+  --bp-tone-info-fg: #1E40AF;
+  --bp-tone-info-fg-muted: #1E40AF;
+  --bp-tone-info-border: #BFDBFE;
+  --bp-tone-info-dot: #3B82F6;
+  --bp-tone-info-btn-bg: #BFDBFE;
+  --bp-tone-info-btn-fg: #1E40AF;
+  --bp-tone-info-btn-bg-hover: #93C5FD;
+
+  --bp-tone-error-fg: #B91C1C;
+
+  /* Entry rows inside a tone panel (same compositing pattern as live). */
+  --bp-tone-entry-bg: rgba(255, 255, 255, 0.7);
+  /* Ink dimmed label on any panel (0.72 over the near-black ink). */
+  --bp-fg-muted: rgba(29, 29, 31, 0.72);
+
+  /* Screen-requested aliases. */
+  --color-card: var(--color-background-card);
+  --color-body: var(--color-text-primary);
+  --color-supporting: var(--color-text-secondary);
+  --color-muted: #EFEFF1;
+  --color-teal-muted: #E3F2EF; /* teal tint kept for the brand-continuity pair */
+
+  --bp-success: #107C10;
+  --bp-shortcut: #6E6E73;
+  --bp-radius-card: 8px; /* LS flat card */
+
+  /* W11 base-layer radius levers (globals.css --radius-control/card): LS
+     grammar — controls 6px, cards 8px. Scope-local; bupos/astryx/qbpos keep
+     their own. */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  /* LS card shadow: one whisper step, never more. */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+
+  /* ── Peripheral surfaces (LS neutral; same names) ──────────────────────── */
+  --bp-overlay: rgba(0, 0, 0, 0.5);
+  --bp-panel-line: #D2D2D7; /* strong panel border */
+  --bp-line-faint: #E6E6E6; /* THE hairline */
+  --bp-panel-muted: #F5F5F7;
+  --bp-neutralbtn-bg: #E4E4E9;
+  --bp-neutralbtn-bg-hover: #D6D6DB;
+  /* Shared header gradient: LS chrome is neutral — a quiet light-gray bar, ink
+     text (the LS modal-header read), no color. */
+  --bp-headergrad-from: #F5F5F7;
+  --bp-headergrad-to: #EFEFF1;
+  --bp-header-fg: #1D1D1F;
+  --bp-header-fg-muted: #6A6A70; /* one step darker than text-secondary: 4.68 on the gradient end (AA) */
+  --bp-badge-bg: rgba(255, 255, 255, 0.65);
+  --bp-tone-error-bg: #FEF2F2;
+
+  /* UX-1 semantic tokens: status chip unchanged; the flat primary action is
+     the LS checkout charcoal (hover pure #000), white label. */
+  --status-ok-fg: #1E6B3A;
+  --status-warn-fg: #8A5A00;
+  --status-down-fg: #1F3A5F;
+  --status-chip-bg: #F4F6F9;
+  --status-chip-border: #D6DCE5;
+  --action-primary: #1D1D1F;
+  --action-primary-fg: #FFFFFF;
+  --action-primary-hover: #000000;
+  --action-primary-pressed: #000000;
+  /* Scan/entry focus ring: the money path reads through the brand-continuity
+     teal (focus follows the card's focus/links rule, not the charcoal CTA). */
+  --focus-ring-action: #0F766E;
+
+  /* Customer display (customer-facing kiosk surface; dark-in-both by design,
+     bupos ramp unchanged — the LS re-skin is the operator side). */
+  --cd-bg: #020617;
+  --cd-bg-raise: #0f172a;
+  --cd-card: #1e293b;
+  --cd-line: #334155;
+  --cd-accent: #2dd4bf;
+  --cd-accent-soft: #5eead4;
+  --cd-fg: #ffffff;
+  --cd-fg-soft: #d1d5db;
+  --cd-fg-muted: #9ca3af;
+  --cd-discount: #fb923c;
+  --cd-success-bg: rgba(16, 185, 129, 0.15);
+  --cd-success-fg: #a7f3d0;
+  --cd-glass-line: rgba(255, 255, 255, 0.1);
+  --cd-glass-bg: rgba(255, 255, 255, 0.05);
+  --cd-accent-border: rgba(20, 184, 166, 0.4);
+  --cd-glow: rgba(19, 78, 74, 0.3);
+}
+
+/* ── LAY-3 light-lock (card t_6c273a76) ─────────────────────────────────────
+   The register mode mechanics: the app toggle's `dark` class on <html> flips
+   BOTH this sheet's color-scheme (.dark .bp-register-scope) and the globals
+   surface/ink ramp (html.dark). lightspeed is light-locked — no dark variant
+   this card — so under the dark toggle the scope re-pins the globals-consumed
+   set to the lightspeed lights and keeps color-scheme light. Specificity
+   (0,3,0) beats html.dark (0,1,1); the plain token values above never flip.
+   The high-contrast mode (data-theme) is an accessibility overlay, not a mode
+   of this theme — it still applies untouched. */
+.dark .bp-register-scope.bp-theme-lightspeed {
+  color-scheme: light;
+  --surface-app: #FFFFFF;
+  --surface-panel: #FAFAFA;
+  --surface-panel-muted: #F5F5F7;
+  --surface-accent: #1D1D1F;
+  --surface-accent-hover: #000000;
+  --surface-accent-pressed: #000000;
+  --border-subtle: #E6E6E6;
+  --border-strong: #D2D2D7;
+  --text-primary: #1D1D1F;
+  --text-secondary: #6E6E73;
+  --text-inverse: #FFFFFF;
+  --status-ok: #107C10;
+  --status-warn: #7A4B00;
+  --status-alert: #A4262C;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+}

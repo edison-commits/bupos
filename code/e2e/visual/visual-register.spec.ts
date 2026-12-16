@@ -101,10 +101,14 @@ const VARIANTS = [
   // QB-1 (card t_a2b07c6a): the QuickBooks POS variant — same harness, the
   // bp-register-theme cookie selects it; snapshots mint `-qbpos` titles.
   { tag: "-qbpos", title: " (qbpos)", slug: "qbpos" },
+  // LAY-3 (card t_6c273a76): the Lightspeed POS variant — AND the register
+  // default: since LAY-3 the untagged pass renders lightspeed too (cookie
+  // absent = default slug), so the plain baselines carry the default skin.
+  { tag: "-lightspeed", title: " (lightspeed)", slug: "lightspeed" },
 ] as const;
 
 /** Point the register layout's server-read theme cookie at the variant. */
-async function setThemeVariant(page: Page, slug: "astryx" | "qbpos" | null) {
+async function setThemeVariant(page: Page, slug: "astryx" | "qbpos" | "lightspeed" | null) {
   if (!slug) return;
   await page.context().addCookies([
     { name: "bp-register-theme", value: slug, domain: "localhost", path: "/" },

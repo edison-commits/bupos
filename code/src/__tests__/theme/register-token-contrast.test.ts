@@ -34,6 +34,7 @@ import { describe, expect, test } from "vitest";
 import { buposTheme } from "@/theme/buposTheme";
 import { buposAstryxTheme } from "@/theme/buposAstryxTheme";
 import { qbposTheme } from "@/theme/qbposTheme";
+import { lightspeedTheme } from "@/theme/lightspeedTheme";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
@@ -154,6 +155,11 @@ const scopeVars = cssVars(registerTokensCss, (sel) => sel.includes(".bp-register
 const scopeVarsAstryx = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-astryx") && !/\.dark|legacy/.test(sel));
 // QB-1 (t_a2b07c6a): the QuickBooks POS variant block (standalone class).
 const scopeVarsQbpos = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-qbpos") && !/\.dark|legacy/.test(sel));
+// LAY-3 (t_6c273a76): the Lightspeed variant block — light-locked, so its
+// dark-lock mirror (.dark .bp-register-scope.bp-theme-lightspeed) carries the
+// SAME plain values and is folded in here too (it is what renders under the
+// app dark toggle).
+const scopeVarsLightspeed = cssVars(registerTokensCss, (sel) => sel.includes("bp-theme-lightspeed") && !/legacy/.test(sel));
 
 /** theme-object tokens (single source in TS; values may be light-dark pairs). */
 function themeTokenMap(theme: unknown): Map<string, string> {
@@ -181,6 +187,12 @@ const astryxOwnKeys = ownKeys(astryxSource);
 const qbposSource = readFileSync(path.join(ROOT, "src/theme/qbposTheme.ts"), "utf8");
 const qbposTokens = themeTokenMap(qbposTheme);
 const qbposOwnKeys = ownKeys(qbposSource);
+
+// LAY-3: the Lightspeed POS variant — same token names, LS values (theme
+// object here, --bp-* overrides in the .bp-theme-lightspeed scope block).
+const lightspeedSource = readFileSync(path.join(ROOT, "src/theme/lightspeedTheme.ts"), "utf8");
+const lightspeedTokens = themeTokenMap(lightspeedTheme);
+const lightspeedOwnKeys = ownKeys(lightspeedSource);
 
 /** Resolved token maps per mode. Precedence: register scope > bupos theme > globals. */
 function resolve(map: Map<string, string>, mode: "light" | "dark", depth = 0): (name: string) => [number, number, number, number] {
@@ -227,6 +239,10 @@ const VARIANTS = [
   { name: "bupos-astryx (restyled)", themeTokens: astryxTokens, own: astryxOwnKeys, scopeExtra: scopeVarsAstryx },
   // QB-1 (t_a2b07c6a): every pair below now also asserts the qbpos variant.
   { name: "bupos-qbpos (QuickBooks POS)", themeTokens: qbposTokens, own: qbposOwnKeys, scopeExtra: scopeVarsQbpos },
+  // LAY-3 (t_6c273a76): every pair below also asserts the lightspeed variant —
+  // light-locked, so both modes resolve to the same plain values and the AA
+  // result is mode-invariant by construction.
+  { name: "bupos-lightspeed (Lightspeed POS)", themeTokens: lightspeedTokens, own: lightspeedOwnKeys, scopeExtra: scopeVarsLightspeed },
 ];
 
 // ── the asserted pair matrix ───────────────────────────────────────────────
@@ -380,7 +396,7 @@ describe("register token AA contrast (RS-1/RS-2/QB-1)", () => {
       test("every register color token carries a value in this mode", () => {
         // color tokens only — geometry/typography tokens have no color value;
         // BOTH layers' own keys are required of every variant (parity).
-        const nonColor = /^(--radius|--font-|--text-(body|large|label|supporting|code|display)|--bp-radius)/;
+        const nonColor = /^(--radius|--font-|--shadow-|--text-(body|large|label|supporting|code|display)|--bp-radius)/;
         const required = [...new Set([...buposOwnKeys, ...astryxOwnKeys, ...scopeVars.keys(), ...variant.scopeExtra.keys()])]
           .filter((n) => !nonColor.test(n));
         const missing = required.filter((n) => {
