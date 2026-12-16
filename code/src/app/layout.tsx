@@ -65,7 +65,10 @@ export default async function RootLayout({
           documentElement classList pre-paint is the standard fix.
           Wrapped in try/catch because localStorage throws in Safari
           private mode. The nonce passes the strict CSP set by the
-          edge middleware.
+          edge middleware. Also resolves the register F-key legend
+          visibility (bp-fkeys-on, LAY-2 t_24e2933a) BEFORE first paint —
+          component-level effect/iife variants fail the strict CSP
+          nonce or shift after paint (0.0012 CLS measured).
         */}
         <script
           nonce={nonce}
@@ -74,6 +77,8 @@ export default async function RootLayout({
               "(function(){try{var t=localStorage.getItem('pos-theme');" +
               "if(t==='dark'){document.documentElement.classList.add('dark');}" +
               "else if(t==='high-contrast'){document.documentElement.setAttribute('data-theme','high-contrast');}" +
+              "var f=localStorage.getItem('bp_register_show_fkeys');" +
+              "if(f==='on'){document.documentElement.classList.add('bp-fkeys-on');}" +
               "}catch(e){}})();",
           }}
         />

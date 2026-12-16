@@ -120,7 +120,11 @@ try {
   await T(`variant-${SKU}`).click();
   await page.waitForTimeout(300);
   await T("row-sku").last().click();
-  await page.getByRole("button", { name: "Discount the selected line" }).click();
+  // LAY-2 (t_24e2933a): line discount moved into the row kebab menu (same
+  // handler); open the kebab, then the item -- label unchanged.
+  await page.locator('[data-testid="line-kebab"]').last().click();
+  await page.waitForTimeout(200);
+  await T("line-discount").click();
   await page.waitForTimeout(300);
   await page.getByRole("button", { name: "% Percent" }).click(); // modal defaults to fixed mode
   await page.getByRole("button", { name: "50%", exact: true }).click();

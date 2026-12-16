@@ -25,7 +25,6 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
@@ -49,6 +48,7 @@ import type { LineDiscount } from "@/lib/cart/types";
 import { lineDiscountAmount } from "@/lib/cart/cart";
 import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
+import { FKEYS_STORAGE_KEY, REGISTER_FKEYS_EVENT } from "./shell-chrome";
 import { formatCurrency } from "@/lib/format";
 
 import "./sell-screen.css";
@@ -128,12 +128,18 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // WEB-8 G2: reason capture for a committed-sale void (live receipt stub).
   const [voidSaleOpen, setVoidSaleOpen] = useState(false);
   const [pickerItem, setPickerItem] = useState<ProductGridItem | null>(null);
+  // LAY-2 (t_24e2933a): ONE entry field -- scan (exact SKU/barcode on Enter)
+  // and search (live grid filter; Enter adds the top hit) are the same box.
   const [scanText, setScanText] = useState("");
-  const [filterText, setFilterText] = useState("");
-  // UX-1 P1.3 (t_34560e00) scan contract: the typed-SKU hint lives until the
-  // FIRST successful add this session; the not-found note clears on input.
-  const [scanHintDismissed, setScanHintDismissed] = useState(false);
   const [scanNotFound, setScanNotFound] = useState(false);
+  // LAY-2: category chip filter -- chips render ONLY because the catalog data
+  // already carries categories (no new fetch, no new source); tap toggles.
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
+  // LAY-2: per-line overflow kebab + header menu (presentation state only;
+  // every menu item calls the SAME handler the removed button called).
+  const [kebabLineId, setKebabLineId] = useState<string | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [fkeysOn, setFkeysOn] = useState(false);
   // UX-1 P2.2: inline out-of-stock notice (tile taps are never dead).
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const scanEntryRef = useRef<HTMLDivElement | null>(null);
@@ -181,6 +187,41 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     };
   }, []);
 
+  // LAY-2: header "Show function keys" toggle — same setting the keycap
+  // strip island reads; flip + broadcast, mirror local state for aria.
+  const toggleFkeys = useCallback(() => {
+    const next = !(window.localStorage.getItem(FKEYS_STORAGE_KEY) === "on");
+    try {
+      window.localStorage.setItem(FKEYS_STORAGE_KEY, next ? "on" : "off");
+    } catch {
+      /* private mode: session-only toggle */
+    }
+    setFkeysOn(next);
+    window.dispatchEvent(new Event(REGISTER_FKEYS_EVENT));
+  }, []);
+
+  // LAY-2: outside pointer / Esc closes the kebab + header menus.
+  useEffect(() => {
+    if (!kebabLineId && !headerMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setKebabLineId(null);
+      setHeaderMenuOpen(false);
+    };
+    const onPtr = (e: MouseEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (kebabLineId && !t.closest(".bp-cartkebab")) setKebabLineId(null);
+      if (headerMenuOpen && !t.closest(".bp-headermenu")) setHeaderMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onPtr);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onPtr);
+    };
+  }, [kebabLineId, headerMenuOpen]);
+
   const liveUndoEntry = useMemo<UndoEntry | null>(() => {
     void undoTick;
     if (!undoEntry) return null;
@@ -220,19 +261,16 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       approvalRequest ||
       returnDeskOpen ||
       showZDraft ||
-      screen !== "selling" ||
-      filterText.trim() !== ""
+      screen !== "selling"
     ) {
       return;
     }
+    const input = scanEntryRef.current?.querySelector<HTMLInputElement>("input");
+    if (!input) return;
     const active = document.activeElement;
-    if (active && active !== document.body) {
-      const filterEl = scanEntryRef.current?.parentElement?.querySelector<HTMLInputElement>('[data-testid="filter-box"] input, [data-testid="filter-box"]');
-      if (filterEl && (active === filterEl || filterEl.contains(active))) return;
-    }
-    const input = scanEntryRef.current?.querySelector<HTMLInputElement>('input');
-    input?.focus();
-  }, [pickerItem, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, screen, filterText]);
+    if (active && active !== document.body && (active === input || input.contains(active))) return;
+    input.focus();
+  }, [pickerItem, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, screen]);
 
   useEffect(() => {
     refocusScan();
@@ -240,22 +278,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectedLine = useMemo(
-    () => cart.items.find((i) => i.id === selectedLineId) ?? null,
-    [cart.items, selectedLineId],
-  );
 
   const filteredItems = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    if (!q) return gridItems;
-    return gridItems.filter(
+    let items = gridItems;
+    if (activeCategoryId) items = items.filter((i) => i.category?.id === activeCategoryId);
+    const q = scanText.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
       (i) =>
         i.product.name.toLowerCase().includes(q) ||
         i.variants.some(
           (v) => v.name.toLowerCase().includes(q) || v.sku.toLowerCase().includes(q) || v.barcode?.toLowerCase().includes(q),
         ),
     );
-  }, [gridItems, filterText]);
+  }, [gridItems, scanText, activeCategoryId]);
+
+  // LAY-2: chips exist only for categories the catalog data already carries.
+  const categoryChips = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const i of gridItems) if (i.category) seen.set(i.category.id, i.category.name);
+    return Array.from(seen, ([id, name]) => ({ id, name }));
+  }, [gridItems]);
 
   const stockByVariantId = useMemo(() => {
     const m = new Map<string, number>();
@@ -300,7 +343,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       setStockNotice(null);
       if (item.variants.length === 1) {
         handleAddItem(item.variants[0], item.product);
-        setScanHintDismissed(true);
         refocusScan();
         return;
       }
@@ -313,7 +355,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     (variant: ProductVariant, product: Product) => {
       handleAddItem(variant, product);
       setPickerItem(null);
-      setScanHintDismissed(true);
       refocusScan();
     },
     [handleAddItem, refocusScan],
@@ -337,18 +378,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     const q = scanText.trim().toLowerCase();
     if (!q) return;
     const match = scanEntries.get(q);
-    if (!match) {
-      // UX-1 P1.3: not-found is an INLINE state beside the field (recovery
-      // copy, clears on the next keystroke) — no toast for a typo.
+    if (match) {
+      // Exact SKU/barcode: the scan contract (UX-1 P1.3) -- add + clear.
+      handleAddItem(match.variant, match.product);
+      setScanText("");
+      setScanNotFound(false);
+      refocusScan();
+      return;
+    }
+    // LAY-2 merged entry: no exact match => Enter adds the TOP FILTERED hit
+    // through the same tap-to-add path (variant picker semantics included).
+    // The query stays so the filter persists / repeat Enter re-adds.
+    const top = filteredItems[0];
+    if (!top) {
+      // not-found is an INLINE state beside the field (recovery copy, clears
+      // on the next keystroke) — no toast for a typo.
       setScanNotFound(true);
       return;
     }
-    handleAddItem(match.variant, match.product);
-    setScanText("");
+    addFromTile(top);
     setScanNotFound(false);
-    setScanHintDismissed(true);
-    refocusScan();
-  }, [scanText, scanEntries, handleAddItem, refocusScan]);
+  }, [scanText, scanEntries, handleAddItem, filteredItems, addFromTile, refocusScan]);
 
   // Line-discount confirm wrapper: mirror the hook's client-side threshold
   // gate so the component knows whether the confirm raised the approval pad
@@ -435,6 +485,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       const stored = window.localStorage.getItem("ux1_anchored_checkout");
       setWideViewport(wide.matches);
       setAnchoredOn(stored ? stored === "on" : wide.matches);
+      // LAY-2: mirror the fkeys setting for the header toggle's aria state.
+      try {
+        setFkeysOn(window.localStorage.getItem(FKEYS_STORAGE_KEY) === "on");
+      } catch {
+        setFkeysOn(false);
+      }
     };
     resolve();
     // LAY-1: same pre-paint pass grabs the header portal mount, so the
@@ -451,16 +507,63 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
   // Offline keeps its own right-column contract (the queue panel owns it).
   const anchored = anchoredOn && isOnline;
 
-  const renderActionsDisabled = (label: string, reason: string): ReactNode => (
-    <BpButton label={label} variant="secondary" isDisabled data-testid={`action-${label.toLowerCase().replace(/\s+/g, "-")}`}>
-      <span>
-        {label} <span className="bp-actionhint">{reason}</span>
-      </span>
-    </BpButton>
-  );
+  const isCashier = !(employee.roleKey === "manager" || employee.roleKey === "owner");
 
   return (
     <div className={`bp-root${anchored ? " bp-root--anchored" : ""}`} data-testid="sell-root" data-anchored={anchored ? "true" : "false"}>
+      {/* LAY-2 (t_24e2933a): header ⋯ menu — the canvas-quiet homes for the
+          cashier Z-draft entry (managers keep the header Manager menu; one
+          home per flow, same gating as the removed in-column link) and the
+          function-keys setting. Portal target is the shell header slot, the
+          same mount LAY-1 gave the layout toggle. */}
+      {headerSlot &&
+        createPortal(
+          <div className="bp-headermenu">
+            <button
+              type="button"
+              className="bp-headermenu__btn"
+              aria-haspopup="menu"
+              aria-expanded={headerMenuOpen}
+              aria-label="Register menu"
+              data-testid="register-kebab"
+              onClick={() => setHeaderMenuOpen((v) => !v)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+            </button>
+            {headerMenuOpen && (
+              <div className="bp-headermenu__menu" role="menu" aria-label="Register actions" data-testid="register-kebab-menu">
+                {isCashier && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="bp-headermenu__item"
+                    data-testid="z-draft-open"
+                    onClick={() => {
+                      setShowZDraft(true);
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    Z draft / EOD recon
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={fkeysOn}
+                  className="bp-headermenu__item"
+                  data-testid="fkeys-toggle"
+                  onClick={() => {
+                    toggleFkeys();
+                    setHeaderMenuOpen(false);
+                  }}
+                >
+                  Show function keys{fkeysOn ? " ✓" : ""}
+                </button>
+              </div>
+            )}
+          </div>,
+          headerSlot,
+        )}
       {/* ── Left: entry / products / cart ─────────────────────────────────── */}
       <div className="bp-main">
         {restorableDraft && (
@@ -480,52 +583,51 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         )}
 
         <div className="bp-colL">
-        <div className="bp-entry">
-          <div ref={scanEntryRef} data-testid="scan-entry">
-            <div className="bp-label">Scan barcode or enter SKU</div>
-            <BpTouchInput
-              label="Scan barcode or enter SKU"
-              value={scanText}
-              onChange={(v: string) => {
-                setScanText(v);
-                if (v) setScanNotFound(false);
-              }}
-              onEnter={handleScanEnter}
-              placeholder=""
-              size="lg"
-              width="100%"
-              controlStyle={{ minHeight: 48 }}
-              controlClassName="bp-amountcontrol"
-              data-testid="scan-box"
-            />
-            {!scanHintDismissed && (
-              <div className="bp-scanhint" data-testid="scan-helper">
-                Press Enter to add a typed SKU
-              </div>
-            )}
-            {scanNotFound && (
-              <div className="bp-scannotfound" role="status" data-testid="scan-not-found">
-                SKU not found — check the number or search products
-              </div>
-            )}
-          </div>
-          <div>
-            <div className="bp-label">FILTER PRODUCTS — optional; Enter adds the top hit</div>
-            <BpTouchInput
-              label="Filter products"
-              value={filterText}
-              onChange={setFilterText}
-              placeholder=""
-              width="100%"
-              controlStyle={{ minHeight: 48 }}
-              controlClassName="bp-amountcontrol"
-              data-testid="filter-box"
-            />
-          </div>
+        {/* LAY-2: ONE entry field. The separate FILTER box and both hint
+            lines are gone — this box filters the grid live AND takes the
+            scan Enter-contract (exact SKU/barcode, else top hit). */}
+        <div ref={scanEntryRef} data-testid="scan-entry" className="bp-scanentry">
+          <BpTouchInput
+            label="Scan or search items"
+            value={scanText}
+            onChange={(v: string) => {
+              setScanText(v);
+              if (v) setScanNotFound(false);
+            }}
+            onEnter={handleScanEnter}
+            placeholder="Scan or search items"
+            size="lg"
+            width="100%"
+            controlStyle={{ minHeight: 48 }}
+            controlClassName="bp-amountcontrol"
+            data-testid="scan-box"
+          />
+          {scanNotFound && (
+            <div className="bp-scannotfound" role="status" data-testid="scan-not-found">
+              No match — check the number, or tap a product below
+            </div>
+          )}
         </div>
 
         <div className="bp-products" data-testid="products">
-          <div className="bp-label">PRODUCTS — tap to add to the sale</div>
+          {/* LAY-2: no section caption — the tiles speak. Category chip row
+              renders only because the catalog data already carries categories. */}
+          {categoryChips.length > 0 && (
+            <div className="bp-chips" role="group" aria-label="Product categories" data-testid="category-chips">
+              {categoryChips.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`bp-chip${activeCategoryId === c.id ? " bp-chip--on" : ""}`}
+                  aria-pressed={activeCategoryId === c.id}
+                  data-testid={`chip-${c.id}`}
+                  onClick={() => setActiveCategoryId((v) => (v === c.id ? null : c.id))}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="bp-tilewrap">
             {filteredItems.map((item) => {
               const { noPrice, knownStock, stockCount, outOfStock, disabled } = tileFlags(item);
@@ -648,67 +750,109 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
                 <span className="bp-cartcell bp-money bp-money-strong">
                   {formatCurrency(Number((effective * item.quantity - disc).toFixed(2)))}
                 </span>
+                <span className="bp-cartkebab">
+                  <button
+                    type="button"
+                    className="bp-kebabbtn"
+                    aria-label={`Actions for ${item.productName} ${item.variantName}`}
+                    aria-haspopup="menu"
+                    aria-expanded={kebabLineId === item.id}
+                    data-testid="line-kebab"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedLineId(item.id);
+                      setKebabLineId((v) => (v === item.id ? null : item.id));
+                    }}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+                  </button>
+                  {kebabLineId === item.id && (
+                    <div className="bp-kebabmenu" role="menu" aria-label="Line actions" data-testid="line-menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="bp-kebabitem"
+                        data-testid="remove-line"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveItemDirect(item.id);
+                          setKebabLineId(null);
+                        }}
+                      >
+                        Remove
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="bp-kebabitem"
+                        data-testid="line-discount"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleLineDiscountRequest(item.id);
+                          setKebabLineId(null);
+                        }}
+                      >
+                        Discount line
+                      </button>
+                      <button type="button" role="menuitem" className="bp-kebabitem" disabled>
+                        Sale discount <span className="bp-actionhint">— with sale discounts</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="bp-kebabitem"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openReturnDesk();
+                          setKebabLineId(null);
+                        }}
+                      >
+                        Returns / Exchange
+                      </button>
+                      <button type="button" role="menuitem" className="bp-kebabitem" disabled>
+                        Reprint <span className="bp-actionhint">— on the receipt</span>
+                      </button>
+                    </div>
+                  )}
+                </span>
               </div>
             );
           })}
           {cart.items.length === 0 && (
             <div className="bp-empty" data-testid="cart-empty">
-              Cart is empty — tap a product above, scan a SKU, or filter and press Enter.
+              Cart is empty — scan or search above, or tap a product.
             </div>
           )}
         </div>
 
-        {liveUndoEntry && (
-          <div className="bp-undostrip" role="status" data-testid="undo-strip">
-            <span className="bp-undostrip__label">{undoLabel(liveUndoEntry)}</span>
-            <BpButton
-              label="Undo last line removal"
-              variant="secondary"
-              onClick={handleUndoLastRemove}
-              data-testid="undo-btn"
-            >
-              Undo
-            </BpButton>
-          </div>
-        )}
-
-        <div className="bp-cartactions" data-testid="cart-actions">
-          <BpButton
-            label="Remove selected line"
-            variant="secondary"
-            isDisabled={!selectedLine}
-            onClick={() => selectedLine && handleRemoveItemDirect(selectedLine.id)}
-            style={{ minWidth: 170 }}
-            data-testid="remove-line"
-          >
-            <span>Remove</span>
-          </BpButton>
-          <BpButton
-            label="Discount the selected line"
-            variant="secondary"
-            isDisabled={!selectedLine}
-            onClick={() => selectedLine && handleLineDiscountRequest(selectedLine.id)}
-            style={{ minWidth: 150 }}
-          >
-            Discount line
-          </BpButton>
-          {renderActionsDisabled("Discount sale", "(WEB-6 pad)")}
-          <BpButton
-            label="Returns and exchanges"
-            variant="secondary"
-            onClick={openReturnDesk}
-            style={{ minWidth: 170 }}
-            data-testid="open-returns"
-          >
-            <span>
-              Returns / Exch <span className="bp-actionhint">(desk)</span>
+        {/* LAY-2 utility row: the six-button action grid is gone — per-line
+            actions live in the row kebab; this slim row keeps Undo + Clear. */}
+        <div className="bp-cartutility" data-testid="cart-actions">
+          {liveUndoEntry && (
+            <span className="bp-undoset" role="status" data-testid="undo-strip">
+              <span className="bp-undoset__label">{undoLabel(liveUndoEntry)}</span>
+              <BpButton
+                label="Undo last line removal"
+                variant="secondary"
+                onClick={handleUndoLastRemove}
+                data-testid="undo-btn"
+              >
+                Undo
+              </BpButton>
             </span>
-          </BpButton>
-          <BpButton label="Clear cart" variant="secondary" isDisabled={cart.items.length === 0} onClick={handleVoidCart} style={{ minWidth: 120 }}>
+          )}
+          <span className="bp-cartutility__spacer" />
+          <BpButton
+            label="Clear cart"
+            variant="secondary"
+            isDisabled={cart.items.length === 0}
+            onClick={handleVoidCart}
+            data-testid="clear-cart"
+          >
             Clear cart
           </BpButton>
-          {renderActionsDisabled("Reprint receipt", "(WEB-6)")}
         </div>
+
         </div>
       </div>
 
@@ -765,39 +909,14 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           </BpButton>
         </div>
 
-        {/* WEB-9 (t_02cbceea): operator-visible offline outbox — queue depth,
-            held/poison entries, sync-now. Lives above the tender strip; the
-            40px collapsed strip keeps the WEB-5 sell geometry intact. */}
+        {/* WEB-9 (t_02cbceea): operator-visible offline outbox. LAY-2: the
+            at-rest strip ("nothing pending") hides — the sync dot + its
+            popover carry queue state (alternate path); entries, held rows and
+            sync-now appear the moment there is something to reconcile. The
+            panel stays MOUNTED (useOutbox owns the reconciler — unmounting
+            would stop auto-replay; display only). */}
         <div className="bp-colB">
-        <OutboxPanel />
-
-        {/* OFF-3: Z draft entry — sits under the outbox strip, same
-            plain-element house rule; one slim row keeps the sell geometry. */}
-        {/* OFF-3 / UX-1 P3.2: the in-column Z draft entry stays for the
-            cashier view; manager/owner reach it from the header Manager menu
-            (manager-menu.tsx) — one home per flow. */}
-        {(employee.roleKey !== "manager" && employee.roleKey !== "owner") && <div style={{ marginTop: 2, textAlign: "right" }}>
-          <button
-            type="button"
-            onClick={() => setShowZDraft(true)}
-            data-testid="z-draft-open"
-            className="bp-link bp-zlink"
-            style={{ background: "none", border: "none", padding: "0 4px", margin: "-9px 0", minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer", font: "inherit", fontSize: "var(--text-label-size)" }}
-          >
-            Z DRAFT / EOD RECON
-          </button>
-        </div>}
-
-        <div className="bp-tenderscroll" data-testid="tender-strip">
-          <div className="bp-label">TENDER — PAYMENT PAD</div>
-          <p className="bp-tenderhint" data-testid="register-offline-help">
-            CASH AMOUNT numpad · CREDIT (external terminal) · GIFT CARD · applied
-            tenders · balance due — the pad opens with TAKE PAYMENT and commits
-            once through the cash path. Offline: sales, no-sales, returns and
-            manager approvals queue and replay on reconnect — approvals use the
-            rules cached at session start and never apply stale ones (ADR-0003).
-          </p>
-        </div>
+          <OutboxPanel />
         </div>
       </div>
 

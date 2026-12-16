@@ -148,6 +148,10 @@ for (const mode of modes) {
       test.setTimeout(180_000);
       await setMode(page, mode);
       await qbposSellPage(page, request);
+      // LAY-2 (t_24e2933a): the cashier Z entry lives in the header kebab menu
+      // now (same handler, one menu deeper) — open the menu, then the entry.
+      await expect(page.getByTestId("register-kebab")).toBeVisible();
+      await page.getByTestId("register-kebab").click();
       await expect(page.getByTestId("z-draft-open")).toBeVisible();
       await page.getByTestId("z-draft-open").click();
       await expect(page.getByTestId("z-draft-panel")).toBeVisible();

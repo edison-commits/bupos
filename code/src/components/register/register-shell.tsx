@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import './register-shell.css';
 
+import { CashierChip, type CashierChipProps } from './cashier-chip';
 import { StorageDegradedBanner, StorageProbeProvider, StorageProbeStateTag } from './storage-probe';
 import { StalenessBanner } from './staleness-banner';
 import { KeycapStrip, RegisterStatusPill, ShellClock } from './shell-chrome';
@@ -13,8 +14,12 @@ import { KeycapStrip, RegisterStatusPill, ShellClock } from './shell-chrome';
  *
  * Grammar per the spike parity ledger row 16: header carries the clock
  * (right, clip-last — row 20) and the status pill; the keycap strip runs
- * full-width at the bottom; the middle is a plain content slot the route
- * fills (login today, role landing / sell screens in later cards).
+ * full-width at the bottom (LAY-2: hidden by default, settings-toggled);
+ * the middle is a plain content slot the route fills.
+ *
+ * LAY-2 (t_24e2933a) density pass: the header is the status surface — store
+ * name, cashier/shift chip, sync dot (icon + popover), layout toggle slot,
+ * clock. Nothing else lives on the canvas that a header menu can host.
  *
  * Floors: 800x600-first — see register-shell.css. The storage probe mounts
  * here so the ADR-0002 rule-1 assertion runs exactly once per session open
@@ -28,27 +33,37 @@ export default function RegisterShell({
   contextLine,
   probeForce,
   managerSlot,
+  storeName,
+  cashier,
 }: {
   children: ReactNode;
   /** Register session id — presence arms the storage probe (session-open assertion). */
   sessionKey?: string;
-  /** One-line who/where for the header's context slot (employee · role · location). */
+  /** One-line who/where for the header's context slot (legacy/lab surfaces; the
+   * LAY-2 sell header carries who/shift in the CashierChip instead). */
   contextLine?: string;
   /** Force the probe's unavailable branch (storage lab fixture only). */
   probeForce?: boolean;
   /** UX-1 P3.2: role-gated header slot (ManagerMenu island; page passes it). */
   managerSlot?: ReactNode;
+  /** LAY-2 (t_24e2933a): header shows the STORE name — no app-title duplication. */
+  storeName?: string;
+  /** LAY-2: cashier/shift chip (page passes it for any sessioned surface). */
+  cashier?: CashierChipProps;
 }) {
   return (
     <StorageProbeProvider sessionKey={sessionKey} forceUnavailable={probeForce}>
       <div className="bp-shell" data-testid="register-shell">
         <header className="bp-shell__header" data-testid="register-shell-header">
           <div className="bp-shell__identity">
-            <span className="bp-shell__brand">BasicUniformPOS — Register</span>
-            {contextLine ? <span className="bp-shell__context">{contextLine}</span> : null}
+            {/* LAY-2: the brand slot carries the store name when the page knows
+                it; the bare app title remains only for unprovisioned shells. */}
+            <span className="bp-shell__brand">{storeName ?? 'BasicUniformPOS — Register'}</span>
+            {contextLine && !cashier ? <span className="bp-shell__context">{contextLine}</span> : null}
           </div>
           <div className="bp-shell__header-right">
             {managerSlot}
+            {cashier ? <CashierChip {...cashier} /> : null}
             {/* LAY-1 (t_ea9d9e66): portal mount for the sell-screen layout
                 toggle — the anchored-mode control lives in the header cluster
                 next to the sync chip instead of overlapping the cart header

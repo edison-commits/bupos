@@ -619,16 +619,26 @@ await leg("11 final-hygiene-money-invariant", async () => {
 // the EXACT line (qty), the strip replaces on re-remove, and payment clears it.
 await leg("12 ux1-undo-flow", async () => {
   await newSale();
+  // a stale sell-error toast (legs 10/11 leave one) sits bottom-center and
+  // intercepts the row-kebab tap -- dismiss it before the line surgery.
+  const toastX = page.locator('[data-testid="sell-error"] button');
+  if ((await toastX.count()) > 0) {
+    await toastX.first().click();
+    await page.waitForTimeout(300);
+  }
   // legs may leave lines in the autosaved draft — clear to a bare cart first
   // (select row -> Remove; the undo strip is irrelevant here) so the qty
   // math below is exact.
-  for (let guard = 0; (await T("cart-row").count()) > 0 && guard < 12; guard++) {
-    await page.locator('[data-testid="row-sku"]').last().click();
+  // LAY-2 (t_24e2933a): line removal lives in the row kebab -- same handler,
+  // one tap deeper. Kebab-open on the last row, then Remove from its menu.
+  const kebabRemove = async () => {
+    await page.locator('[data-testid="line-kebab"]').last().click();
     await page.waitForTimeout(200);
-    const rm = T("remove-line");
-    if (await rm.isDisabled()) break;
-    await rm.click();
+    await T("remove-line").click();
     await page.waitForTimeout(350);
+  };
+  for (let guard = 0; (await T("cart-row").count()) > 0 && guard < 12; guard++) {
+    await kebabRemove();
   }
   await addVariant(TILE, SKU);
   await page.locator('[data-testid="row-sku"]').last().click(); // explicit selection (neutral cell)
@@ -641,7 +651,7 @@ await leg("12 ux1-undo-flow", async () => {
   if ((await qtyOf()) !== "3") throw new Error(`qty setup failed: ${await qtyOf()}`);
 
   // remove -> undo strip names qty+product; line gone
-  await T("remove-line").click();
+  await kebabRemove();
   // the hygiene loop leaves a live strip; wait for the TEXT to swap, not the
   // strip to exist (a stale strip is already visible => instant resolve race)
   try {
@@ -671,11 +681,11 @@ await leg("12 ux1-undo-flow", async () => {
   if (await T("undo-strip").count()) throw new Error("strip lingered after undo");
 
   // rapid remove-undo-remove: the strip REPLACES, never doubles
-  await T("remove-line").click();
+  await kebabRemove();
   await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
   await T("undo-btn").click();
   await page.waitForTimeout(300);
-  await T("remove-line").click();
+  await kebabRemove();
   await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
   if ((await T("undo-strip").count()) !== 1) throw new Error("strip not singular after rapid cycle");
   if ((await T("cart-row").count()) !== 0) throw new Error("line back after final remove?");
@@ -683,7 +693,7 @@ await leg("12 ux1-undo-flow", async () => {
   // undo again to leave a clean cart, then payment kills a live strip
   await T("undo-btn").click();
   await page.waitForTimeout(300);
-  await T("remove-line").click();
+  await kebabRemove();
   await page.waitForSelector('[data-testid="undo-strip"]', { timeout: 5000 });
   // the cart is empty after that remove — TAKE PAYMENT needs a line; a fresh
   // add leaves the strip live (adds don't touch it), which is the state the
@@ -698,6 +708,26 @@ await leg("12 ux1-undo-flow", async () => {
   // leave exactly one line (clean state for any later leg / reruns)
   const rowsEnd = await T("cart-row").count();
   return { strip1, rowsAfterRemove, restoredQty: 3, rowsEnd };
+});
+
+// LEG 13 -- LAY-2 density budget (t_24e2933a): the empty register shows the
+// sell loop, not prose. Census = topmost visible label/hint/text-block nodes
+// on the empty-cart register; card budget <=15 (guards regressions).
+await leg("13 lay2-density-budget", async () => {
+  await newSale();
+  await page.waitForTimeout(600);
+  const census = await page.evaluate(() => {
+    const SEL = ".bp-label, .bp-scanhint, .bp-scannotfound, .bp-tenderhint, .bp-stocknotice, .bp-noproducts, .bp-empty, .bp-rate, .bp-undoset__label, .bp-draftnote, .bp-carthead, .bp-landing__panel-sub, .bp-landing__panel-title";
+    return Array.from(document.querySelectorAll(SEL)).filter((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return false;
+      return !(el.parentElement && el.parentElement.closest(SEL)); // topmost only
+    }).map((el) => (el.className || el.tagName).toString().slice(0, 40));
+  });
+  assert(census.length <= 15, `density budget blown: ${census.length} > 15 :: ${JSON.stringify(census)}`);
+  return { census: census.length, blocks: census };
 });
 
 // ── close out ───────────────────────────────────────────────────────────────
@@ -716,6 +746,7 @@ const results = {
   },
   poison: "leg 09 — 3 network-shaped failures ⇒ attempts=3 ∧ held=true; HELD badge + entry error operator-visible; release drains to exactly ONE completed tx (dup instances=1)",
   degraded: "leg 10 — storage-degraded + offline ⇒ commit refused loudly (sell-error names degraded storage, no receipt, queue stays empty)",
+    density: "leg 13 -- LAY-2 census of visible label/hint/text blocks on the empty register <=15",
     undo: "leg 12 — UX-1 remove-then-undo: strip names qty+product; undo restores the EXACT line (qty 3); rapid cycles keep one strip; payment clears it",
   legs,
   passed,

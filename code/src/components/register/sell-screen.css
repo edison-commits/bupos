@@ -58,10 +58,9 @@
   margin-bottom: 4px;
 }
 
-.bp-entry {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+.bp-scanentry {
+  /* LAY-2: one full-width entry — the scan/filter pair collapsed into it. */
+  min-width: 0;
 }
 
 /* ── UX-1 P1.3 scan contract (card t_34560e00) ─────────────────────────── */
@@ -184,7 +183,7 @@
      track padded ~20px of air); header and row templates stay aligned.
      Floors: stepper 64+64+34px controls + gaps/padding = 170 <= 176;
      unit price "$124.99" = 70 <= 72. */
-  grid-template-columns: 176px 56px 1fr 72px 56px 76px;
+  grid-template-columns: 176px 56px 1fr 72px 56px 76px 44px;
   align-items: center;
 }
 .bp-carthead {
@@ -198,7 +197,7 @@
 .bp-cartrow {
   display: grid;
   /* LAY-1: mirrors .bp-cartcols (3px accent + 176px stepper track). */
-  grid-template-columns: 3px 173px 56px 1fr 72px 56px 76px;
+  grid-template-columns: 3px 173px 56px 1fr 72px 56px 76px 44px;
   align-items: center;
   min-height: 64px; /* TouchCartRow pitch */
   border-top: 1px solid var(--color-muted, #edebe9);
@@ -266,29 +265,31 @@
   pointer-events: none;
 }
 
-/* ── UX-1 P2.1 undo strip ─────────────────────────────────────────────── */
-.bp-undostrip {
-  display: flex;
+/* ── UX-1 P2.1 undo ─────────────────────────────────────────────────────
+   LAY-2: undo lives inline in the slim utility row (was its own strip). */
+.bp-undoset {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   min-height: 44px;
-  padding: 2px 8px;
-  border: 1px dashed var(--color-border-emphasized, #b7c1cf);
-  border-radius: var(--radius-element, 8px);
-  background: var(--color-card, #ffffff);
 }
 
-.bp-undostrip__label {
+.bp-undoset__label {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary, #1f3a5f);
 }
 
-.bp-cartactions {
+/* LAY-2 utility row: Undo + Clear cart — the six-button grid is gone. */
+.bp-cartutility {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  min-height: 48px;
+}
+
+.bp-cartutility__spacer {
+  flex: 1;
 }
 .bp-actionhint {
   font-size: var(--text-label-size, 12px);
@@ -768,4 +769,107 @@ button[data-testid="take-payment"] {
 }
 .bp-paybtn__hint {
   font-size: var(--text-label-size, 13px);
+}
+
+/* ── LAY-2 (t_24e2933a) density pass ───────────────────────────────────── */
+
+/* Category chips — present only because the catalog data carries categories;
+   44px touch floor, quiet pill, selected = accent ring + tint. */
+.bp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.bp-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border, #d1cfcd);
+  border-radius: 999px;
+  background: var(--color-card, #ffffff);
+  color: var(--color-text-secondary, #5b6472);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bp-chip--on {
+  border-color: var(--color-accent, #0f766e);
+  color: var(--color-accent, #0f766e);
+  background: var(--color-teal-muted, #e3f2ef);
+}
+
+/* Per-line overflow kebab (the row's action surface). */
+.bp-cartkebab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bp-kebabbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary, #5b6472);
+  cursor: pointer;
+}
+
+.bp-kebabbtn:hover,
+.bp-kebabbtn[aria-expanded="true"] {
+  background: var(--color-muted, #edebe9);
+  color: var(--color-text-primary, #1f3a5f);
+}
+
+.bp-kebabmenu {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--color-border, #d1cfcd);
+  border-radius: var(--radius-element, 8px);
+  background: var(--color-card, #ffffff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.bp-kebabitem {
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary, #1f3a5f);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bp-kebabitem:hover {
+  background: var(--color-muted, #edebe9);
+}
+
+.bp-kebabitem:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Outbox at-rest hide: the quiet strip is canvas noise; the sync dot popover
+   carries queue state. Panel stays mounted (reconciler lives in useOutbox). */
+.bp-colB details[data-quiet="true"] {
+  display: none;
 }

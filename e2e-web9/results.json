@@ -4,7 +4,7 @@
   "branch": "web-register/web9-offline-resilience",
   "server": "next start (prod build) :54332; lifecycle + client offline driven in-process",
   "db": "docker code-postgres-1 / bupos_test / org 5a1b…001",
-  "runStart": "2026-12-16 01:14:37",
+  "runStart": "2026-12-16 04:49:17",
   "cutWindow": {
     "a": "legs 02+03 — kill after local-ack; reconnect auto-replay lands ONE tx; key singleton; SUM=grand; panel returns to rest",
     "b": "leg 05 — kill mid-replay; converge to exactly one completed tx; no partial tender rows; no duplicate",
@@ -12,6 +12,7 @@
   },
   "poison": "leg 09 — 3 network-shaped failures ⇒ attempts=3 ∧ held=true; HELD badge + entry error operator-visible; release drains to exactly ONE completed tx (dup instances=1)",
   "degraded": "leg 10 — storage-degraded + offline ⇒ commit refused loudly (sell-error names degraded storage, no receipt, queue stays empty)",
+  "density": "leg 13 -- LAY-2 census of visible label/hint/text blocks on the empty register <=15",
   "undo": "leg 12 — UX-1 remove-then-undo: strip names qty+product; undo restores the EXACT line (qty 3); rapid cycles keep one strip; payment clears it",
   "legs": [
     {
@@ -23,15 +24,15 @@
           "pending": 0,
           "held": 0
         },
-        "runStart": "2026-12-16 01:14:37"
+        "runStart": "2026-12-16 04:49:17"
       }
     },
     {
       "name": "01 online-baseline-sale",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:dac7c79b-95e0-4dc6-8dd2-b177e1b1bbf6",
-        "txId": "03a62587-f334-4809-9823-70e819ca0353",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:b4386cfa-3c58-49f8-9661-016feb896b09",
+        "txId": "cc315448-6647-4578-b658-50740ad65c55",
         "grand": "27.18",
         "changeDue": "0.00",
         "tenderRows": "1",
@@ -43,7 +44,7 @@
       "name": "02 cut-a-offline-sale-queued",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:050af0c5-29de-4fae-a575-66abdef1e210",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:eef13584-3e9b-492d-b14f-ea12854b9ca4",
         "attempts": 0,
         "receiptTotal": "$27.18",
         "panelPending": 1,
@@ -54,8 +55,8 @@
       "name": "03 cut-a-replay-commits-once",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:050af0c5-29de-4fae-a575-66abdef1e210",
-        "txId": "0cdca7cb-6f81-432b-bc77-3b54de14d49a",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:eef13584-3e9b-492d-b14f-ea12854b9ca4",
+        "txId": "56bb66eb-3747-453c-acec-747cae7c9e46",
         "grand": "27.18",
         "sum": "27.18",
         "status": "completed",
@@ -71,16 +72,16 @@
       "details": {
         "rows": 1,
         "parity": "type+amount+metadata-keys identical; change_due equal",
-        "onlineTx": "03a62587-f334-4809-9823-70e819ca0353",
-        "replayedTx": "0cdca7cb-6f81-432b-bc77-3b54de14d49a"
+        "onlineTx": "cc315448-6647-4578-b658-50740ad65c55",
+        "replayedTx": "56bb66eb-3747-453c-acec-747cae7c9e46"
       }
     },
     {
       "name": "05 cut-b-mid-replay-idempotent",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:3a885528-10cf-412c-9329-76191d80a3d6",
-        "txId": "f3cda61e-b713-4393-9e46-0147b962ceb6",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:0e1e9134-d455-40e4-add3-6a5f5cfa4af8",
+        "txId": "c1dd36e0-d7c7-4a64-86aa-afd11ba18db5",
         "tenderRows": 1,
         "txDelta": 1,
         "grand": "27.18",
@@ -101,7 +102,7 @@
       "name": "07 offline-card-slip-gate",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:ebe7e72d-12d3-4f5c-93cd-a4c0b669a93e",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:2c02e79b-7b44-49fb-9359-c02ef95d8059",
         "slip": "SBX-E2E-0917",
         "due": 27.18,
         "refusal": "Slip reference required — enter the terminal slip's referenc",
@@ -112,8 +113,8 @@
       "name": "08 card-replay-terminal-ref",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:ebe7e72d-12d3-4f5c-93cd-a4c0b669a93e",
-        "txId": "b27c365c-14f6-4625-becd-0f3cc15a07dd",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:2c02e79b-7b44-49fb-9359-c02ef95d8059",
+        "txId": "9d9f8a72-514d-4d9f-9dfd-6617a8c1a77b",
         "terminal_ref": "SBX-E2E-0917",
         "tenderRow": "card 27.18"
       }
@@ -122,10 +123,10 @@
       "name": "09 poison-hold-then-drain",
       "ok": true,
       "details": {
-        "key": "web6:5a1b0000-0000-4000-8000-000000000001:731b591d-05d1-483b-b829-bba2f345e9af",
+        "key": "web6:5a1b0000-0000-4000-8000-000000000001:871d3ed6-0f2b-4a0e-ae71-22ee99d0561c",
         "attemptsToHold": 3,
         "heldBadgeWhileHeld": true,
-        "drainTx": "1a4c88ae-195b-47b2-8bd6-9c375614b00e",
+        "drainTx": "f6da3275-3189-4932-b9fa-c5c30733da84",
         "delta": 1,
         "dupInstances": 1,
         "heldAfterDrain": 0
@@ -162,10 +163,21 @@
         "restoredQty": 3,
         "rowsEnd": 1
       }
+    },
+    {
+      "name": "13 lay2-density-budget",
+      "ok": true,
+      "details": {
+        "census": 2,
+        "blocks": [
+          "bp-cartcols bp-carthead",
+          "bp-rate"
+        ]
+      }
     }
   ],
-  "passed": 13,
-  "total": 13,
+  "passed": 14,
+  "total": 14,
   "consoleErrors": [
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
     "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",

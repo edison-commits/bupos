@@ -7,7 +7,7 @@
  * nothing time- or environment-dependent renders before mount.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Kbd } from '@astryxdesign/core/Kbd';
 
@@ -90,6 +90,8 @@ export function RegisterStatusPill() {
   const { isOnline: online } = useOnlineStatus();
   const probe = useStorageProbeResult();
   const queued = useOutboxDepth();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement | null>(null);
   const probeDegraded = probe.state === 'degraded';
 
   const state = !online ? 'down' : probeDegraded ? 'warn' : 'ok';
@@ -101,36 +103,74 @@ export function RegisterStatusPill() {
       ? 'Sync delayed'
       : 'Sync OK';
 
-  const title = !online
-    ? 'Network offline — sales queue locally and replay on reconnect.'
+  const detail = !online
+    ? 'Network offline \u2014 sales queue locally and replay on reconnect.'
     : probe.state === 'degraded'
       ? `Storage probe: ${probe.reasons.join(' \u00B7 ')}`
       : probe.state === 'ok'
-        ? 'Storage probe ok — local persistence asserted at session open.'
+        ? 'Storage probe ok \u2014 local persistence asserted at session open.'
         : 'Storage probe has not run yet (runs at session open).';
 
+  // LAY-2 (t_24e2933a): the chip demotes to an icon-only sync dot; the state
+  // words + probe/queue detail moved one tap deeper into the popover (same
+  // data, quieter canvas). data-state stays the consumed e2e contract.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onPointer = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+    };
+  }, [open]);
+
   return (
-    <span
-      className={`bp-status-pill bp-status-pill--${state}`}
-      data-testid="register-status-pill"
-      data-state={state}
-      data-probe={probe.state}
-      data-queued={queued}
-      title={title}
-    >
-      <span className="bp-status-pill__glyph" aria-hidden="true">
-        {STATUS_GLYPH[state]}
-      </span>
-      {label}
+    <span className="bp-statuspill-root" ref={rootRef}>
+      <button
+        type="button"
+        className={`bp-status-pill bp-status-pill--${state}`}
+        data-testid="register-status-pill"
+        data-state={state}
+        data-probe={probe.state}
+        data-queued={queued}
+        aria-label={`Sync status: ${label}`}
+        aria-expanded={open}
+        title={label}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="bp-status-pill__glyph" aria-hidden="true">
+          {STATUS_GLYPH[state]}
+        </span>
+      </button>
+      {open && (
+        <div className="bp-statuspopover" role="dialog" aria-label="Sync status detail" data-testid="status-popover">
+          <p className="bp-statuspopover__state">{label}</p>
+          <p className="bp-statuspopover__detail">{detail}</p>
+          <p className="bp-statuspopover__detail">
+            Offline queue: {queued} pending{queued > 0 ? ' \u2014 replays on reconnect' : ''}
+          </p>
+        </div>
+      )}
     </span>
   );
 }
 
 /**
- * Keycap strip — parity row 16 grammar (bottom, full width, 12 keycaps via
- * Astryx `Kbd`). Placeholder row: the WPF register's documented F-key set as
- * static hints; handlers are app-layer work (row 23 disposition, WEB-7).
+ * F-key bar visibility setting (LAY-2, t_24e2933a): the keycap strip is
+ * OFF by default — canvas shows the sell loop, not static hints. The header
+ * menu's "Show function keys" entry persists `bp_register_show_fkeys = on`
+ * (localStorage, reversible, nothing deleted) and fires REGISTER_FKEYS_EVENT;
+ * the strip re-reads in a LAYOUT effect so the flip lands pre-paint (no CLS),
+ * and `storage` events keep a second register tab honest.
  */
+export const FKEYS_STORAGE_KEY = 'bp_register_show_fkeys';
+export const REGISTER_FKEYS_EVENT = 'bupos:register-fkeys-changed';
 const KEYCAP_PLACEHOLDERS = [
   'F1',
   'F2',
@@ -147,8 +187,31 @@ const KEYCAP_PLACEHOLDERS = [
 ] as const;
 
 export function KeycapStrip() {
+  // null = pre-mount: render the server shape, resolve pre-paint in the
+  // layout effect (same pattern as the sell screen's anchored flag).
+  const [show, setShow] = useState<boolean | null>(null);
+
+  useLayoutEffect(() => {
+    const read = () => {
+      try {
+        setShow(window.localStorage.getItem(FKEYS_STORAGE_KEY) === 'on');
+      } catch {
+        setShow(false);
+      }
+    };
+    read();
+    window.addEventListener(REGISTER_FKEYS_EVENT, read);
+    window.addEventListener('storage', read);
+    return () => {
+      window.removeEventListener(REGISTER_FKEYS_EVENT, read);
+      window.removeEventListener('storage', read);
+    };
+  }, []);
+
+  if (show === false) return null;
+
   return (
-    <div className="bp-shell__keycaps" data-testid="shell-keycap-strip" aria-label="Keyboard shortcut bar (placeholder)">
+    <div className="bp-shell__keycaps" data-testid="shell-keycap-strip" aria-hidden={show === null ? 'true' : undefined} aria-label="Keyboard shortcut bar (placeholder)">
       {KEYCAP_PLACEHOLDERS.map((key) => (
         <Kbd key={key} keys={key} className="bp-shell__keycap" />
       ))}

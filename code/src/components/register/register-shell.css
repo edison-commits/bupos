@@ -131,20 +131,22 @@
    (register-tokens.css); the glyph SHAPE differs per state so state never
    rides on color alone. 44px hit floor per the touch contract; text
    12px/600 per the chip spec. */
+/* LAY-2 (t_24e2933a): icon-only sync dot -- the words moved to the tap
+   popover (bp-statuspopover); the glyph SHAPE still differs per state so
+   state never rides on color alone. 44px hit floor per the touch contract. */
 .bp-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 12px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: 10px;
   border: 1px solid var(--status-chip-border, #d6dce5);
   background: var(--status-chip-bg, #f4f6f9);
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: 0.01em;
   color: var(--color-text-primary);
-  white-space: nowrap;
 }
 
 .bp-status-pill__glyph {
@@ -289,12 +291,19 @@
   padding: 6px 16px;
 }
 
+/* LAY-2 (t_24e2933a): legend hidden unless the setting is on; the inline
+   script in register-shell.tsx resolves html.bp-fkeys-on BEFORE first paint
+   (no CLS either way). */
 .bp-shell__keycaps {
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap; /* 800x600 floor */
   gap: 6px;
+}
+
+html.bp-fkeys-on .bp-shell__keycaps {
+  display: flex;
 }
 
 .bp-shell__keycap {
@@ -335,4 +344,180 @@
 .register-login-note--err {
   background: var(--color-warning-muted);
   color: var(--color-warning);
+}
+
+
+/* ── LAY-2 (t_24e2933a) header density chrome ──────────────────────────── */
+
+/* Cashier chip: person + shift state; tap = shift menu (who/where/float,
+   clock out). 44px hit floor; quiet surface like the old chip. */
+.bp-cashier {
+  position: relative;
+  display: inline-flex;
+}
+
+.bp-cashier__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--color-border, #d6dce5);
+  border-radius: 999px;
+  background: var(--color-card, #ffffff);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bp-cashier__name {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bp-cashier__shift {
+  color: var(--status-ok-fg, #1e6b3a);
+}
+
+.bp-cashier__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--color-border, #d6dce5);
+  border-radius: var(--radius-element, 10px);
+  background: var(--color-card, #ffffff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.bp-cashier__row,
+.bp-cashier__act {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.bp-cashier__row {
+  cursor: default;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+}
+
+.bp-cashier__act {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.bp-cashier__row:hover,
+.bp-cashier__act:hover {
+  background: var(--color-muted, #edebe9);
+}
+
+/* Status popover: the words the icon dot no longer shows. */
+.bp-statuspill-root {
+  position: relative;
+  display: inline-flex;
+}
+
+.bp-statuspopover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 80;
+  min-width: 230px;
+  padding: 10px 12px;
+  border: 1px solid var(--status-chip-border, #d6dce5);
+  border-radius: var(--radius-element, 10px);
+  background: var(--color-card, #ffffff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.bp-statuspopover__state {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.bp-statuspopover__detail {
+  font-size: 12px;
+  color: var(--color-text-secondary, #5b6472);
+}
+
+/* Header kebab (register actions incl. Z draft / EOD recon): same menu
+   pattern as the row kebab; 44px hit floor. */
+.bp-headermenu {
+  position: relative;
+  display: inline-flex;
+}
+
+.bp-headermenu__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.bp-headermenu__btn:hover,
+.bp-headermenu__btn[aria-expanded="true"] {
+  background: var(--color-muted, #edebe9);
+}
+
+.bp-headermenu__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--color-border, #d6dce5);
+  border-radius: var(--radius-element, 10px);
+  background: var(--color-card, #ffffff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.bp-headermenu__item {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bp-headermenu__item:hover {
+  background: var(--color-muted, #edebe9);
 }

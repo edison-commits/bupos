@@ -92,6 +92,12 @@ export function RoleLanding({
 
   return (
     <div className="bp-landing" data-testid="role-landing" data-role={role}>
+      {/* LAY-2 (t_24e2933a): the session/shift banner strip demotes when the
+          sell screen is present — who/role/location + shift state (opened-at,
+          float) live in the header CashierChip's menu now (same figures,
+          alternate path verified in docs/evidence/lay2-density.md). The
+          placeholder (no-register) landing keeps the strip: it IS its content. */}
+      {!sell && (
       <section className="bp-landing__session" data-testid="session-strip">
         <div className="bp-landing__who">
           <span className="bp-landing__name">
@@ -108,6 +114,7 @@ export function RoleLanding({
             : 'No shift open — the register auto-opens one at login; sell opens onto it in WEB-5.'}
         </span>
       </section>
+      )}
 
       {!canOpenRegister ? (
         <section className="bp-landing__panel" data-testid="no-register-note">

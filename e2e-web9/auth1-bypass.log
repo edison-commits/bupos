@@ -59,3 +59,27 @@
 ✓ Running next.config.ts took 18ms
 (node:2066586) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 59ms
+✓ Running next.config.ts took 22ms
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 62ms
+✓ Running next.config.ts took 25ms
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 63ms
+✓ Running next.config.ts took 24ms
+(node:2607585) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+▲ Next.js 16.4.6
+- Local:         http://localhost:54333
+- Network:       http://10.88.0.1:54333
+✓ Ready in 65ms
+✓ Running next.config.ts took 26ms
+(node:2935446) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)

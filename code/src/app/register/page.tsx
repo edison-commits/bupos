@@ -157,16 +157,24 @@ export default async function RegisterPage({
   const orgTz = store?.organization?.timezone || "UTC";
   const { runWithTimeZone } = await import("@/lib/format");
 
-  const contextLine = session
-    ? `${session.employee.firstName} ${session.employee.lastName} · ${session.employee.roleKey} · ${session.location.name}`
-    : undefined;
-
   return runWithTimeZone(orgTz, () => (
     <RegisterShell
       sessionKey={session?.session.id}
-      contextLine={contextLine}
       probeForce={params.probe_force === "1"}
       managerSlot={session ? <ManagerMenu roleKey={session.employee.roleKey} /> : undefined}
+      storeName={store?.organization.name}
+      cashier={
+        session
+          ? {
+              name: `${session.employee.firstName} ${session.employee.lastName}`.trim(),
+              roleKey: session.employee.roleKey,
+              locationName: session.location.name,
+              shift: session.activeShift
+                ? { openedAt: session.activeShift.openedAt, openingFloat: session.activeShift.openingFloat }
+                : null,
+            }
+          : undefined
+      }
     >
       {/*
         Sets the CLIENT default timezone to the org's value DURING render so

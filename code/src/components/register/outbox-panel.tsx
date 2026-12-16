@@ -103,6 +103,7 @@ export function OutboxPanel() {
       data-testid="outbox-panel"
       data-pending={pending}
       data-held={held}
+      data-quiet={quiet ? "true" : "false"}
       className={`rounded-xl border px-4 py-1 ${stateTone.panel}`}
     >
       <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-current">

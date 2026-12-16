@@ -3,17 +3,52 @@
   "url": "http://localhost:3102/register?notice=Clocked+in",
   "elements": [
    {
+    "selector": "button[data-testid=cashier-chip]",
+    "label": "Cashier Casey Cashier — shift closed menu",
+    "w": 108,
+    "h": 44,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=register-kebab]",
+    "label": "Register menu",
+    "w": 44,
+    "h": 44,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=register-status-pill]",
+    "label": "Sync status: Sync delayed",
+    "w": 44,
+    "h": 44,
+    "violation": null
+   },
+   {
     "selector": "input[data-testid=scan-box]",
     "label": "scan-box",
-    "w": 224,
+    "w": 330,
     "h": 48,
     "violation": null
    },
    {
-    "selector": "input[data-testid=filter-box]",
-    "label": "filter-box",
-    "w": 224,
-    "h": 48,
+    "selector": "button[data-testid=chip-5a1b0000-0000-4000-8000-000000000011]",
+    "label": "chip-5a1b0000-0000-4000-8000-000000000011",
+    "w": 60,
+    "h": 44,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=chip-5a1b0000-0000-4000-8000-000000000012]",
+    "label": "chip-5a1b0000-0000-4000-8000-000000000012",
+    "w": 72,
+    "h": 44,
+    "violation": null
+   },
+   {
+    "selector": "button[data-testid=chip-5a1b0000-0000-4000-8000-000000000013]",
+    "label": "chip-5a1b0000-0000-4000-8000-000000000013",
+    "w": 110,
+    "h": 44,
     "violation": null
    },
    {
@@ -52,44 +87,9 @@
     "violation": null
    },
    {
-    "selector": "button[data-testid=remove-line]",
-    "label": "Remove selected line",
-    "w": 170,
-    "h": 64,
-    "violation": null
-   },
-   {
-    "selector": "button",
-    "label": "Discount the selected line",
-    "w": 150,
-    "h": 64,
-    "violation": null
-   },
-   {
-    "selector": "button[data-testid=action-discount-sale]",
-    "label": "Discount sale",
-    "w": 237,
-    "h": 64,
-    "violation": null
-   },
-   {
-    "selector": "button[data-testid=open-returns]",
-    "label": "Returns and exchanges",
-    "w": 195,
-    "h": 64,
-    "violation": null
-   },
-   {
-    "selector": "button",
-    "label": "Clear cart",
-    "w": 120,
-    "h": 64,
-    "violation": null
-   },
-   {
-    "selector": "button[data-testid=action-reprint-receipt]",
-    "label": "Reprint receipt",
-    "w": 217,
+    "selector": "button[data-testid=clear-cart]",
+    "label": "clear-cart",
+    "w": 102,
     "h": 64,
     "violation": null
    },
@@ -98,20 +98,6 @@
     "label": "Take payment",
     "w": 376,
     "h": 72,
-    "violation": null
-   },
-   {
-    "selector": "button[data-testid=outbox-sync-now]",
-    "label": "outbox-sync-now",
-    "w": 47,
-    "h": 57,
-    "violation": null
-   },
-   {
-    "selector": "button[data-testid=z-draft-open]",
-    "label": "z-draft-open",
-    "w": 198,
-    "h": 44,
     "violation": null
    }
   ]
