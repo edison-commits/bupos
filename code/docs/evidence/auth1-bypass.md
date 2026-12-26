@@ -48,6 +48,10 @@ All pre-existing SEC-AUDIT comments untouched.
 
 ## Restore runbook
 
+> **Status, 2026-12-26:** the flag was removed from `code/wrangler.jsonc`, which sets the vars for the
+> production Worker. A test in `src/__tests__/auth1-bypass.test.ts` fails if it comes back. Any other host
+> that sets `BP_AUTH_BYPASS` in its own environment (step 1) still has to be cleared there.
+
 1. Remove `BP_AUTH_BYPASS` from the dokploy service env (and sandbox env if desired).
 2. Redeploy. Every gate returns to full pin/password verification — no code action, no migration, no data change.
 3. The dated `AUTH-1 ... remove on restore` comments mark every touched line for the cleanup pass whenever London says re-add.
