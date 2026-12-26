@@ -1006,7 +1006,7 @@ export const DELETE = withAdminAuth("catalog.manage", async (request, ctx) => {
 
 // R27-H2: admin-only (see POST above).
 export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
-  const { orgId, employee } = ctx;
+  const { orgId, employee, locationId } = ctx;
   // R60-B3 / R62-L1: per-actor bucket at 60/60s (PATCH is
   // CSV-import-heavy; the per-org-shared default would throttle
   // bulk onboarding). CSV-import itself still step-up-gates which
@@ -1059,240 +1059,208 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
 
       const iv = validateBody(productImportSchema, { action: 'import', rows: body.rows });
       if (!iv.success) return NextResponse.json({ error: iv.error }, { status: 400 });
-      const rows = iv.data.rows as Record<string, string | number>[];
+      const rows = iv.data.rows;
 
-      const results: { row: number; status: 'created' | 'updated' | 'skipped'; name: string; message?: string }[] = [];
-      let created = 0;
-      let skipped = 0;
+      // Stock belongs to a location. Refuse rather than import a catalog whose
+      // counts have nowhere to go.
+      if (!locationId) {
+        return NextResponse.json(
+          { error: 'Your account is not assigned to a location, so stock cannot be imported. Nothing was imported.' },
+          { status: 400 },
+        );
+      }
+
+      const results: { row: number; status: 'created' | 'skipped'; name: string; message?: string }[] = [];
 
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.current_org_id', $1, true)", [orgId]);
 
-      // Build lookup maps
+      const locationResult = await client.query(
+        `SELECT name FROM locations WHERE id = $1 AND organization_id = $2 AND is_active = true`,
+        [locationId, orgId],
+      );
+      if (locationResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: 'Your current location is not active. Nothing was imported.' }, { status: 400 });
+      }
+      const locationName = locationResult.rows[0].name as string;
+
+      // Lookup maps. Keys are lower-cased; stored values keep the file's casing.
       const catsResult = await client.query(
-        `SELECT id, name FROM categories WHERE organization_id = $1`,
+        `SELECT id, name, slug FROM categories WHERE organization_id = $1`,
         [orgId]
       );
-      const catMap = new Map(catsResult.rows.map((r: Record<string, string>) => [r.name.toLowerCase(), r.id]));
+      const catMap = new Map<string, string>(catsResult.rows.map((r: { id: string; name: string }) => [r.name.toLowerCase(), r.id]));
+      const categorySlugs = new Set<string>(catsResult.rows.map((r: { slug: string }) => r.slug));
 
-      // R64-H1: filter out soft-deleted products from the name
-      // lookup so CSV imports can't implicitly re-activate a product
-      // by re-importing a row with the same name. Prior shape
-      // matched inactive products, then inserted new variants with
-      // is_active=true under them — resurrecting the "deleted"
-      // catalog item via any read path that trusts
-      // product_variants.is_active alone (checkout-action, offline-
-      // sync, receiving). Admin can still re-import under a new
-      // name (creates a fresh product) or explicitly reactivate the
-      // old product first.
+      // R64-H1: soft-deleted products are left out of the name lookup so an
+      // import can't resurrect a deleted product by adding active variants to
+      // it. A row with that name creates a fresh product instead.
       const existingResult = await client.query(
         `SELECT id, name, category_id FROM products WHERE organization_id = $1 AND is_active = true`,
         [orgId]
       );
-      const productsByName = new Map(existingResult.rows.map((r: Record<string, string>) => [r.name.toLowerCase(), { id: r.id, categoryId: r.category_id }]));
+      const productsByName = new Map<string, string>(existingResult.rows.map((r: { id: string; name: string }) => [r.name.toLowerCase(), r.id]));
 
-      const variantResult = await client.query(
-        `SELECT id, sku FROM product_variants WHERE organization_id = $1 AND sku IS NOT NULL AND sku != ''`,
+      // Slugs are unique per org INCLUDING deleted products, and distinct names
+      // can share one ("Polo - Navy" / "Polo Navy"), so pick free ones here
+      // instead of letting one collision fail the whole file.
+      const productSlugResult = await client.query(
+        `SELECT slug FROM products WHERE organization_id = $1`,
         [orgId]
       );
-      const skuMap = new Map(variantResult.rows.map((r: Record<string, string>) => [r.sku.toLowerCase(), r.id]));
+      const productSlugs = new Set<string>(productSlugResult.rows.map((r: { slug: string }) => r.slug));
+      const freeSlug = (name: string, taken: Set<string>) => {
+        const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'item';
+        let slug = base;
+        for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+        taken.add(slug);
+        return slug;
+      };
 
-      // Pre-collect new categories to batch insert
+      const variantResult = await client.query(
+        `SELECT sku, barcode, is_active FROM product_variants WHERE organization_id = $1`,
+        [orgId]
+      );
+      const existingSkus = new Set<string>();
+      const existingBarcodes = new Set<string>();
+      for (const v of variantResult.rows as { sku: string; barcode: string | null; is_active: boolean }[]) {
+        existingSkus.add(v.sku.toLowerCase());
+        if (v.barcode && v.is_active) existingBarcodes.add(v.barcode.toLowerCase());
+      }
+
       const newCategories: { displayName: string; slug: string }[] = [];
-      for (const row of rows) {
-        const categoryName = String(row.category || row.Category || row.CATEGORY_NAME || '').trim().toLowerCase();
-        if (categoryName && !catMap.has(categoryName) && !newCategories.some(c => c.displayName.toLowerCase() === categoryName)) {
-          const displayName = categoryName.charAt(0).toUpperCase() + categoryName.slice(1);
-          const slug = categoryName.replace(/[^a-z0-9]+/g, '-');
-          newCategories.push({ displayName, slug });
-        }
-      }
+      const newProducts: { id: string; categoryKey: string; name: string; slug: string; description: string | null; imageUrl: string | null; isActive: boolean; defaultVariantId: string }[] = [];
+      const newVariants: { id: string; levelId: string; productId: string; sku: string; barcode: string | null; name: string; size: string | null; color: string | null; price: number; compareAtPrice: number | null; cost: number; isActive: boolean; stock: number; reorderPoint: number }[] = [];
+      const batchSkus = new Set<string>();
+      const batchBarcodes = new Set<string>();
 
-      // Pre-collect new products to batch insert
-      const newProducts: { name: string; slug: string; categoryId: string | null; description: string | null; imageUrl: string | null; isActive: boolean }[] = [];
-      for (const row of rows) {
-        const name = String(row.name || row.Name || row.PRODUCT_NAME || '').trim();
-        const categoryName = String(row.category || row.Category || row.CATEGORY_NAME || '').trim().toLowerCase();
-        const description = String(row.description || row.Description || row.DESCRIPTION || '').trim();
-        const imageUrl = String(row.image_url || row.imageUrl || row.IMAGE_URL || '').trim();
-        const isActive = String(row.is_active || row.isActive || row.IS_ACTIVE || 'true').toLowerCase() !== 'false';
-        const nameKey = name.toLowerCase();
-        if (!name || productsByName.has(nameKey) || newProducts.some(p => p.name.toLowerCase() === nameKey)) continue;
-        let categoryId: string | null = null;
-        if (categoryName) {
-          if (catMap.has(categoryName)) {
-            categoryId = catMap.get(categoryName)!;
-          } else {
-            categoryId = `new:${categoryName}`;
-          }
+      rows.forEach((row, i) => {
+        const rowNum = row.row_number ?? i + 2; // +2 for 1-indexed + header row
+        const skip = (message: string) => { results.push({ row: rowNum, status: 'skipped', name: row.name, message }); };
+
+        const skuKey = row.sku.toLowerCase();
+        const barcodeKey = row.barcode?.toLowerCase();
+        if (row.price <= 0) return skip('Price must be above zero');
+        if (existingSkus.has(skuKey)) return skip(`SKU "${row.sku}" already exists. Its price and stock were not changed`);
+        if (batchSkus.has(skuKey)) return skip(`SKU "${row.sku}" appears more than once in the file`);
+        // One barcode on two items would ring up the wrong one, and the unique
+        // index would fail the whole import.
+        if (barcodeKey && (existingBarcodes.has(barcodeKey) || batchBarcodes.has(barcodeKey))) {
+          return skip(`Barcode "${row.barcode}" is already used by another item`);
         }
-        newProducts.push({
-          name,
-          slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          categoryId,
-          description: description || null,
-          imageUrl: imageUrl || null,
-          isActive,
+        batchSkus.add(skuKey);
+        if (barcodeKey) batchBarcodes.add(barcodeKey);
+
+        const isActive = row.is_active?.toLowerCase() !== 'false';
+        const variantId = randomUUID();
+        const nameKey = row.name.toLowerCase();
+        let productId = productsByName.get(nameKey);
+        if (!productId) {
+          // products.category_id is NOT NULL, so rows without one share a bucket.
+          const categoryName = row.category ?? 'Uncategorized';
+          const categoryKey = categoryName.toLowerCase();
+          if (!catMap.has(categoryKey) && !newCategories.some((c) => c.displayName.toLowerCase() === categoryKey)) {
+            newCategories.push({ displayName: categoryName, slug: freeSlug(categoryName, categorySlugs) });
+          }
+          productId = randomUUID();
+          productsByName.set(nameKey, productId);
+          newProducts.push({
+            id: productId, categoryKey, name: row.name, slug: freeSlug(row.name, productSlugs),
+            description: row.description ?? null, imageUrl: row.image_url ?? null,
+            isActive, defaultVariantId: variantId,
+          });
+        }
+        newVariants.push({
+          id: variantId, levelId: randomUUID(), productId, sku: row.sku, barcode: row.barcode ?? null,
+          name: [row.size, row.color].filter(Boolean).join(' / ') || row.name,
+          size: row.size ?? null, color: row.color ?? null,
+          price: row.price, compareAtPrice: row.compare_at_price ?? null, cost: row.cost ?? 0, isActive,
+          stock: row.stock ?? 0, reorderPoint: row.reorder_point ?? 0,
         });
-      }
+        results.push({ row: rowNum, status: 'created', name: row.name });
+      });
 
-      // Pre-collect SKUs in this batch to detect within-batch duplicates
-      const skusInBatch = new Set<string>();
-      for (const row of rows) {
-        const sku = String(row.sku || row.SKU || row.Variant_SKU || '').trim().toLowerCase();
-        if (sku) skusInBatch.add(sku);
-      }
+      const created = newVariants.length;
+      const skipped = rows.length - created;
+      const stockUnits = newVariants.reduce((sum, v) => sum + v.stock, 0);
 
-      const variantsToInsert: { productId: string; sku: string; barcode: string | null; variantName: string; sizeLabel: string | null; colorLabel: string | null; price: number; cost: number; isActive: boolean; row: number; name: string }[] = [];
-
-      // Validate rows and collect variants (no INSERTs yet)
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const rowNum = i + 2; // +2 for 1-indexed + header row
-        const name = String(row.name || row.Name || row.PRODUCT_NAME || '').trim();
-        const sku = String(row.sku || row.SKU || row.Variant_SKU || '').trim().toLowerCase();
-        const price = parseFloat(String(row.price || row.Price || row.PRICE || '0'));
-        const categoryName = String(row.category || row.Category || row.CATEGORY_NAME || '').trim().toLowerCase();
-        const sizeLabel = String(row.size || row.Size || row.SIZE_LABEL || '').trim();
-        const colorLabel = String(row.color || row.Color || row.COLOR_LABEL || '').trim();
-        const cost = parseFloat(String(row.cost || row.Cost || row.COST || '0')) || 0;
-        const barcode = String(row.barcode || row.Barcode || row.BARCODE || '').trim();
-        const description = String(row.description || row.Description || row.DESCRIPTION || '').trim();
-        const imageUrl = String(row.image_url || row.imageUrl || row.IMAGE_URL || '').trim();
-        const isActive = String(row.is_active || row.isActive || row.IS_ACTIVE || 'true').toLowerCase() !== 'false';
-
-        if (!name) { results.push({ row: rowNum, status: 'skipped', name: '(empty)', message: 'Missing product name' }); skipped++; continue; }
-        if (!sku) { results.push({ row: rowNum, status: 'skipped', name, message: 'Missing SKU' }); skipped++; continue; }
-        if (isNaN(price) || price <= 0) { results.push({ row: rowNum, status: 'skipped', name, message: 'Invalid price' }); skipped++; continue; }
-
-        // Resolve category
-        let categoryId: string | null = null;
-        if (categoryName) {
-          if (catMap.has(categoryName)) {
-            categoryId = catMap.get(categoryName)!;
-          } else {
-            results.push({ row: rowNum, status: 'skipped', name, message: `Category "${categoryName}" not found after batch insert` }); skipped++; continue;
-          }
-        }
-
-        // Resolve product
-        const nameKey = name.toLowerCase();
-        let productId: string;
-        const existingProd = productsByName.get(nameKey);
-        if (existingProd) {
-          productId = existingProd.id;
-        } else {
-          const newProd = newProducts.find(p => p.name.toLowerCase() === nameKey);
-          if (newProd) {
-            productId = `new:${newProducts.indexOf(newProd)}`;
-          } else {
-            results.push({ row: rowNum, status: 'skipped', name, message: 'Product not found in batch context' }); skipped++; continue;
-          }
-        }
-
-        // Check SKU duplicates
-        if (skuMap.has(sku)) {
-          results.push({ row: rowNum, status: 'skipped', name, message: `SKU "${sku}" already exists in database` }); skipped++; continue;
-        }
-        // Deduplicate within this batch — keep first occurrence
-        if (skusInBatch.has(sku)) {
-          skusInBatch.delete(sku);
-        } else {
-          results.push({ row: rowNum, status: 'skipped', name, message: `Duplicate SKU "${sku}" in import batch` }); skipped++; continue;
-        }
-
-        const variantName = [sizeLabel, colorLabel].filter(Boolean).join(' / ') || name;
-        variantsToInsert.push({ productId, sku, barcode: barcode || null, variantName, sizeLabel: sizeLabel || null, colorLabel: colorLabel || null, price, cost, isActive, row: rowNum, name });
-        skuMap.set(sku, sku);
-        created++;
-        results.push({ row: rowNum, status: 'created', name });
-      }
-
-      // Batch insert categories
       if (newCategories.length > 0) {
-        // R68-M4: include sort_order (NOT NULL in migration 001)
-        // with literal 0. Prior shape omitted the column and every
-        // CSV import that introduced a new category 23502'd the
-        // whole tx, rolling back the entire import.
+        // R68-M4: sort_order is NOT NULL with no default. $1 is the org, so
+        // per-row placeholders start at $2.
         const catValues: string[] = [];
         const catParams: string[] = [];
-        let idx = 1;
+        let idx = 2;
         for (const cat of newCategories) {
           catValues.push(`(gen_random_uuid(), $1, $${idx}, $${idx + 1}, 0, NOW(), NOW())`);
           catParams.push(cat.displayName, cat.slug);
           idx += 2;
         }
-        await client.query(
-          `INSERT INTO categories (id, organization_id, name, slug, sort_order, created_at, updated_at) VALUES ${catValues.join(', ')}`,
+        const newCatResult = await client.query(
+          `INSERT INTO categories (id, organization_id, name, slug, sort_order, created_at, updated_at) VALUES ${catValues.join(', ')} RETURNING id, name`,
           [orgId, ...catParams]
         );
-        // Refresh catMap with newly inserted categories
-        const newCatResult = await client.query(
-          `SELECT id, name FROM categories WHERE organization_id = $1 AND name = ANY($2)`,
-          [orgId, newCategories.map(c => c.displayName)]
-        );
-        for (const r of newCatResult.rows) catMap.set(r.name.toLowerCase(), r.id);
+        for (const r of newCatResult.rows as { id: string; name: string }[]) catMap.set(r.name.toLowerCase(), r.id);
       }
 
-      // Resolve product categoryIds and batch insert products
-      for (const p of newProducts) {
-        if (p.categoryId && (p.categoryId as string).startsWith('new:')) {
-          const catName = (p.categoryId as string).slice(4);
-          p.categoryId = catMap.get(catName) || null;
-        }
-      }
       if (newProducts.length > 0) {
-        const prodValues: string[] = [];
-        const prodParams: (string | number | boolean | null)[] = [];
-        let idx = 1;
-        for (const p of newProducts) {
-          prodValues.push(`(gen_random_uuid(), $1, $${idx}, $${idx + 1}, $${idx + 2}, $${idx + 3}, $${idx + 4}, $${idx + 5}, false, NOW(), NOW())`);
-          prodParams.push(p.categoryId, p.name, p.slug, p.description, p.imageUrl, p.isActive);
-          idx += 6;
-        }
         await client.query(
-          `INSERT INTO products (id, organization_id, category_id, name, slug, description, image_url, is_active, is_touch_favorite, created_at, updated_at) VALUES ${prodValues.join(', ')}`,
-          [orgId, ...prodParams]
+          `INSERT INTO products (id, organization_id, category_id, name, slug, description, image_url, is_active, is_touch_favorite, created_at, updated_at)
+           SELECT t.id, $1, t.category_id, t.name, t.slug, t.description, t.image_url, t.is_active, false, NOW(), NOW()
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[])
+               AS t(id, category_id, name, slug, description, image_url, is_active)`,
+          [
+            orgId, newProducts.map((p) => p.id), newProducts.map((p) => catMap.get(p.categoryKey)),
+            newProducts.map((p) => p.name), newProducts.map((p) => p.slug), newProducts.map((p) => p.description),
+            newProducts.map((p) => p.imageUrl), newProducts.map((p) => p.isActive),
+          ]
         );
-        // Refresh product map with newly inserted products
-        const newProdResult = await client.query(
-          `SELECT id, name FROM products WHERE organization_id = $1 AND name = ANY($2)`,
-          [orgId, newProducts.map(p => p.name)]
-        );
-        for (const r of newProdResult.rows) {
-          const key = r.name.toLowerCase();
-          const existing = productsByName.get(key);
-          if (!existing || typeof existing.id !== 'string' || !existing.id.startsWith('new:')) {
-            productsByName.set(key, { id: r.id as string, categoryId: (r.category_id as string) ?? null });
-          } else {
-            existing.id = r.id;
-          }
-        }
       }
 
-      // Resolve final product IDs for variants
-      for (const v of variantsToInsert) {
-        if ((v.productId as string).startsWith('new:')) {
-          const idx = parseInt((v.productId as string).slice(4), 10);
-          v.productId = newProducts[idx] ? (productsByName.get(newProducts[idx].name.toLowerCase())?.id || 'unknown') : 'unknown';
-        }
+      if (newVariants.length > 0) {
+        const variantIds = newVariants.map((v) => v.id);
+        await client.query(
+          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
+           SELECT t.id, $1, t.product_id, t.sku, t.barcode, t.name, t.size_label, t.color_label, t.price, t.compare_at_price, t.cost, t.is_active, NOW(), NOW()
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::boolean[])
+               AS t(id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active)`,
+          [
+            orgId, variantIds, newVariants.map((v) => v.productId), newVariants.map((v) => v.sku),
+            newVariants.map((v) => v.barcode), newVariants.map((v) => v.name), newVariants.map((v) => v.size),
+            newVariants.map((v) => v.color), newVariants.map((v) => v.price), newVariants.map((v) => v.compareAtPrice),
+            newVariants.map((v) => v.cost), newVariants.map((v) => v.isActive),
+          ]
+        );
+
+        // Every variant gets a stock row, even at 0: stocktakes only list
+        // items that have one.
+        const levelIds = newVariants.map((v) => v.levelId);
+        const stocks = newVariants.map((v) => v.stock);
+        await client.query(
+          `INSERT INTO inventory_levels (id, organization_id, location_id, product_variant_id, on_hand, reserved, reorder_point, created_at, updated_at)
+           SELECT t.id, $1, $2, t.variant_id, t.on_hand, 0, t.reorder_point, NOW(), NOW()
+             FROM unnest($3::uuid[], $4::uuid[], $5::int[], $6::int[]) AS t(id, variant_id, on_hand, reorder_point)`,
+          [orgId, locationId, levelIds, variantIds, stocks, newVariants.map((v) => v.reorderPoint)]
+        );
+        // The stock ledger is the sum of its movements, so opening counts
+        // need a movement too.
+        await client.query(
+          `INSERT INTO inventory_adjustments (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
+           SELECT $1, t.level_id, t.variant_id, $2, $3, 'opening_stock', t.on_hand, t.on_hand
+             FROM unnest($4::uuid[], $5::uuid[], $6::int[]) AS t(level_id, variant_id, on_hand)
+            WHERE t.on_hand > 0`,
+          [orgId, locationId, employee.id, levelIds, variantIds, stocks]
+        );
       }
 
-      // Batch insert variants in chunks of 500
-      const CHUNK_SIZE = 500;
-      for (let c = 0; c < variantsToInsert.length; c += CHUNK_SIZE) {
-        const chunk = variantsToInsert.slice(c, c + CHUNK_SIZE);
-        const varValues: string[] = [];
-        const varParams: (string | number | boolean | null)[] = [];
-        let idx = 1;
-        for (const v of chunk) {
-          varValues.push(`(gen_random_uuid(), $1, $2, $${idx}, $${idx + 1}, $${idx + 2}, $${idx + 3}, $${idx + 4}, $${idx + 5}, $${idx + 6}, $${idx + 7}, NOW(), NOW())`);
-          varParams.push(v.productId, v.sku, v.barcode, v.variantName, v.sizeLabel, v.colorLabel, v.price, v.cost, v.isActive);
-          idx += 8;
-        }
+      // fk_products_default_variant_id is not deferrable (R23-H-2), so this
+      // can only be set once the variants exist.
+      if (newProducts.length > 0) {
         await client.query(
-          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, cost, is_active, created_at, updated_at) VALUES ${varValues.join(', ')}`,
-          [orgId, ...varParams]
+          `UPDATE products p SET default_variant_id = t.variant_id
+             FROM unnest($2::uuid[], $3::uuid[]) AS t(id, variant_id)
+            WHERE p.id = t.id AND p.organization_id = $1`,
+          [orgId, newProducts.map((p) => p.id), newProducts.map((p) => p.defaultVariantId)]
         );
       }
 
@@ -1307,12 +1275,13 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         `INSERT INTO audit_events (id, organization_id, location_id, actor_employee_id, entity_type, entity_id, event_kind, payload, created_at)
          VALUES ($1, $2, $3, $4, 'product_catalog', $5, 'catalog_import', $6, now())`,
         [
-          randomUUID(), orgId, null, employee.id, orgId,
+          randomUUID(), orgId, locationId, employee.id, orgId,
           JSON.stringify({
             total: rows.length,
             created,
             skipped,
-            variants_inserted: variantsToInsert.length,
+            stock_units: stockUnits,
+            variants_inserted: newVariants.length,
             products_inserted: newProducts.length,
             categories_inserted: newCategories.length,
           }),
@@ -1322,12 +1291,19 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       await client.query('COMMIT');
       invalidateProductsCache(orgId);
       invalidateVariantsCache(orgId);
-      return NextResponse.json({ created, skipped, total: rows.length, results });
+      return NextResponse.json({ created, skipped, total: rows.length, stock_units: stockUnits, location_name: locationName, results });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   } catch (error) {
     await client.query('ROLLBACK');
+    // Someone added the same SKU, barcode or name while this import ran.
+    if ((error as { code?: string })?.code === '23505') {
+      return NextResponse.json(
+        { error: 'The catalog changed while the import was running. Nothing from this batch was imported; try again.' },
+        { status: 409 },
+      );
+    }
     console.error('Products PATCH error:', safeErr(error));
     return NextResponse.json({ error: 'Failed to process request' }, { status: 500 });
   } finally {

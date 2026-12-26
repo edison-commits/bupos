@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_IMPORT_ROWS, MAX_IMPORT_STOCK } from "@/lib/catalog/product-csv";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -255,8 +256,14 @@ const csvImportRowSchema = z.object({
   color: csvShortOptionalString,
   cost: nonnegativeNumber.optional(),
   compare_at_price: nonnegativeNumber.optional(),
+  // Opening stock for the caller's active location. Zod strips unknown keys,
+  // so before this field existed a stock column was dropped without a word.
+  stock: z.number().int().nonnegative().max(MAX_IMPORT_STOCK).optional(),
+  reorder_point: z.number().int().nonnegative().max(MAX_IMPORT_STOCK).optional(),
+  // Line in the uploaded file, echoed back so skipped rows can be found.
+  row_number: z.number().int().positive().optional(),
   image_url: imageUrlField,
-  description: csvShortOptionalString,
+  description: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().max(2000).optional()),
   // CSVs ship `is_active` as the string "true"/"false". Pre-process to
   // a boolean so the route's `String(row.is_active).toLowerCase() !==
   // "false"` shape keeps working with both the raw CSV string AND a
@@ -269,15 +276,12 @@ const csvImportRowSchema = z.object({
 
 export const productImportSchema = z.object({
   action: z.literal("import"),
-  // R18-LOW-3 + R26-F8: upper bound on batch size.
-  //
-  // Math: 1200 rows × ~1.5KB per row ≈ 1.8MB worst case, fits within
-  // the 2MB MAX_REQUEST_BODY_BYTES gate (src/lib/api/with-auth.ts)
-  // with headroom for JSON structural overhead. The prior 2000 cap
-  // paired with the generic 2KB/field caps was unsatisfiable — a
-  // valid-schema payload could exceed the body limit (rejected at 413)
-  // AND a valid-body payload could exceed the Workers CPU budget.
-  rows: z.array(csvImportRowSchema).min(1).max(1200),
+  // R18-LOW-3 + R26-F8: upper bound on batch size. The 2MB body gate in
+  // with-auth.ts is the real ceiling on payload size; this caps row count.
+  // It is as high as it is because every request spends one of the 3
+  // step-up attempts allowed per 5 minutes, so a store's catalog has to fit
+  // in very few requests. The importer splits larger files (batchRows).
+  rows: z.array(csvImportRowSchema).min(1).max(MAX_IMPORT_ROWS),
 });
 
 export const productDeleteSchema = z.object({
