@@ -5,6 +5,7 @@ import RegisterShell from "@/components/register/register-shell";
 import { RoleLanding } from "@/components/register/role-landing";
 import { SellScreen } from "@/components/register/sell-screen";
 import { ManagerMenu } from "@/components/register/manager-menu";
+import { PracticeClockInNote, PracticeEntry } from "@/components/register/practice-entry";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
@@ -12,6 +13,7 @@ import { readStore } from "@/lib/persistence/store";
 import type { LocalStoreData } from "@/lib/persistence/types";
 import { hasPermission } from "@/lib/domain/permissions";
 import type { RoleKey } from "@/lib/domain/types";
+import type { RegisterCompany } from "@/lib/practice/practice-company";
 
 import { safeErr } from "@/lib/logging/safe-err";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
@@ -153,6 +155,25 @@ export default async function RegisterPage({
   const stores: RosterStore[] = session || !tokenOrgId ? [] : await getStoresWithRoster(tokenOrgId);
   const validStoreToken = tokenOrgId ? storeToken : "";
 
+  // Practice mode is a separate company (migration 097). Logged out, the store
+  // link says which company this is; a real one may offer a way into practice.
+  let linkCompany: RegisterCompany | null = null;
+  let practiceToken = "";
+  if (tokenOrgId) {
+    try {
+      const { getRegisterCompany } = await import("@/lib/practice/practice-company");
+      linkCompany = await getRegisterCompany(tokenOrgId);
+      if (linkCompany?.practiceOrgId) {
+        const { signRegisterStoreToken } = await import("@/lib/auth/device-cookie");
+        practiceToken = await signRegisterStoreToken(linkCompany.practiceOrgId);
+      }
+    } catch (e: unknown) {
+      // Clocking in to the real store must still work without practice.
+      console.error("[register/page] practice lookup failed:", safeErr(e));
+    }
+  }
+  const practice = session ? store?.organization.isPractice === true : linkCompany?.isPractice === true;
+
   // R44-FE2: sanitize URL-param content — see lib/utils/sanitize-notice.
   const notice = sanitizeNotice(params.notice) ?? undefined;
   const error = sanitizeNotice(params.error) ?? undefined;
@@ -166,6 +187,7 @@ export default async function RegisterPage({
       probeForce={params.probe_force === "1"}
       managerSlot={session ? <ManagerMenu roleKey={session.employee.roleKey} /> : undefined}
       storeName={store?.organization.name}
+      practice={practice}
       cashier={
         session
           ? {
@@ -226,6 +248,7 @@ export default async function RegisterPage({
                   idleMessage: store.organization.customerDisplayIdleMessage,
                 }}
                 commitNotice={error}
+                practice={practice}
               />
             ) : undefined
           }
@@ -233,7 +256,11 @@ export default async function RegisterPage({
       ) : (
         <div className="register-login-slot">
           <section className="register-login-card">
-            <StoreClockIn stores={stores} storeToken={validStoreToken} />
+            {practice ? <PracticeClockInNote retired={linkCompany?.isActive === false} /> : null}
+            {practice && linkCompany?.isActive === false ? null : (
+              <StoreClockIn stores={stores} storeToken={validStoreToken} />
+            )}
+            {practiceToken ? <PracticeEntry practiceToken={practiceToken} storeToken={validStoreToken} /> : null}
             {sessionEnded ? (
               <p className="register-login-note" role="status" data-testid="session-ended-notice">
                 Your register session ended. Enter your name to sign in again.

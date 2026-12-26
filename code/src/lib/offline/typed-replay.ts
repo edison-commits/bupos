@@ -19,6 +19,7 @@
  * removal replays into the duplicate branch, never a double-commit).
  */
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { serializeOpForReplay } from "./op-log";
 import type { PendingTransaction } from "./idb-store";
 
@@ -45,7 +46,7 @@ export async function replayTypedOp(entry: PendingTransaction): Promise<TypedRep
   if (!serialized.ok) return { kind: "held", reason: serialized.reason };
   let res: Response;
   try {
-    res = await fetch("/api/offline-sync", {
+    res = await registerFetch("/api/offline-sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(serialized.payload),

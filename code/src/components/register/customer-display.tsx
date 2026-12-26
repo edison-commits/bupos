@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import type { Cart, CartTotals } from "@/lib/cart/types";
 import { CustomerSignupQr } from "./customer-signup-qr";
 import "./customer-display.css";
+import "./practice.css";
 import { formatCurrency } from "@/lib/format";
 
 export interface CustomerDisplayBranding {
@@ -23,6 +24,8 @@ interface CustomerDisplayProps {
   paymentStatus?: "pending" | "processing" | "complete";
   branding?: CustomerDisplayBranding;
   customerSignupUrl?: string;
+  /** Practice mode: say so, and don't offer the real store's sign-up code. */
+  practice?: boolean;
 }
 
 type DisplayMode = "idle" | "active" | "payment" | "receipt";
@@ -41,8 +44,10 @@ export function CustomerDisplay({
   exchangeCredit,
   paymentStatus = "pending",
   branding,
-  customerSignupUrl,
+  customerSignupUrl: signupUrl,
+  practice = false,
 }: CustomerDisplayProps) {
+  const customerSignupUrl = practice ? undefined : signupUrl;
   const [displayMode, setDisplayMode] = useState<DisplayMode>("idle");
 
   // Auto-rotate between idle, active, and payment modes
@@ -61,6 +66,11 @@ export function CustomerDisplay({
   return (
     <div className="flex flex-col h-screen w-full overflow-hidden"
       style={{ background: "var(--cd-bg)", color: "var(--cd-fg)" }}>
+      {practice && (
+        <div className="bp-practice-display" data-testid="practice-display">
+          PRACTICE MODE - NOT A REAL SALE
+        </div>
+      )}
       {displayMode === "idle" && (
         <IdleScreen storeName={storeName} branding={branding} customerSignupUrl={customerSignupUrl} />
       )}

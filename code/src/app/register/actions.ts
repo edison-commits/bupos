@@ -240,6 +240,13 @@ export async function clockInAction(formData: FormData) {
   if (!tokenOrgId) {
     redirect("/register?error=This+terminal+isn%27t+set+up.+Ask+your+manager+for+the+store+link.");
   }
+  // One register cookie per browser: clocking in to practice from an old tab
+  // would silently take over a live real session (and the other way round),
+  // leaving its shift and cart behind. Show the live session instead.
+  const live = await getRegisterSession().catch(() => null);
+  if (live && live.employee.organizationId !== tokenOrgId) {
+    redirect("/register?error=This+register+is+already+signed+in.+Sign+out+first.");
+  }
   // Brute-force gate ONLY when a PIN is actually being checked (the
   // manager/owner path). Cashiers have no secret, so no gate. Same shared
   // limiter (mem + KV + DB, per-PIN + per-IP) as registerLoginAction and
