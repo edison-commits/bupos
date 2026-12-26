@@ -138,4 +138,11 @@ describe("AUTH-1 surface wiring (source oracles — renames must re-anchor, not 
       expect(read(f)).toMatch(/AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check \(London directive\); remove on restore/);
     }
   });
+
+  // Sign-in checks were turned back on 2026-12-26. The deployed Worker takes its
+  // vars from wrangler.jsonc, so a flag here would turn every PIN and password
+  // check off in production without any other code change.
+  it("production config does not switch the bypass on", () => {
+    expect(read("wrangler.jsonc")).not.toMatch(/"BP_AUTH_BYPASS"/);
+  });
 });
