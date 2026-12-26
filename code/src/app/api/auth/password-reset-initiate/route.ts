@@ -219,7 +219,9 @@ export async function POST(req: NextRequest) {
     // Build the reset URL from the request's own origin (NOT a header
     // the client controls beyond Host, which CSP/CORS already gates).
     const origin = new URL(req.url).origin;
-    const resetUrl = `${origin}/admin/password-reset?token=${encodeURIComponent(token)}`;
+    // The page is public (/admin/* sends signed-out visitors away), and the
+    // token rides in the fragment so it never reaches request logs.
+    const resetUrl = `${origin}/reset-password#token=${encodeURIComponent(token)}`;
 
     // Dispatch the email via Resend. Fire-and-forget routed through
     // waitUntil so a slow Resend call doesn't stretch out the response.

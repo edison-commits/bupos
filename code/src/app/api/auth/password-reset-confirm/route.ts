@@ -192,6 +192,7 @@ export async function POST(req: NextRequest) {
     // (4) Tx: atomically consume the token, re-read credential with
     // FOR UPDATE + TOCTOU guard, UPDATE, revoke sessions, audit.
     const client = await pool.connect();
+    let loginEmail = "";
     try {
       await client.query("BEGIN");
 
@@ -217,6 +218,7 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
+      loginEmail = reset.email;
 
       // R58-4: TOCTOU guard via SELECT FOR UPDATE + (hash, updated_at)
       // equality. If the credential rotated during our reuse-check
@@ -301,6 +303,10 @@ export async function POST(req: NextRequest) {
     } finally {
       client.release();
     }
+
+    // Wrong guesses made before the reset shouldn't block the new password.
+    const { clearLoginAttempts } = await import("@/lib/auth/clear-login-attempts");
+    await clearLoginAttempts(loginEmail);
 
     return NextResponse.json({ success: true });
   } catch (err) {

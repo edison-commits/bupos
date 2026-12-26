@@ -30,6 +30,7 @@ export interface KvRateLimitResult {
 type KVNamespace = {
   get(key: string, type?: "text" | "json"): Promise<string | null | Record<string, unknown>>;
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
 };
 
 interface BucketState {
@@ -185,4 +186,10 @@ export async function checkKvRateLimit(
     console.warn("[checkKvRateLimit] fail-open:", safeErr(err));
     return { allowed: true, attempts: 0, retryAfterMs: 0 };
   }
+}
+
+/** Forget a KV bucket. No-op when the binding is absent. */
+export async function clearKvRateLimit(bucketKey: string): Promise<void> {
+  const { binding: kv } = await resolveKvBinding();
+  await kv?.delete(`rl:${bucketKey}`);
 }

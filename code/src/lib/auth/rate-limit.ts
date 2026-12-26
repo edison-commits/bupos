@@ -69,3 +69,8 @@ export function checkRateLimit(
   entry.timestamps.push(now);
   return { allowed: true };
 }
+
+/** Forget every attempt recorded for this key (this isolate only). */
+export function clearRateLimit(key: string): void {
+  windows.delete(key);
+}
