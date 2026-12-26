@@ -9,7 +9,9 @@ const LF = 0x0A;
 
 export class ESCPOSBuilder {
   private commands: number[] = [];
-  private width = 48; // characters per line for 80mm paper
+
+  /** @param width characters per line: 48 for 80mm paper, 32 for 58mm paper. */
+  constructor(private readonly width = 48) {}
 
   /** Initialize printer */
   init(): this {
@@ -100,9 +102,9 @@ export class ESCPOSBuilder {
     return this;
   }
 
-  /** Open cash drawer (pin 2) */
-  openDrawer(): this {
-    this.commands.push(ESC, 0x70, 0x00, 0x19, 0x78); // ESC p 0 25 120
+  /** Open the cash drawer wired to the printer. Most drawers use pin 2, some pin 5. */
+  openDrawer(pin: 2 | 5 = 2): this {
+    this.commands.push(ESC, 0x70, pin === 5 ? 0x01 : 0x00, 0x19, 0x78); // ESC p m 25 120
     return this;
   }
 

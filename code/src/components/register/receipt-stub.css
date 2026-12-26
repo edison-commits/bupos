@@ -1,5 +1,5 @@
-/* WEB-6 minimal receipt stub styles (card t_406ef922) — plain CSS on the
- * register theme tokens, storybook-safe like the rest of the lane. */
+/* After-sale screen, reprint and printer settings. Plain CSS on the register
+ * theme tokens, storybook-safe like the rest of the lane. */
 
 .rs-backdrop {
   position: fixed;
@@ -13,122 +13,123 @@
 }
 
 .rs-panel {
-  width: min(420px, calc(100vw - 24px));
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  align-items: start;
+  gap: 24px;
+  width: min(780px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow-y: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  padding: 20px;
   background: var(--color-background-card, var(--color-card, #ffffff));
+  color: var(--color-text-primary, #1b1a19);
   border-radius: var(--radius-container, 10px);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
-
-.rs-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+.rs-panel--single {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: min(520px, calc(100vw - 24px));
 }
-.rs-title {
-  font-size: var(--text-label-size, 13px);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--color-text-success, #107c10);
-}
-.rs-salenum {
-  font-family: var(--font-family-code, monospace);
-  font-size: var(--text-large-size, 26px);
-  font-weight: 700;
+@media (max-width: 640px) {
+  .rs-panel { grid-template-columns: minmax(0, 1fr); }
 }
 
-.rs-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: var(--text-label-size, 13px);
-  color: var(--color-text-secondary, #605e5c);
-}
-
-/* WEB-7 (t_77b2cd65): the RETURN marker line — distinct hue so a return stub
- * reads as a return at arm's length (WPF COPY-mark parity). */
-.rs-returnref {
-  font-size: var(--text-label-size, 13px);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--color-accent, #0f766e);
-  text-transform: uppercase;
-}
-
-/* WEB-9: queued-offline marker — loud, amber, unmissable (the sale is NOT
-   in the books yet; it commits when the reconciler reaches it). */
-.rs-queued {
-  font-size: var(--text-label-size, 13px);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #b45309;
-  text-transform: uppercase;
-}
-
-.rs-body {
+.rs-actions,
+.rs-email {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-top: 1px dashed var(--color-muted, #d1cfcd);
-  border-bottom: 1px dashed var(--color-muted, #d1cfcd);
-  padding: 8px 0;
+  gap: 10px;
+  min-width: 0;
 }
-.rs-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--text-body-size, 15px);
+
+.rs-done {
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: #0b6b0b;
+  color: #ffffff;
 }
-.rs-money {
-  font-variant-numeric: tabular-nums;
-}
+.rs-head,
 .rs-totalrow {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: baseline;
-  border-top: 1px solid var(--color-muted, #edebe9);
-  padding-top: 6px;
-  margin-top: 4px;
+  justify-content: space-between;
+  gap: 8px;
 }
-.rs-totallabel {
-  font-size: 20px;
+.rs-title { font-size: 18px; font-weight: 700; }
+.rs-salenum { font-family: var(--font-family-code, monospace); font-size: 16px; }
+.rs-duelabel { margin-top: 10px; font-size: 18px; }
+.rs-due {
+  font-size: 56px;
   font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.rs-total {
-  font-size: 44px;
-  font-weight: 700;
-  line-height: 1.05;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.rs-tenders {
+.rs-totalrow { margin-top: 8px; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.rs-note { margin: 0; font-size: 15px; line-height: 1.4; }
+.rs-note--ok { color: var(--bp-tone-ok-fg, #047857); }
+.rs-note--warn { font-weight: 700; color: var(--bp-tone-warn-fg, #92400e); }
+.rs-note--error { font-weight: 600; color: var(--bp-tone-error-fg, #b91c1c); }
+
+.rs-void {
+  min-height: 44px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--bp-tone-error-fg, #b91c1c);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rs-void:disabled { opacity: 0.5; cursor: default; }
+
+/* ── Reprint and printer settings ─────────────────────────────────────── */
+.rs-heading { margin: 0; font-size: 22px; font-weight: 700; }
+.rs-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 4px;
+  max-height: 46vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
-.rs-tenderrow span:first-child {
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.rs-listbtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border, #d1cfcd);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.rs-changerow {
-  margin-top: 4px;
-}
-.rs-change {
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-success, #107c10);
-}
+.rs-listbtn:hover { background: var(--color-muted, #edebe9); }
+.rs-listsub { display: block; font-size: 14px; color: var(--color-text-secondary, #605e5c); }
+.rs-listamount { font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.rs-newbtn {
-  height: 72px;
+.rs-search { display: flex; align-items: flex-end; gap: 10px; }
+.rs-search > :first-child { flex: 1; min-width: 0; }
+
+.rs-field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; }
+.rs-field select {
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-emphasized, #7f8c89);
+  border-radius: 6px;
+  background: var(--color-background-card, #ffffff);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
 }
+.rs-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+.rs-check input { width: 22px; height: 22px; }
