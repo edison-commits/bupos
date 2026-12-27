@@ -9,7 +9,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Cart, CartLineItem, CartTotals } from "@/lib/cart/types";
-import { lineDiscountAmount, manualDiscountTotal, scheduledDiscountTotal } from "@/lib/cart/cart";
+import { lineDiscountAmount } from "@/lib/cart/cart";
 import { formatCurrency } from "@/lib/format";
 import { variantLabel } from "@/lib/inventory/variant-label";
 
@@ -58,8 +58,7 @@ export function SalePanel({
   payHint,
   onPay,
 }: SalePanelProps) {
-  const manualDiscount = manualDiscountTotal(cart);
-  const scheduledDiscount = scheduledDiscountTotal(cart);
+  const manualDiscount = Number((totals.discountTotal - (totals.promoDiscount ?? 0)).toFixed(2));
   const openRef = useRef<HTMLLIElement | null>(null);
   useEffect(() => {
     openRef.current?.scrollIntoView({ block: "nearest" });
@@ -111,7 +110,7 @@ export function SalePanel({
                       {item.promoCodeId && <span className="bp-line__detail">Free with {promo?.code ?? "a code"}</span>}
                       {discount > 0 && (
                         <span className="bp-line__detail" data-testid="row-disc">
-                          {item.lineDiscount?.scheduledId ? item.lineDiscount.reason : "Discount"} −{formatCurrency(discount)}
+                          Discount −{formatCurrency(discount)}
                         </span>
                       )}
                     </span>
@@ -169,12 +168,6 @@ export function SalePanel({
           <span>Subtotal</span>
           <span data-testid="subtotal">{formatCurrency(totals.subtotal + totals.modifiersTotal)}</span>
         </div>
-        {scheduledDiscount > 0 && (
-          <div className="bp-trow bp-trow--discount">
-            <span>Scheduled discounts</span>
-            <span data-testid="scheduled-total">−{formatCurrency(scheduledDiscount)}</span>
-          </div>
-        )}
         {promo && (
           <div className="bp-trow bp-trow--discount" data-testid="promo-row">
             <span>Code {promo.code}{promo.needs ? ` (needs ${formatCurrency(promo.needs)})` : ""}</span>

@@ -55,7 +55,6 @@ const cartLineItemSchema = z.object({
       mode: discountMode,
       value: money,
       reason: z.string().max(200).optional(),
-      scheduledId: z.string().optional(),
     })
     .optional(),
   bundleId: z.string().optional(),

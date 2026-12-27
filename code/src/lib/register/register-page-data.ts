@@ -1,8 +1,6 @@
 import "server-only";
 
 import type { LocalStoreData } from "@/lib/persistence/types";
-import { readScheduledDiscounts } from "./scheduled-discount-service";
-import type { ScheduledDiscount } from "./scheduled-discounts";
 
 /**
  * What the register page itself needs. Products, sizes and stock are left out
@@ -12,7 +10,7 @@ import type { ScheduledDiscount } from "./scheduled-discounts";
 export type RegisterPageData = Pick<
   LocalStoreData,
   "organization" | "categories" | "customers" | "promoCodes" | "bundles" | "registerConfiguration"
-> & { scheduledDiscounts: ScheduledDiscount[] };
+>;
 
 type Row = Record<string, unknown>;
 
@@ -20,14 +18,14 @@ export async function readRegisterPageData(organizationId: string, locationId: s
   if (!process.env.USE_POSTGRES) {
     const { readStore } = await import("@/lib/persistence/store");
     const { organization, categories, customers, promoCodes, bundles, registerConfiguration } = await readStore();
-    return { organization, categories, customers, promoCodes, bundles, registerConfiguration, scheduledDiscounts: [] };
+    return { organization, categories, customers, promoCodes, bundles, registerConfiguration };
   }
 
   const [{ orgQuery }, map] = await Promise.all([
     import("@/lib/supabase-rest"),
     import("@/lib/persistence/postgres-read-store"),
   ]);
-  const [{ rows }, scheduledDiscounts] = await Promise.all([orgQuery(
+  const { rows } = await orgQuery(
     organizationId,
     `SELECT json_build_object(
        'org', (SELECT row_to_json(o) FROM organizations o WHERE o.id = $1),
@@ -41,7 +39,7 @@ export async function readRegisterPageData(organizationId: string, locationId: s
                          WHERE b.organization_id = $1)
      ) AS data`,
     [organizationId],
-  ), readScheduledDiscounts(organizationId)]);
+  );
   const data = (rows[0]?.data ?? {}) as Row;
   if (!data.org) throw new Error(`Organization ${organizationId} not found`);
 
@@ -55,6 +53,5 @@ export async function readRegisterPageData(organizationId: string, locationId: s
     promoCodes: list(data.promo_codes).map(map.toPromoCode),
     bundles: map.toBundles(list(data.bundles), list(data.bundle_items)),
     registerConfiguration: map.registerConfigurationFor(locationId),
-    scheduledDiscounts,
   };
 }

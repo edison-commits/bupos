@@ -97,7 +97,7 @@ describe("register items", () => {
   it("the page's own data has no items in it", async () => {
     const { readRegisterPageData } = await import("@/lib/register/register-page-data");
     const data = await readRegisterPageData(store.org, store.location);
-    expect(Object.keys(data).sort()).toEqual(["bundles", "categories", "customers", "organization", "promoCodes", "registerConfiguration", "scheduledDiscounts"]);
+    expect(Object.keys(data).sort()).toEqual(["bundles", "categories", "customers", "organization", "promoCodes", "registerConfiguration"]);
     expect(data.customers.map((c) => c.firstName)).toEqual(["Maria"]);
     expect(data.categories.map((c) => c.name)).toEqual(["Uniforms"]);
     await expect(readRegisterPageData(randomUUID(), store.location)).rejects.toThrow("not found");

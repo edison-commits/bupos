@@ -34,7 +34,6 @@ const ZReport = dynamic(() => import("@/components/admin/z-report").then(m => ({
 const SalesReports = dynamic(() => import("@/components/admin/sales-reports").then(m => ({ default: m.SalesReports })));
 const DataExport = dynamic(() => import("@/components/admin/data-export").then(m => ({ default: m.DataExport })));
 const CustomerReceiptLookup = dynamic(() => import("@/components/admin/customer-receipt-lookup").then(m => ({ default: m.CustomerReceiptLookup })));
-const DiscountScheduler = dynamic(() => import("@/components/admin/discount-scheduler").then(m => ({ default: m.DiscountScheduler })));
 const EmployeePerformance = dynamic(() => import("@/components/admin/employee-performance").then(m => ({ default: m.EmployeePerformance })));
 const TaxReport = dynamic(() => import("@/components/admin/tax-report").then(m => ({ default: m.TaxReport })));
 const SalesDigestSettings = dynamic(() => import("@/components/admin/sales-digest-settings").then(m => ({ default: m.SalesDigestSettings })));
@@ -48,7 +47,6 @@ import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
 import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
 import type { RoleKey } from "@/lib/domain/types";
-import type { ScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
 import {
@@ -65,7 +63,6 @@ export function AdminConsole({
   store: rawStore,
   giftCards,
   layaways,
-  scheduledDiscounts,
   adminName,
   adminRole,
   notice,
@@ -74,7 +71,6 @@ export function AdminConsole({
   store: StoreOverview;
   giftCards: GiftCardLedger;
   layaways: LayawayLedger;
-  scheduledDiscounts: ScheduledDiscountList;
   adminName: string;
   adminRole: RoleKey;
   notice?: string;
@@ -289,14 +285,6 @@ export function AdminConsole({
             shifts={store.shifts}
             timeClockEntries={store.timeClockEntries}
             exceptions={store.transactionExceptionPlaceholders}
-          />
-        </SectionCard>
-
-        <SectionCard title="Discount scheduling" description="Sales that start and stop by themselves, by weekday and time or between two dates.">
-          <DiscountScheduler
-            list={scheduledDiscounts}
-            timeZone={store.organization?.timezone || "UTC"}
-            categories={store.categories.map((c) => ({ id: c.id, name: c.name }))}
           />
         </SectionCard>
       </SectionPanel>

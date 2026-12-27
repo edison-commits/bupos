@@ -3,7 +3,6 @@ import { AdminConsole } from "@/components/admin/admin-console";
 import { PageShell } from "@/components/ui/page-shell";
 import { getAdminSession } from "@/lib/auth/session";
 import { readGiftCardLedger, readLayawayLedger } from "@/lib/admin/customer-ledgers";
-import { readScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
 import { readStoreOverview } from "@/lib/persistence/store";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -26,12 +25,11 @@ export default async function AdminPage({
     redirect("/?error=Please+sign+in+to+continue");
   }
 
-  let store, giftCards, layaways, scheduledDiscounts;
+  let store, giftCards, layaways;
   try {
     const orgId = session.employee.organizationId;
-    [store, giftCards, layaways, scheduledDiscounts] = await Promise.all([
+    [store, giftCards, layaways] = await Promise.all([
       readStoreOverview(orgId), readGiftCardLedger(orgId), readLayawayLedger(orgId),
-      readScheduledDiscountList(orgId),
     ]);
   } catch (e: unknown) {
     // R45-M: never embed raw `err.message` in the redirect URL. pg
@@ -91,7 +89,6 @@ export default async function AdminPage({
         store={safeStore}
         giftCards={giftCards}
         layaways={layaways}
-        scheduledDiscounts={scheduledDiscounts}
         adminName={session.employee.displayName}
         adminRole={session.employee.roleKey}
         notice={notice}

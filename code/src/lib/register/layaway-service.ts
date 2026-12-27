@@ -10,7 +10,6 @@ import {
   type RegisterPaymentTender,
 } from "./register-payments";
 import { loadSessionApprovals, type ApprovalCode } from "./session-approvals";
-import { settleScheduledDiscounts } from "./scheduled-discount-service";
 import { layawayBlockReason, layawayMinimumDeposit } from "./layaway-rules";
 
 /**
@@ -137,8 +136,6 @@ export async function startLayaway(client: DbClient, actor: LayawayActor, input:
     };
   });
   const cart: Cart = { ...input.cart, items, taxRate: customers[0].tax_exempt === true ? 0 : input.taxRate };
-  const scheduledRefusal = await settleScheduledDiscounts(client, orgId, cart, Date.now());
-  if (scheduledRefusal) throw new RegisterPaymentError(scheduledRefusal);
   const totals = computeTotals(cart);
 
   // Discounts and price changes need the same approvals as a normal sale.

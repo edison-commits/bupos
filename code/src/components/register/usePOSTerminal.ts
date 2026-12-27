@@ -30,7 +30,6 @@ import type { ReturnCommitResult } from "@/app/register/return-commit-action";
 import type { NoReceiptReturnResult } from "@/app/register/no-receipt-return-action";
 import { startLayawayAction } from "@/app/register/layaway-action";
 import type { RegisterPaymentTender } from "@/lib/register/register-payments";
-import { applyScheduledDiscounts, type ScheduledDiscount } from "@/lib/register/scheduled-discounts";
 import { cartPromoFromRow, isLimitedPromo, promoRefusal, promoRowFrom } from "@/lib/register/promo-rules";
 import { parkedSaleKey, refreshParkedCart, sortParkedSales, type ParkedSale } from "@/lib/register/parked-sales";
 import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
@@ -128,9 +127,6 @@ export interface POSTerminalProps {
   registerConfig: RegisterConfiguration;
   giftCards: GiftCard[];
   promoCodes: PromoCode[];
-  /** Discounts the register puts on by itself, and the time zone their days and times are in. */
-  scheduledDiscounts?: ScheduledDiscount[];
-  timeZone?: string;
   storeName?: string;
   receiptHeader?: string;
   receiptFooter?: string;
@@ -202,7 +198,6 @@ export const ITEMS_LOADING = "Items are still loading. Try again in a moment.";
 
 /** The server forgets an approval after ten minutes, so ask again a little sooner. */
 const APPROVAL_LIFE_MS = 9 * 60 * 1000;
-const NO_DISCOUNTS: ScheduledDiscount[] = [];
 
 export function usePOSTerminal({
   products,
@@ -221,8 +216,6 @@ export function usePOSTerminal({
   registerConfig,
   giftCards,
   promoCodes,
-  scheduledDiscounts = NO_DISCOUNTS,
-  timeZone = "UTC",
   storeName,
   receiptHeader,
   receiptFooter,
@@ -411,23 +404,6 @@ export function usePOSTerminal({
   }), [registerSession.id, employee.id, location.id, _deviceId]);
 
   const draftKey = useMemo(() => buildCartDraftKey(draftScope), [draftScope]);
-
-  // Scheduled discounts go on and off by themselves while the sale is being
-  // rung up. The total stays put once payment has started.
-  const productRefs = useMemo(() => {
-    const categoryOf = new Map(products.map((p) => [p.id, p.categoryId]));
-    return new Map(variants.map((v) => [v.id, { productId: v.productId, categoryId: categoryOf.get(v.productId) ?? "" }]));
-  }, [products, variants]);
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (scheduledDiscounts.length === 0) return;
-    const timer = setInterval(() => setClock(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [scheduledDiscounts.length]);
-  if (screen === "selling" && catalogComplete) {
-    const priced = applyScheduledDiscounts(cart, scheduledDiscounts, (id) => productRefs.get(id), clock, timeZone);
-    if (priced !== cart) setCart(priced);
-  }
 
   const totals = useMemo(() => computeTotals(cart), [cart]);
 

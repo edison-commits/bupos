@@ -1,7 +1,6 @@
 /**
- * Layaways, gift cards and scheduled discounts in the back office: what the
- * register did shows up there, the buttons work, and a discount set up there
- * comes off at the register by itself.
+ * Layaways and gift cards in the back office: what the register did shows up
+ * there, and the buttons work.
  */
 import crypto from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -19,7 +18,6 @@ const EMAIL = `e2e-office-${MANAGER}@bupos.test`;
 const CASHIER_NAME = `Olive ${run}`;
 const LAST_NAME = `Nguyen${run}`;
 const CODE = `GIFT-${run}-4321`;
-const SALE = `Vest sale ${run}`;
 
 let pool: Pool;
 const closeDrawers = () => pool.query(
@@ -69,17 +67,12 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await pool.query(`UPDATE scheduled_discounts SET retired_at = now() WHERE organization_id = $1 AND retired_at IS NULL`, [SEED.orgId]);
   await pool.query(`UPDATE products SET is_active = false WHERE id = $1`, [PRODUCT]);
   await pool.query(`UPDATE employees SET is_active = false WHERE id = ANY($1::uuid[])`, [[MANAGER, CASHIER]]);
   await closeDrawers();
   await pool.end();
 });
 
-async function openDiscounts(page: Page) {
-  await page.goto("/admin");
-  await page.getByRole("button", { name: "Sales" }).first().click();
-}
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
@@ -90,7 +83,7 @@ async function confirmPassword(page: Page) {
   await expect(gate).toHaveCount(0);
 }
 
-test("back office lists show the register's work, and scheduled discounts reach the register", async ({ page, request, baseURL }) => {
+test("back office lists show the register's work", async ({ page, request, baseURL }) => {
   test.setTimeout(240_000);
   const headers = { Origin: new URL(baseURL!).origin };
   const login = await request.post("/api/auth/login", { headers, data: { email: EMAIL, password: SEED.password } });
@@ -135,28 +128,7 @@ test("back office lists show the register's work, and scheduled discounts reach 
     await shot(page, "office-gift-cards");
   });
 
-  await test.step("a discount is set up and stays after a reload", async () => {
-    await openDiscounts(page);
-    await page.getByRole("button", { name: "New discount" }).click();
-    const form = page.getByRole("form", { name: "New discount" });
-    await form.getByLabel("Name", { exact: true }).fill(SALE);
-    await form.getByLabel("Percent", { exact: true }).fill("25");
-    for (const day of ["Sunday", "Saturday"]) await form.getByRole("button", { name: day }).click();
-    await form.getByLabel("Applies to").selectOption("products");
-    await form.getByLabel("Find products").fill(`Vest ${run}`);
-    await form.getByRole("button", { name: `Add Vest ${run}` }).click();
-    await shot(page, "office-discount-form");
-    await form.getByRole("button", { name: "Save discount" }).click();
-    await confirmPassword(page);
-    await expect(form).toHaveCount(0);
-    await openDiscounts(page);
-    const row = page.getByRole("listitem").filter({ hasText: SALE });
-    await expect(row).toContainText("Running now");
-    await expect(row).toContainText(`25% off Vest ${run} · Every day, all day`);
-    await shot(page, "office-discounts");
-  });
-
-  await test.step("the register takes it off by itself, and stops when it is turned off", async () => {
+  await test.step("a cashier opens the drawer", async () => {
     const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
     await page.goto(link.path);
     await page.getByTestId("clock-in-name").filter({ hasText: CASHIER_NAME }).click();
@@ -166,39 +138,6 @@ test("back office lists show the register's work, and scheduled discounts reach 
     await page.getByTestId("numpad-done").click();
     await page.getByTestId("open-drawer").click();
     await expect(page.getByTestId("start-drawer")).toBeHidden({ timeout: 15_000 });
-
-    const scan = async () => {
-      await page.getByTestId("scan-box").fill(`VEST-${run}`);
-      await page.getByTestId("scan-box").press("Enter");
-      await expect(page.getByTestId("cart-row")).toHaveCount(1);
-    };
-    await scan();
-    await expect(page.getByTestId("row-disc")).toHaveText(`${SALE} −$15.00`);
-    await page.getByTestId("qty-more").click();
-    await expect(page.getByTestId("scheduled-total")).toHaveText("−$30.00");
-    await shot(page, "register-scheduled-discount");
-
-    await page.getByTestId("take-payment").click();
-    await page.getByTestId("pad-clear").click();
-    for (const key of "200") await page.getByTestId(`pad-key-${key}`).click();
-    await page.getByTestId("pad-confirm").click();
-    await expect(page.getByTestId("receipt-stub")).toBeVisible({ timeout: 15_000 });
-    const { rows } = await pool.query(`SELECT subtotal::float AS subtotal, discount_total::float AS off FROM transactions WHERE employee_id = $1`, [CASHIER]);
-    expect(rows).toEqual([{ subtotal: 120, off: 30 }]);
-
-    const office = await page.context().newPage();
-    await openDiscounts(office);
-    const row = office.getByRole("listitem").filter({ hasText: SALE });
-    await row.getByRole("button", { name: "Turn off" }).click();
-    await expect(row).toContainText("Off");
-    await office.close();
-
-    await page.getByTestId("receipt-new-sale").click();
-    await page.reload();
-    await expect(page.getByTestId("scan-box")).toBeVisible({ timeout: 30_000 });
-    await scan();
-    await expect(page.getByTestId("subtotal")).toHaveText("$60.00");
-    await expect(page.getByTestId("scheduled-total")).toHaveCount(0);
   });
 
   await test.step("with the drawer open, the layaway is paid and handed over", async () => {
