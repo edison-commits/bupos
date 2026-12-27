@@ -89,6 +89,18 @@ export function normalizeRule({ table, kind, definition }) {
 }
 
 /**
+ * Rules worth comparing. A required column that only this DB has is left out
+ * when it has a default: the app never mentions it, so it fills itself in.
+ */
+export function rulesToCompare(rows, refCols) {
+  return new Set(
+    rows
+      .filter((r) => !(r.kind === "required" && r.fills_itself && !refCols.has(`${r.table}.${r.definition}`)))
+      .map(normalizeRule),
+  );
+}
+
+/**
  * @param {Set<string>} refRules  normalized rules in the reference
  * @param {Set<string>} prodRules normalized rules in prod
  * @returns {{ missingRules: string[], extraRules: string[] }}
@@ -145,6 +157,13 @@ function selfTestRules() {
     { missingRules: [], extraRules: [] },
     { missingRules: [], extraRules: [] },
   ];
+  const required = (definition, fills_itself) => ({ table: "t", kind: "required", definition, fills_itself });
+  // Only live has "extra_default" (harmless) and "extra_bare" (refuses every
+  // save). "shared" is optional in the reference, so an empty value is refused.
+  actual.push([...rulesToCompare(
+    [required("extra_default", true), required("extra_bare", false), required("shared", true)], new Set(["t.shared"]),
+  )]);
+  expected.push(["t required extra_bare", "t required shared"]);
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     console.error("✗ check-prod-drift rule self-test FAILED", JSON.stringify(actual, null, 2));
     process.exit(1);
@@ -154,14 +173,14 @@ function selfTestRules() {
 
 const RULES_SQL = `
   SELECT conrelid::regclass::text AS "table", CASE contype WHEN 'c' THEN 'check' ELSE 'link' END AS kind,
-         pg_get_constraintdef(oid) AS definition
+         pg_get_constraintdef(oid) AS definition, false AS fills_itself
     FROM pg_constraint
    WHERE connamespace = 'public'::regnamespace AND contype IN ('c', 'f') AND conrelid <> 0
   UNION ALL
-  SELECT tablename, 'unique', indexdef FROM pg_indexes
+  SELECT tablename, 'unique', indexdef, false FROM pg_indexes
    WHERE schemaname = 'public' AND indexdef LIKE 'CREATE UNIQUE INDEX%'
   UNION ALL
-  SELECT table_name, 'required', column_name FROM information_schema.columns
+  SELECT table_name, 'required', column_name, column_default IS NOT NULL FROM information_schema.columns
    WHERE table_schema = 'public' AND is_nullable = 'NO'`;
 
 async function dumpColumns(connectionString) {
@@ -175,8 +194,7 @@ async function dumpColumns(connectionString) {
     const cols = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
     const tables = new Set(rows.map((r) => r.table_name));
     const { rows: ruleRows } = await client.query(RULES_SQL);
-    const rules = new Set(ruleRows.filter((r) => r.table !== "_migrations").map(normalizeRule));
-    return { cols, tables, rules };
+    return { cols, tables, rules: ruleRows.filter((r) => r.table !== "_migrations") };
   } finally {
     await client.end().catch(() => {});
   }
@@ -212,14 +230,15 @@ async function main() {
   }
 
   const { missingColumns, missingTables } = findDrift(ref.cols, prod.cols, prod.tables);
-  const { missingRules, extraRules } = findRuleDrift(ref.rules, prod.rules);
+  const prodRules = rulesToCompare(prod.rules, ref.cols);
+  const { missingRules, extraRules } = findRuleDrift(rulesToCompare(ref.rules, ref.cols), prodRules);
   // This check runs in deploy.yml AFTER migrations apply to prod, so every
   // table/column the migrations define MUST exist in prod by now. Both a
   // missing column (on an existing table) and a missing table are drift —
   // customer_display_state was a code-referenced table entirely absent from
   // prod, 500ing the whole customer-display feature (found by this guardrail).
   if ([missingColumns, missingTables, missingRules, extraRules].every((list) => list.length === 0)) {
-    console.log(`✓ no prod schema drift (${prod.cols.size} prod columns / ${prod.tables.size} tables / ${prod.rules.size} rules checked against the migrated reference).`);
+    console.log(`✓ no prod schema drift (${prod.cols.size} prod columns / ${prod.tables.size} tables / ${prodRules.size} rules checked against the migrated reference).`);
     return;
   }
   console.error(`\n✗ PRODUCTION SCHEMA DRIFT — the live DB differs from what the migrations define:`);
