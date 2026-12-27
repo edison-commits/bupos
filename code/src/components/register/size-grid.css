@@ -1,0 +1,207 @@
+/*
+ * Register size picker, from the approved "Pick a size" mockup. Uses the sell
+ * screen's --sell-* colors, plus the stock colors below.
+ */
+.bp-sizegrid {
+  --sg-ok-bg: light-dark(#bfe3dc, #28413c);
+  --sg-ok-fg: light-dark(#0b3b37, #d8eee9);
+  --sg-ok-line: light-dark(#0f766e, #2dd4bf);
+  --sg-low-line: light-dark(#b45309, #fbbf24);
+  --sg-none-bg: var(--sell-card);
+  --sg-none-fg: var(--sell-danger);
+  --sg-sale-bg: light-dark(#0b4a45, #a9e2d6);
+  --sg-sale-fg: light-dark(#ffffff, #071e1a);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.bp-sizecell,
+.bp-sizechoice {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.bp-sizegrid__price {
+  font-size: 26px;
+}
+.bp-sizegrid__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bp-sizegrid .bp-sizechoice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 2px solid var(--sell-line);
+  border-radius: 6px;
+  background: var(--sell-card);
+  font-weight: 600;
+}
+.bp-sizegrid .bp-sizechoice[aria-pressed="true"] {
+  border-color: var(--sg-ok-line);
+  background: var(--sg-ok-bg);
+  color: var(--sg-ok-fg);
+}
+.bp-sizechoice__swatch {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--sell-ink-soft);
+  border-radius: 50%;
+}
+
+/* Many waists scroll sideways inside this box; the inseam names stay put. */
+.bp-sizegrid__scroll {
+  overflow-x: auto;
+}
+.bp-sizegrid__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 8px;
+  margin: -4px 0;
+}
+.bp-sizegrid__table th {
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+.bp-sizegrid__table tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 104px;
+  padding-right: 8px;
+  text-align: left;
+  background: var(--sell-work);
+}
+.bp-sizegrid__table .bp-sizegrid__corner {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--sell-ink-soft);
+}
+.bp-sizegrid__table td {
+  min-width: 72px;
+  height: 72px;
+  padding: 0;
+}
+.bp-sizegrid__gap {
+  display: block;
+  width: 16px;
+  margin: 0 auto;
+  border-top: 2px solid var(--sell-line);
+}
+.bp-sizegrid__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bp-sizegrid__wrap {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  padding: 4px;
+}
+.bp-sizegrid__othershead {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.bp-sizegrid .bp-sizecell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 72px;
+  padding: 6px 2px;
+  border-radius: 6px;
+}
+.bp-sizecell__stock,
+.bp-sizecell__size {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.bp-sizegrid__wrap--others {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.bp-sizegrid__wrap--others .bp-sizecell__size {
+  font-size: 18px;
+}
+.bp-sizecell__sub {
+  white-space: nowrap;
+  font-size: 15px;
+}
+.bp-sizegrid .bp-sizecell--ok {
+  border: 1px solid var(--sg-ok-line);
+  background: var(--sg-ok-bg);
+  color: var(--sg-ok-fg);
+}
+.bp-sizegrid .bp-sizecell--low {
+  border: 1px solid var(--sg-low-line);
+  background: var(--sell-low);
+  color: var(--sell-low-ink);
+}
+.bp-sizegrid .bp-sizecell--none {
+  border: 2px dashed var(--sg-none-fg);
+  background: var(--sg-none-bg);
+  color: var(--sg-none-fg);
+}
+.bp-sizegrid .bp-sizecell--sale {
+  border: 1px solid var(--sg-sale-bg);
+  background: var(--sg-sale-bg);
+  color: var(--sg-sale-fg);
+}
+.bp-sizegrid .bp-sizecell--asked {
+  border: 4px solid var(--sg-low-line);
+}
+.bp-sizegrid .bp-sizecell:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bp-sizegrid__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 16px;
+}
+.bp-sizegrid__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bp-sizegrid .bp-sizekey {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.bp-sizegrid__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 2px solid var(--sg-low-line);
+  border-radius: 8px;
+  background: var(--sell-low);
+  color: var(--sell-low-ink);
+  font-size: 20px;
+}
+.bp-sizegrid__hint {
+  margin: 0;
+  color: var(--sell-ink-soft);
+}

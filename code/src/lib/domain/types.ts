@@ -162,7 +162,11 @@ export interface ProductVariant extends BaseRecord {
   sku: string;
   barcode?: string;
   name: string;
+  /** The full size as people read it: "32x30", "L Tall". See lib/catalog/variant-size. */
   sizeLabel?: string;
+  waist?: string;
+  inseam?: string;
+  fit?: string;
   colorLabel?: string;
   price: number;
   compareAtPrice?: number;

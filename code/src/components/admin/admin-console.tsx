@@ -73,6 +73,7 @@ import {
   Metric as MetricWidget,
 } from "@/components/admin/admin-dashboard-widgets";
 import { formatCurrency } from "@/lib/format";
+import { baseSizeLabel } from "@/lib/catalog/variant-size";
 
 export function AdminConsole({
   store: rawStore,
@@ -270,12 +271,16 @@ export function AdminConsole({
                                 className="grid gap-2"
                               >
                                 <input type="hidden" name="variantId" value={variant.id} />
+                                <input type="hidden" name="sizeLabelBefore" value={baseSizeLabel(variant) ?? ""} />
+                                <input type="hidden" name="waistBefore" value={variant.waist ?? ""} />
+                                <input type="hidden" name="inseamBefore" value={variant.inseam ?? ""} />
                                 <Input name="name" label="Variant name" defaultValue={variant.name} />
                                 <Input name="sku" label="SKU" defaultValue={variant.sku} />
                                 <Input name="barcode" label="Barcode" defaultValue={variant.barcode ?? ""} />
                                 <Input name="price" label="Price" type="number" step="0.01" defaultValue={String(variant.price)} />
                                 <Input name="cost" label="Cost" type="number" step="0.01" defaultValue={String(variant.cost ?? "")} />
-                                <Input name="sizeLabel" label="Size" defaultValue={variant.sizeLabel ?? ""} />
+                                <Input name="sizeLabel" label="Size (pants: waist x inseam, like 32x30)" defaultValue={baseSizeLabel(variant) ?? ""} />
+                                <Input name="fit" label="Fit, if it has one" defaultValue={variant.fit ?? ""} />
                                 <Input name="colorLabel" label="Color" defaultValue={variant.colorLabel ?? ""} />
                                 <label className="inline-flex items-center gap-3 text-sm font-medium text-zinc-700">
                                   <input name="isActive" type="checkbox" defaultChecked={variant.isActive} className="h-4 w-4 rounded border-zinc-300" />
@@ -367,7 +372,8 @@ export function AdminConsole({
                 <Input name="price" label="Price" type="number" step="0.01" placeholder="48" />
                 <Input name="cost" label="Cost" type="number" step="0.01" placeholder="18" />
                 <Input name="barcode" label="Barcode" placeholder="0123456789012" />
-                <Input name="sizeLabel" label="Size" placeholder="M" />
+                <Input name="sizeLabel" label="Size" placeholder="M, or 32x30 for waist x inseam" />
+                <Input name="fit" label="Fit, if it has one" placeholder="Tall" />
                 <Input name="colorLabel" label="Color" placeholder="Black" />
                 <Input name="openingStock" label="Opening stock" type="number" placeholder="12" />
                 <Input name="reorderPoint" label="Reorder point" type="number" placeholder="4" />
