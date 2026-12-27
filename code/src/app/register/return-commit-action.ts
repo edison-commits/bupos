@@ -40,6 +40,7 @@
  * (`return:<originalTransactionId>`).
  */
 
+import { settledTenderType } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { requireRegisterPermission } from "@/lib/authz";
@@ -486,7 +487,9 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         ? true
         : Number(origLine.overridePrice ?? unit) === 0;
       if (!isFreeLine) {
-        refundSubtotal += (unit + lineModifier) * item.quantity * origDiscountFactor;
+        // A changed price refunds what was paid, not the shelf price.
+        const paidUnit = Number(origLine.overridePrice ?? unit);
+        refundSubtotal += (paidUnit + lineModifier) * item.quantity * origDiscountFactor;
       }
       returnSnapshotItems.push({
         productVariantId: item.bundleId ?? item.productVariantId,
@@ -497,7 +500,11 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         quantity: item.quantity,
         ...(item.bundleId ? { bundleId: item.bundleId } : {}),
         ...(item.bundleId && origLine.bundleComponents ? { bundleComponents: origLine.bundleComponents } : {}),
-        ...(item.promoCodeId ? { promoCodeId: item.promoCodeId, overridePrice: 0 } : {}),
+        ...(item.promoCodeId
+          ? { promoCodeId: item.promoCodeId, overridePrice: 0 }
+          : origLine.overridePrice !== undefined
+            ? { overridePrice: Number(origLine.overridePrice) }
+            : {}),
       });
     }
 
@@ -514,11 +521,12 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         WHERE transaction_id = $1 ORDER BY created_at ASC, id ASC`,
       [input.originalTransactionId],
     );
-    const tenderRows = origTenderRows as {
+    // A picked-up layaway refunds the way its payments were made.
+    const tenderRows = (origTenderRows as {
       tender_type: string;
       amount: string | number;
       metadata: Record<string, string> | null;
-    }[];
+    }[]).map((r) => ({ ...r, tender_type: settledTenderType(r.tender_type, r.metadata) }));
     if (tenderRows.some((r) => r.tender_type === "loyalty" && Number(r.amount) > 0) && refundGrand > 0) {
       return { ok: false, error: "Loyalty-tendered sales cannot be refunded from the desk yet." };
     }

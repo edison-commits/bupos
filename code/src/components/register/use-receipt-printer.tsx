@@ -10,8 +10,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 
 import { formatDateTime } from "@/lib/format";
-import { formatPrintableReceipt } from "@/lib/receipt/escpos-receipt";
-import type { PrintableReceipt } from "@/lib/receipt/printable-receipt";
+import { formatPaymentReceipt, formatPrintableReceipt } from "@/lib/receipt/escpos-receipt";
+import type { PaymentReceipt, PrintableReceipt } from "@/lib/receipt/printable-receipt";
 import {
   DEFAULT_PRINTER_SETTINGS,
   PRINTER_SETTINGS_KEY,
@@ -21,7 +21,7 @@ import {
   parsePrinterSettings,
   type PrinterSettings,
 } from "@/lib/receipt/receipt-printer";
-import { ReceiptPaper } from "./receipt-paper";
+import { PaymentPaper, ReceiptPaper } from "./receipt-paper";
 
 export interface PrinterNotice {
   tone: "ok" | "error";
@@ -34,7 +34,7 @@ interface DrawerSlip {
   cashierName: string;
 }
 
-type PrintJob = { receipt: PrintableReceipt } | { slip: DrawerSlip; at: string };
+type PrintJob = { receipt: PrintableReceipt } | { payment: PaymentReceipt } | { slip: DrawerSlip; at: string };
 
 /** Printable width of each paper size, inside the printer's own margins. */
 const PRINT_WIDTH = { 80: "72mm", 58: "48mm" } as const;
@@ -101,6 +101,12 @@ export function useReceiptPrinter({ practice = false }: { practice?: boolean } =
       : run(() => printInWindows({ receipt }), null)
   ), [settings, run, serial, printInWindows]);
 
+  const printPayment = useCallback((payment: PaymentReceipt) => (
+    settings.connection === "serial"
+      ? run(() => serial.send(formatPaymentReceipt(payment, settings.paperWidth), settings.baudRate), "Receipt sent to the printer.")
+      : run(() => printInWindows({ payment }), null)
+  ), [settings, run, serial, printInWindows]);
+
   const openDrawer = useCallback((slip: DrawerSlip) => {
     // The drawer under a practicing register holds the store's real cash.
     if (practice) return run(() => undefined, "Practice mode does not open the real drawer.");
@@ -128,6 +134,8 @@ export function useReceiptPrinter({ practice = false }: { practice?: boolean } =
     <div className="rp-print-root" style={{ "--rp-width": PRINT_WIDTH[settings.paperWidth] } as React.CSSProperties}>
       {"receipt" in job ? (
         <ReceiptPaper receipt={job.receipt} />
+      ) : "payment" in job ? (
+        <PaymentPaper receipt={job.payment} />
       ) : (
         <div className="rp-paper">
           <strong>Cash drawer opened</strong>
@@ -141,8 +149,8 @@ export function useReceiptPrinter({ practice = false }: { practice?: boolean } =
   );
 
   return useMemo(() => ({
-    settings, loaded, saveSettings, busy, notice, clearNotice, print, openDrawer, connect, checkReady, portal,
-  }), [settings, loaded, saveSettings, busy, notice, clearNotice, print, openDrawer, connect, checkReady, portal]);
+    settings, loaded, saveSettings, busy, notice, clearNotice, print, printPayment, openDrawer, connect, checkReady, portal,
+  }), [settings, loaded, saveSettings, busy, notice, clearNotice, print, printPayment, openDrawer, connect, checkReady, portal]);
 }
 
 export type ReceiptPrinter = ReturnType<typeof useReceiptPrinter>;

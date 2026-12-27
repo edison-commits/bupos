@@ -62,9 +62,9 @@ describe("R43 audit fixes", () => {
   });
 
   describe("R43-C2: layaway cash payment uses correct 'pay_in' literal", () => {
-    const src = read("src/app/admin/layaway-actions.ts");
+    const src = read("src/lib/register/register-payments.ts");
     it("INSERT INTO pay_in_outs uses literal 'pay_in' (CHECK-compliant)", () => {
-      expect(src).toMatch(/INSERT INTO pay_in_outs[\s\S]*?'pay_in'/);
+      expect(src).toMatch(/INSERT INTO pay_in_outs[\s\S]*?\? "pay_in" : "pay_out"/);
       // Assert the broken short form is absent.
       const caseStart = src.indexOf(`tenderType === "cash"`);
       const caseSection = caseStart >= 0 ? src.slice(caseStart, caseStart + 1500) : "";
@@ -137,13 +137,13 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
   describe("R43-M6: cash/card refund cap excludes loyalty tender", () => {
     it("/api/returns POST cap excludes loyalty", () => {
       const src = read("src/app/api/returns/route.ts");
-      expect(src).toMatch(/tender_type NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
+      expect(src).toMatch(/SETTLED_TENDER_SQL\} NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
     });
     it("/api/returns/process cap excludes loyalty", () => {
       // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
 // shared commit core (single replay authority); pins scan route + core.
 const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
-      expect(src).toMatch(/tender_type NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
+      expect(src).toMatch(/SETTLED_TENDER_SQL\} NOT IN \('gift_card', 'store_credit', 'loyalty'\)/);
     });
   });
 

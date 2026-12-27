@@ -5,6 +5,7 @@ import { requireAdminPermission } from "@/lib/authz";
 import type { LayawayPayment } from "@/lib/domain/types";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "@/lib/uuid";
+import type { DbClient } from "@/lib/register/register-payments";
 import { orgTx } from "@/lib/supabase-rest";
 // R84-final: bust readStore cache so admin dashboards don't serve
 // stale data for 30s after layaway mutations.
@@ -22,13 +23,25 @@ const isPg = () => !!process.env.USE_POSTGRES;
 // / "cash " / "CASH" — every strict-equality branch below (cash
 // pay_in, store_credit debit) would fall through, leaving the
 // layaway marked `paid_in_full` with no money-movement evidence.
-const ALLOWED_TENDERS = new Set([
-  "cash",
-  "card",
-  "store_credit",
-  "loyalty",
-  "gift_card",
-]);
+//
+// Points and gift cards are left out: nothing here takes them off the
+// customer's points or the card's balance.
+const ALLOWED_TENDERS = new Set(["cash", "card", "store_credit"]);
+
+/** The drawer opened last at a store, for money and sales recorded from the back office. */
+async function newestOpenDrawer(client: DbClient, orgId: string, locationId: string) {
+  const { rows } = await client.query(
+    `SELECT id, register_session_id FROM shifts
+      WHERE organization_id = $1 AND location_id = $2 AND status = 'open' AND register_session_id IS NOT NULL
+      ORDER BY opened_at DESC LIMIT 1
+      FOR UPDATE SKIP LOCKED`,
+    [orgId, locationId],
+  );
+  if (rows.length === 0) {
+    throw new Error("Open a cash drawer at the store holding this layaway first.");
+  }
+  return { shiftId: rows[0].id as string, registerSessionId: rows[0].register_session_id as string };
+}
 
 export async function makeLayawayPaymentAction(formData: FormData) {
   const layawayId = formData.get("layawayId") as string;
@@ -173,48 +186,24 @@ export async function makeLayawayPaymentAction(formData: FormData) {
         [paymentId, layawayId, tenderType, amount, ctx.employee.id, "{}"],
       );
 
-      // R42-P: cash layaway payments must record a pay_in on the open
-      // shift so shift-close's expectedCash formula sees the inflow.
-      // Prior shape silently left cash layaways invisible to the
-      // drawer-reconciliation math — the cashier's actual count came
-      // in $N "over" expected every time, burning trust in the system.
-      // If no open shift exists at the layaway's location, the cash
-      // can't legitimately be in a drawer; reject the payment (mirrors
-      // the cash-refund pattern in return-action).
-      if (tenderType === "cash") {
-        // R44-MED (NEW-M2): `FOR UPDATE SKIP LOCKED` on the shift row
-        // so a concurrent shift-close can't flip status='closed'
-        // between the SELECT and the pay_in_outs INSERT below. Mirrors
-        // cancelLayawayAction + cash-drawer handlePayIn patterns. Also
-        // inline the `AND status = 'open'` check into the SELECT so a
-        // racing shift-close loses the row entirely (empty result
-        // rather than a post-close pay_in landing on a just-closed
-        // shift). The `layaways` FOR UPDATE earlier in the tx already
-        // pulled location_id; reuse that instead of re-SELECTing.
-        const loc = (layaway as { location_id?: string }).location_id as string | undefined;
-        if (!loc) {
-          await client.query("ROLLBACK");
-          throw new Error("Layaway missing location");
-        }
-        const { rows: shiftRows } = await client.query(
-          `SELECT id FROM shifts
-            WHERE organization_id = $1 AND location_id = $2 AND status = 'open'
-            ORDER BY opened_at DESC LIMIT 1
-            FOR UPDATE SKIP LOCKED`,
-          [orgId, loc],
-        );
-        if (shiftRows.length === 0) {
-          await client.query("ROLLBACK");
-          throw new Error("Cash layaway payment requires an open shift at the layaway location");
-        }
-        // R43-C2: literal must be `'pay_in'` (the CHECK constraint on
-        // pay_in_outs.direction at migration 001:351 is `IN ('pay_in',
-        // 'pay_out')`).
-        await client.query(
-          `INSERT INTO pay_in_outs (id, organization_id, shift_id, location_id, employee_id, direction, amount, reason, note, created_at)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, 'pay_in', $5, $6, $7, now())`,
-          [orgId, shiftRows[0].id, loc, ctx.employee.id, amount, "layaway_payment", `Layaway ${layawayId} cash payment`],
-        );
+      // Cash has to reach the drawer count and card the card total, so either
+      // one needs an open drawer at the store holding the layaway.
+      if (tenderType === "cash" || tenderType === "card") {
+        const { recordRegisterPayment } = await import("@/lib/register/register-payments");
+        const drawer = await newestOpenDrawer(client, orgId, layaway.location_id);
+        await recordRegisterPayment(client, {
+          organizationId: orgId,
+          locationId: layaway.location_id,
+          shiftId: drawer.shiftId,
+          employeeId: ctx.employee.id,
+          kind: "layaway_payment",
+          tenderType,
+          amount,
+          referenceId: layawayId,
+          customerId: layaway.customer_id,
+          idempotencyKey: `layaway:${layawayId}:${paymentId}`,
+          note: "Layaway payment (back office)",
+        });
       }
 
       const newBalance = Number((balanceDue - amount).toFixed(2));
@@ -612,23 +601,22 @@ export async function collectLayawayAction(layawayId: string, actorPassword?: st
     const client = await orgTx(orgId);
     try {
       const { rows } = await client.query(
-        `UPDATE layaways
-           SET status = 'collected', updated_at = NOW()
-         WHERE id = $1 AND organization_id = $2 AND status = 'paid_in_full'
-         RETURNING id`,
+        `SELECT location_id FROM layaways WHERE id = $1 AND organization_id = $2`,
         [layawayId, orgId],
       );
-      if (rows.length === 0) {
-        await client.query("ROLLBACK");
-        throw new Error("Layaway must be paid in full before collection");
-      }
-      // R46-M4: audit INSIDE the tx. Prior shape used waitUntilOrAwait
-      // after COMMIT; if the audit write failed the status transition
-      // (customer took the merchandise) committed without trail.
-      await client.query(
-        `INSERT INTO audit_events (id, organization_id, location_id, actor_employee_id, entity_type, entity_id, event_kind, payload, created_at)
-         VALUES ($1, $2, $3, $4, 'layaway', $5, 'layaway_collected', '{}'::jsonb, now())`,
-        [randomUUID(), orgId, null, ctx.employee.id, layawayId],
+      if (rows.length === 0) throw new Error("Layaway not found");
+      const locationId = rows[0].location_id as string;
+      const { collectLayaway } = await import("@/lib/register/layaway-service");
+      const { readRegisterConfigWith } = await import("@/lib/config/register-config");
+      const drawer = await newestOpenDrawer(client, orgId, locationId);
+      const { loyalty } = await readRegisterConfigWith(client, orgId);
+      // Records the sale as well as the pickup, so it reaches the sales and
+      // tax reports the same way as one handed over at the register.
+      await collectLayaway(
+        client,
+        { organizationId: orgId, locationId, employeeId: ctx.employee.id, ...drawer },
+        layawayId,
+        loyalty,
       );
       await client.query("COMMIT");
     } catch (e) {

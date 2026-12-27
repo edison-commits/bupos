@@ -1,7 +1,7 @@
 // Use globalThis.crypto.randomUUID() for cross-runtime compat (Workers, browser, Node)
 const randomUUID = (): string => globalThis.crypto.randomUUID();
 import type { EntityId } from '@/lib/domain/types';
-import type { Cart, CartLineItem, CartTotals, DiscountMode, LineDiscount } from '@/lib/cart/types';
+import type { Cart, CartLineItem, CartPromo, CartTotals, DiscountMode, LineDiscount } from '@/lib/cart/types';
 
 export function createCart(registerSessionId: EntityId, employeeId: EntityId, locationId: EntityId): Cart {
   const ts = new Date().toISOString();
@@ -124,7 +124,12 @@ export function setLineDiscount(cart: Cart, lineItemId: string, lineDiscount: Li
   };
 }
 
-export function setPriceOverride(cart: Cart, lineItemId: string, overridePrice: number | undefined): Cart {
+export function setPriceOverride(
+  cart: Cart,
+  lineItemId: string,
+  overridePrice: number | undefined,
+  reason?: string,
+): Cart {
   // R31-M2: clamp overridePrice at 0. Every downstream math path
   // treats `item.overridePrice ?? item.unitPrice` as the EFFECTIVE
   // price; a negative override would inflate grand_total (via the
@@ -136,7 +141,11 @@ export function setPriceOverride(cart: Cart, lineItemId: string, overridePrice: 
   const clamped = overridePrice === undefined ? undefined : Math.max(0, overridePrice);
   return {
     ...cart,
-    items: cart.items.map((i) => (i.id === lineItemId ? { ...i, overridePrice: clamped } : i)),
+    items: cart.items.map((i) => 
+      i.id === lineItemId
+        ? { ...i, overridePrice: clamped, overrideReason: clamped === undefined ? undefined : reason }
+        : i,
+    ),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -196,6 +205,39 @@ export function lineDiscountAmount(item: CartLineItem): number {
   return Math.min(rawValue, lineSubtotal);
 }
 
+/** What a promo code takes off, given the sale after line discounts. */
+function promoDiscountOn(promo: CartPromo | undefined, itemsTotal: number, afterLineDiscounts: number): number {
+  if (!promo || itemsTotal < promo.minimumPurchase) return 0;
+  const value = Number.isFinite(promo.value) ? Math.max(0, promo.value) : 0;
+  const raw =
+    promo.type === "fixed" ? value
+    : promo.type === "percent" ? afterLineDiscounts * Math.min(100, value) / 100
+    : afterLineDiscounts * 0.5; // "BOGO (50% off)", as Admin describes it
+  return Number(Math.min(raw, Math.max(0, afterLineDiscounts)).toFixed(2));
+}
+
+/**
+ * Discount the cashier gave by hand: line discounts plus the whole-sale one.
+ * This is what a manager approves. A promo code was approved when it was
+ * created, so it does not count.
+ */
+export function manualDiscountTotal(cart: Cart): number {
+  const totals = computeTotals(cart);
+  return Number((totals.discountTotal - (totals.promoDiscount ?? 0)).toFixed(2));
+}
+
+/** Total dollars the changed prices move this sale, up or down, across every unit. */
+export function priceOverrideImpact(cart: Pick<Cart, "items">): number {
+  const impact = cart.items.reduce(
+    (sum, i) =>
+      i.overridePrice === undefined || i.promoCodeId || i.bundleId
+        ? sum
+        : sum + Math.abs(i.unitPrice - i.overridePrice) * i.quantity,
+    0,
+  );
+  return Number(impact.toFixed(2));
+}
+
 export function computeTotals(cart: Cart): CartTotals {
   let subtotal = 0;
   let modifiersTotal = 0;
@@ -212,7 +254,10 @@ export function computeTotals(cart: Cart): CartTotals {
   }
 
   // Cart-level discount: fixed amount or percentage of (subtotal + mods - line discounts)
-  const afterLineDiscounts = subtotal + modifiersTotal - lineDiscountsTotal;
+  const beforePromo = subtotal + modifiersTotal - lineDiscountsTotal;
+  const promoDiscount = promoDiscountOn(cart.promo, Number((subtotal + modifiersTotal).toFixed(2)), beforePromo);
+  // The code comes off first, so "10% off the sale" is 10% of what is left.
+  const afterLineDiscounts = beforePromo - promoDiscount;
   // R30-C4: clamp cart discountAmount at 0 as well. Offline-sync also
   // pushes discountMode/discountAmount directly from the client payload;
   // a tampered value of `-50` would otherwise produce a negative
@@ -234,13 +279,16 @@ export function computeTotals(cart: Cart): CartTotals {
   }
 
   // Clamp discountTotal to prevent float rounding from pushing grandTotal negative
-  const rawDiscountTotal = lineDiscountsTotal + cartDiscount;
+  const rawDiscountTotal = lineDiscountsTotal + promoDiscount + cartDiscount;
   const discountTotal = Number(Math.min(rawDiscountTotal, subtotal + modifiersTotal).toFixed(2));
   const taxableAmount = Math.max(0, subtotal + modifiersTotal - discountTotal);
   const taxTotal = Number((taxableAmount * cart.taxRate).toFixed(2));
   const grandTotal = Number((taxableAmount + taxTotal).toFixed(2));
 
-  return { subtotal, modifiersTotal, discountTotal, taxTotal, grandTotal, itemCount };
+  return {
+    subtotal, modifiersTotal, discountTotal, taxTotal, grandTotal, itemCount,
+    ...(cart.promo ? { promoDiscount } : {}),
+  };
 }
 
 export function voidCart(cart: Cart): Cart {

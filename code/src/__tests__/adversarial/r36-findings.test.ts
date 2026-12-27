@@ -13,18 +13,20 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 describe("R36 findings", () => {
   describe("R36-H1: layaway-action.ts oversell + discount clamp + permission", () => {
-    const reg = read("src/app/register/layaway-action.ts");
+    const reg = read("src/lib/register/layaway-service.ts");
     const admin = read("src/app/admin/layaway-actions.ts");
-    it("aggregates per-variant + uses GREATEST(0, ...) on decrement", () => {
-      expect(reg).toMatch(/const totalsByVariant = new Map<string, number>\(\);/);
-      expect(reg).toMatch(/GREATEST\(0, il\.on_hand - delta\.qty\)/);
+    it("aggregates per-variant, locks the rows and refuses more than is on hand", () => {
+      expect(reg).toMatch(/const wanted = new Map<string, number>\(\);/);
+      expect(reg).toMatch(/FROM inventory_levels[\s\S]{0,250}FOR UPDATE/);
+      expect(reg).toMatch(/if \(have < wanted\.get\(id\)!\)/);
     });
     it("clamps discountAmount before computeTotals (Infinity/negative guard)", () => {
-      expect(reg).toMatch(/Number\.isFinite\(rawLayawayDiscount\)/);
-      expect(reg).toMatch(/Math\.max\(0, rawLayawayDiscount\)/);
+      // computeTotals clamps; nothing here may read the raw amount.
+      expect(reg).toMatch(/const totals = computeTotals\(cart\)/);
+      expect(reg).not.toMatch(/cart\.discountAmount/);
     });
     it("ROLLBACK in catch handler is guarded with .catch(() => {})", () => {
-      expect(reg).toMatch(/await client\.query\("ROLLBACK"\)\.catch\(\(\) => \{\}\);/);
+      expect(read("src/app/register/layaway-action.ts")).toMatch(/await client\.query\("ROLLBACK"\)\.catch\(\(\) => \{\}\);/);
     });
     it("makeLayawayPaymentAction is restricted to owner/manager", () => {
       expect(admin).toMatch(/Layaway payment processing requires manager authority/);
@@ -56,7 +58,7 @@ describe("R36 findings", () => {
     });
     it("refund reducer adds origModifierTotal per unit", () => {
       expect(src).toMatch(/const origModifierTotal = origFromSnapshot/);
-      expect(src).toMatch(/\(item\.unitPrice \+ origModifierTotal\) \* item\.quantity \* origDiscountFactor/);
+      expect(src).toMatch(/\(paidUnit \+ origModifierTotal\) \* item\.quantity \* origDiscountFactor/);
     });
   });
 

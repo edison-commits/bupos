@@ -61,7 +61,11 @@ export type SurfaceId =
   | "session_open"
   | "session_close"
   | "backoffice_edits"
-  | "dead_letter_resolution";
+  | "dead_letter_resolution"
+  | "promo_code"
+  | "layaway"
+  | "gift_card_sale"
+  | "balance_tender";
 
 /**
  * EXACT operator reason strings for the hard-blocked rows and the
@@ -78,6 +82,14 @@ export const OFFLINE_BLOCK_REASONS = {
     "Emailing a receipt needs the store server. Offer a printed copy now — the sale itself is already safe in the offline queue.",
   backofficeEdits:
     "Prices, catalog and customer edits are server records — this register never keeps its own book. Reconnect to make the change; selling continues on the last synced prices.",
+  limitedPromo:
+    "This code can only be used a set number of times, so it needs a connection. Reconnect to use it, or ring the sale without it.",
+  layaway:
+    "Layaways need a connection, so two registers can't promise the same item or take the same payment. Park the sale and finish it when you are back online.",
+  giftCardSale:
+    "Gift cards are sold online only, so a card is never handed over without its balance. Reconnect to sell it.",
+  balanceTender:
+    "Store credit, points and gift cards need a connection to check the balance. Take cash or card instead.",
   customerEdits:
     "Adding a customer or changing their tax needs the store server. Finish the sale without it, or reconnect first. Customers already on this register can still be added to a sale.",
   /** Probe verdict unverified/degraded: no durable queue => no offline promise (WEB-9). */
@@ -152,7 +164,7 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     enforcement: "src/components/register/z-draft-panel.tsx",
   },
   cart_drafts: {
-    label: "Cart hold / autosave drafts",
+    label: "Parked sales / autosave drafts",
     mode: "local",
     basis: "Device-local IDB drafts (WEB-9 recovery discipline) — no server round trip to fake, nothing to replay",
     enforcement: "src/lib/offline/idb-store.ts",
@@ -243,6 +255,34 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     basis:
       "ADR-0003 acceptance 3 — the row resolution UI is an operator decision on device state; no auto-resolve path exists anywhere in the reconciler",
     enforcement: "src/components/register/outbox-panel.tsx",
+  },
+  promo_code: {
+    label: "Promo code",
+    mode: "oplog",
+    basis:
+      "ADR-0003 §Op-log. Travels inside the queued sale, and checkout judges its dates by when the sale was rung up. A code with a limited number of uses is refused at entry with OFFLINE_BLOCK_REASONS.limitedPromo",
+    enforcement: "src/components/register/usePOSTerminal.ts",
+  },
+  layaway: {
+    label: "Layaway: start, take a payment, pick up",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. Holds stock and moves a shared balance, both server records",
+    enforcement: "src/components/register/layaway-panels.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.layaway,
+  },
+  gift_card_sale: {
+    label: "Sell a gift card",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. The card must exist on the server before the customer leaves with it",
+    enforcement: "src/components/register/gift-card-panel.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.giftCardSale,
+  },
+  balance_tender: {
+    label: "Pay with store credit, points or a gift card",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. The balance is a server record; an offline copy could be spent twice",
+    enforcement: "src/components/register/payment-pad.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.balanceTender,
   },
 } as const;
 

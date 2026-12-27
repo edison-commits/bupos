@@ -46,6 +46,7 @@ const cartLineItemSchema = z.object({
   sku: z.string(),
   unitPrice: money,
   overridePrice: money.optional(),
+  overrideReason: z.string().max(200).optional(),
   quantity: z.number().int().positive(),
   modifierIds: z.array(z.string()),
   modifierTotal: money,
@@ -53,6 +54,7 @@ const cartLineItemSchema = z.object({
     .object({
       mode: discountMode,
       value: money,
+      reason: z.string().max(200).optional(),
     })
     .optional(),
   bundleId: z.string().optional(),
@@ -77,6 +79,17 @@ const cartSchema = z.object({
   items: z.array(cartLineItemSchema).max(500),
   discountAmount: money,
   discountMode,
+  discountReason: z.string().max(200).optional(),
+  promo: z
+    .object({
+      id: z.string(),
+      code: z.string().max(100),
+      type: z.enum(["fixed", "percent", "bogo"]),
+      value: money,
+      minimumPurchase: money,
+    })
+    .strict()
+    .optional(),
   // Tax rate is a FRACTION (e.g., 0.1025 for 10.25%). Cap at 1.0 — any
   // broadcast claiming tax > 100% is malicious.
   taxRate: z.number().finite().nonnegative().max(1),

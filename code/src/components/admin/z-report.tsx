@@ -194,7 +194,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
   };
 
   const tenderLabel = (type: string): string => {
-    const labels: Record<string, string> = { cash: "Cash", card: "Card", store_credit: "Store Credit", loyalty: "Loyalty", gift_card: "Gift Card", split: "Split" };
+    const labels: Record<string, string> = { cash: "Cash", card: "Card", store_credit: "Store Credit", loyalty: "Loyalty", gift_card: "Gift Card", split: "Split", deposit: "Paid earlier" };
     return labels[type] ?? type;
   };
 

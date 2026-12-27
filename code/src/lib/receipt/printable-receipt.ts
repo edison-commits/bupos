@@ -47,6 +47,21 @@ export interface PrintableReceipt {
   exchangeTotal?: number;
 }
 
+/** What the customer gets for money that isn't a sale: a layaway payment or a gift card. */
+export interface PaymentReceipt {
+  title: string;
+  storeName: string;
+  locationName: string;
+  header?: string;
+  footer?: string;
+  cashierName: string;
+  customerName?: string;
+  timestamp: string;
+  /** What the money was for, one line each. */
+  details: string[];
+  rows: { label: string; amount: number; strong?: boolean }[];
+}
+
 export interface ReceiptStoreInfo {
   storeName?: string;
   locationName: string;
@@ -65,6 +80,7 @@ export function tenderName(type: string): string {
     case "gift_card": return "Gift card";
     case "store_credit": return "Store credit";
     case "loyalty": return "Loyalty points";
+    case "deposit": return "Paid earlier";
     default: return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ");
   }
 }

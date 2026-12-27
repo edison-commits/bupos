@@ -68,6 +68,7 @@ function tenderLabel(type: string): string {
     case "card": return "CREDIT";
     case "gift_card": return "GIFT CARD";
     case "store_credit": return "STORE CREDIT";
+    case "deposit": return "PAID EARLIER";
     default: return type.toUpperCase();
   }
 }

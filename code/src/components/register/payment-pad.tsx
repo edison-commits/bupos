@@ -28,11 +28,12 @@ import { BpButton } from "./bp-button";
 import { BpTouchInput } from "./bp-touch-input";
 import type { CartTotals, TenderLine } from "@/lib/cart/types";
 import { formatCurrency } from "@/lib/format";
+import { getCustomerBalancesAction, type CustomerBalances } from "@/app/register/customer-balance-action";
 import { lookupGiftCardAction, type GiftCardLookup } from "@/app/register/gift-card-lookup-action";
 
 import "./payment-pad.css";
 
-type EntryMode = "cash" | "credit" | "gift";
+type EntryMode = "cash" | "credit" | "gift" | "store_credit" | "points";
 
 export interface PaymentPadProps {
   totals: CartTotals;
@@ -43,6 +44,11 @@ export interface PaymentPadProps {
    * reconciliation key (ADR-0002). Online the field stays optional/hidden.
    */
   isOnline?: boolean;
+  /** The customer on the sale, who may have store credit or points to spend. */
+  customerId?: string;
+  customerName?: string;
+  /** A manager is being asked for a PIN on top, so the keyboard isn't for the pad. */
+  paused?: boolean;
   /** Esc / Back — return to the sell screen without committing. */
   onBack: () => void;
   onConfirm: (tenders: TenderLine[]) => void;
@@ -69,12 +75,21 @@ function tenderLabel(t: TenderLine): string {
     case "card": return "CREDIT";
     case "gift_card": return "GIFT CARD";
     case "store_credit": return "STORE CREDIT";
-    case "loyalty": return "LOYALTY";
+    case "loyalty": return "POINTS";
     default: return String(t.type).toUpperCase();
   }
 }
 
-export function PaymentPad({ totals, processing, isOnline = true, onBack, onConfirm }: PaymentPadProps) {
+/** The most this customer can pay with points: whole points only. */
+function pointsWorth(balances: CustomerBalances, cap: number): { points: number; dollars: number } {
+  const { points, pointValue } = balances;
+  if (!(pointValue > 0)) return { points: 0, dollars: 0 };
+  // The small nudge keeps 1.15 / 0.01 from landing on 114.
+  const usable = Math.min(points, Math.floor(cap / pointValue + 1e-6));
+  return { points: usable, dollars: round2(Math.floor(usable * pointValue * 100 + 1e-6) / 100) };
+}
+
+export function PaymentPad({ totals, processing, isOnline = true, customerId, customerName, paused = false, onBack, onConfirm }: PaymentPadProps) {
   const due = round2(totals.grandTotal);
 
   const [applied, setApplied] = useState<TenderLine[]>([]);
@@ -88,6 +103,17 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
   const [giftLookup, setGiftLookup] = useState<GiftCardLookup | null>(null);
   const [giftLooking, setGiftLooking] = useState(false);
   const [giftError, setGiftError] = useState<string | null>(null);
+  const [balances, setBalances] = useState<{ customerId: string; value: CustomerBalances | null } | null>(null);
+  const [balanceText, setBalanceText] = useState("");
+  useEffect(() => {
+    if (!customerId || !isOnline) return;
+    let live = true;
+    getCustomerBalancesAction(customerId)
+      .then((value) => { if (live) setBalances({ customerId, value }); })
+      .catch(() => { if (live) setBalances({ customerId, value: null }); });
+    return () => { live = false; };
+  }, [customerId, isOnline]);
+  const credit = isOnline && balances?.customerId === customerId ? balances?.value ?? null : null;
   const [entryError, setEntryError] = useState<string | null>(null);
 
   const recorded = useMemo(() => round2(applied.reduce((s, t) => s + t.amount, 0)), [applied]);
@@ -132,11 +158,13 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
     }
   }, [giftCode, due, recorded, cashEntered]);
 
-  const activeText = mode === "cash" ? cashText : mode === "credit" ? creditText : giftText;
+  const usesBalance = mode === "store_credit" || mode === "points";
+  const activeText = mode === "cash" ? cashText : mode === "credit" ? creditText : usesBalance ? balanceText : giftText;
   const setActiveText = useCallback((next: string) => {
     const clean = sanitizeAmount(next);
     if (mode === "cash") setCashText(clean);
     else if (mode === "credit") setCreditText(clean);
+    else if (mode === "store_credit" || mode === "points") setBalanceText(clean);
     else setGiftText(clean);
   }, [mode]);
 
@@ -183,8 +211,10 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
       setGiftLookup(null);
       setGiftCode("");
     }
+    if (next === "store_credit" && credit) setBalanceText(Math.min(credit.storeCredit, nonCashCap).toFixed(2));
+    if (next === "points" && credit) setBalanceText(pointsWorth(credit, nonCashCap).dollars.toFixed(2));
     setMode(next);
-  }, [due, recorded, cashEntered]);
+  }, [due, recorded, cashEntered, credit, nonCashCap]);
 
   const recordCredit = useCallback(() => {
     if (creditEntered <= 0) {
@@ -244,6 +274,40 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
     setEntryError(null);
   }, [giftCard, giftEntered, nonCashCap]);
 
+  const recordBalance = useCallback(() => {
+    if (!credit) return;
+    const amount = round2(parseAmount(balanceText));
+    if (amount <= 0) {
+      setEntryError("Enter an amount.");
+      return;
+    }
+    if (amount > nonCashCap + 0.005) {
+      setEntryError(`Only ${formatCurrency(nonCashCap)} is still due.`);
+      return;
+    }
+    if (mode === "store_credit") {
+      if (amount > credit.storeCredit + 0.005) {
+        setEntryError(`This customer has ${formatCurrency(credit.storeCredit)} in store credit.`);
+        return;
+      }
+      setApplied((prev) => [...prev, { type: "store_credit", amount }]);
+    } else {
+      const points = Math.round(amount / credit.pointValue);
+      if (points > credit.points) {
+        setEntryError(`This customer has ${credit.points} points, worth ${formatCurrency(pointsWorth(credit, Infinity).dollars)}.`);
+        return;
+      }
+      if (points < credit.minimumPoints) {
+        setEntryError(`At least ${credit.minimumPoints} points have to be used at once, worth ${formatCurrency(credit.minimumPoints * credit.pointValue)}.`);
+        return;
+      }
+      setApplied((prev) => [...prev, { type: "loyalty", amount, metadata: { points: String(points) } }]);
+    }
+    setBalanceText("");
+    setMode("cash");
+    setEntryError(null);
+  }, [credit, balanceText, nonCashCap, mode]);
+
   const undoLast = useCallback(() => {
     if (applied.length > 0) {
       setApplied((prev) => prev.slice(0, -1));
@@ -276,6 +340,7 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
 
   // WPF keyboard skeleton (full pass is WEB-7): Enter commits, Esc backs out.
   useEffect(() => {
+    if (paused) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -294,9 +359,16 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [confirm, onBack, mode]);
+  }, [confirm, onBack, mode, paused]);
 
-  const entryLabel = mode === "cash" ? "CASH AMOUNT" : mode === "credit" ? "CREDIT AMOUNT — what the terminal charged" : "GIFT CARD AMOUNT";
+  /** Why a balance can't be used, or how much there is. */
+  const balanceHint = (available: string | null) =>
+    !isOnline ? "needs a connection"
+    : !customerId ? "attach a customer first"
+    : balances?.customerId !== customerId ? "checking the balance"
+    : available ?? "could not be checked";
+
+  const entryLabel = mode === "cash" ? "CASH AMOUNT" : mode === "credit" ? "CREDIT AMOUNT — what the terminal charged" : mode === "store_credit" ? "STORE CREDIT AMOUNT" : mode === "points" ? "PAY WITH POINTS, IN DOLLARS" : "GIFT CARD AMOUNT";
   const keypadRows: string[][] = [["7", "8", "9"], ["4", "5", "6"], ["1", "2", "3"], ["0", ".", "backspace"]];
 
   return (
@@ -317,7 +389,7 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
           <div className="pp-entryrow">
             <BpTouchInput
               label={entryLabel}
-              value={mode === "cash" ? cashText : mode === "credit" ? creditText : giftText}
+              value={activeText}
               onChange={setActiveText}
               placeholder="0.00"
               size="lg"
@@ -407,6 +479,24 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
             </div>
           )}
 
+          {usesBalance && credit && (
+            <div className="pp-gift">
+              <div className="pp-giftbal" data-testid="pad-balance-available">
+                {mode === "store_credit"
+                  ? `${customerName ?? "This customer"} has ${formatCurrency(credit.storeCredit)} in store credit.`
+                  : `${customerName ?? "This customer"} has ${credit.points} points, worth ${formatCurrency(pointsWorth(credit, Infinity).dollars)}.`}
+              </div>
+              <div className="pp-giftrow">
+                <BpButton label="Use this amount" variant="secondary" onClick={recordBalance} data-testid="pad-record-balance">
+                  {mode === "store_credit" ? "Use store credit" : "Use points"}
+                </BpButton>
+                <BpButton label="Cancel" variant="secondary" onClick={() => switchMode("cash")} data-testid="pad-balance-cancel">
+                  Cancel
+                </BpButton>
+              </div>
+            </div>
+          )}
+
           {mode === "credit" && (
             <div className="pp-creditrow pp-creditrow--col">
               {slipRefRequired && (
@@ -489,12 +579,50 @@ export function PaymentPad({ totals, processing, isOnline = true, onBack, onConf
               variant="secondary"
               onClick={() => switchMode("gift")}
               className="pp-tenderbtn"
-              isDisabled={mode === "gift" || nonCashCap <= 0 || processing}
+              isDisabled={!isOnline || mode === "gift" || nonCashCap <= 0 || processing}
               data-testid="pad-gift-btn"
             >
               <span className="pp-tendertext">
                 <span className="pp-tenderlabel">GIFT CARD</span>
-                <span className="pp-tenderhint">redeem a card</span>
+                <span className="pp-tenderhint">{isOnline ? "redeem a card" : "needs a connection"}</span>
+              </span>
+            </BpButton>
+            <BpButton
+              label="Pay with store credit"
+              variant="secondary"
+              onClick={() => switchMode("store_credit")}
+              className="pp-tenderbtn"
+              isDisabled={
+                !credit || credit.storeCredit <= 0 || mode === "store_credit" || nonCashCap <= 0 || processing
+                || applied.some((t) => t.type === "store_credit")
+              }
+              data-testid="pad-store-credit-btn"
+            >
+              <span className="pp-tendertext">
+                <span className="pp-tenderlabel">STORE CREDIT</span>
+                <span className="pp-tenderhint">{balanceHint(credit && (credit.storeCredit > 0 ? `${formatCurrency(credit.storeCredit)} available` : "none to use"))}</span>
+              </span>
+            </BpButton>
+            <BpButton
+              label="Pay with points"
+              variant="secondary"
+              onClick={() => switchMode("points")}
+              className="pp-tenderbtn"
+              isDisabled={
+                !credit || credit.points <= 0 || credit.points < credit.minimumPoints || mode === "points" || nonCashCap <= 0 || processing
+                || applied.some((t) => t.type === "loyalty")
+              }
+              data-testid="pad-points-btn"
+            >
+              <span className="pp-tendertext">
+                <span className="pp-tenderlabel">POINTS</span>
+                <span className="pp-tenderhint">
+                  {balanceHint(credit && (
+                    credit.points <= 0 ? "none to use"
+                    : credit.points < credit.minimumPoints ? `${credit.points} of the ${credit.minimumPoints} needed`
+                    : `${credit.points} points, worth ${formatCurrency(pointsWorth(credit, Infinity).dollars)}`
+                  ))}
+                </span>
               </span>
             </BpButton>
             <BpButton

@@ -154,6 +154,7 @@ export function DataExport({ store }: DataExportProps) {
       gift_card: "Gift Card Liability",
       store_credit: "Store Credit Liability",
       loyalty: "Loyalty Redemptions",
+      deposit: "Customer Deposits",
     };
     const localDay = (iso: string) => {
       const d = new Date(iso);

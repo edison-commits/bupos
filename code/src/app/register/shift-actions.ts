@@ -1,5 +1,6 @@
 "use server";
 
+import type { RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 // R85-fix: bust readStore cache so /register page reflects shift
@@ -441,6 +442,10 @@ export interface DrawerSummary {
   salesCount: number;
   salesTotal: number;
   tenderBreakdown: { type: string; total: number; count: number }[];
+  /** Layaway payments, gift cards sold and deposits taken into this drawer. */
+  registerPayments: RegisterPaymentTotal[];
+  /** What the card terminal's batch should come to. */
+  cardTotal: number;
 }
 
 /** What the open drawer should hold right now, from every cashier who used it. */
@@ -449,7 +454,7 @@ export async function getDrawerSummaryAction(): Promise<{ summary?: DrawerSummar
   if (!context.activeShift) return { error: "No drawer is open." };
   if (!isPg()) {
     const { openingFloat } = context.activeShift;
-    return { summary: { expectedCash: openingFloat, openingFloat, salesCount: 0, salesTotal: 0, tenderBreakdown: [] } };
+    return { summary: { expectedCash: openingFloat, openingFloat, salesCount: 0, salesTotal: 0, tenderBreakdown: [], registerPayments: [], cardTotal: 0 } };
   }
   const { buildZReport } = await import("@/app/api/shift-close/route");
   const report = await buildZReport(context.employee.organizationId, context.activeShift.id);
@@ -460,6 +465,8 @@ export async function getDrawerSummaryAction(): Promise<{ summary?: DrawerSummar
       salesCount: report.salesCount,
       salesTotal: report.salesAmount,
       tenderBreakdown: report.tenderBreakdown.map((t) => ({ type: t.type, total: t.amount, count: t.count })),
+      registerPayments: report.registerPayments,
+      cardTotal: report.cardTotal,
     },
   };
 }

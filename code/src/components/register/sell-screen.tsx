@@ -8,11 +8,8 @@
  * All cart state lives in `usePOSTerminal`. This component only arranges it.
  * The layout is the same online and offline.
  *
- * Approval seam (ADR-0001 §5.1): the threshold watch below mirrors
- * usePOSTerminal.handleLineDiscountConfirm's client gate. A line discount over
- * `registerConfig.approvalThresholds.discountOver` raises the ApprovalModal,
- * and once a manager approves, the pending discount is confirmed again through
- * the same hook action.
+ * Approval seam (ADR-0001 §5.1): the hook asks for a manager's PIN when a
+ * change needs one, and carries on with that change after a yes.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -44,9 +41,13 @@ import { CustomerStrip } from "./customer-strip";
 import { SalePanel } from "./sale-panel";
 import { SizeGrid } from "./size-grid";
 import type { WorkView } from "./work-panel";
+import { BundlesPanel, DiscountPanel, ParkedPanel, PricePanel, PromoPanel } from "./sale-panels";
+import { LayawayStartPanel, LayawaysPanel } from "./layaway-panels";
+import { GiftCardPanel } from "./gift-card-panel";
+import { layawayBlockReason } from "@/lib/register/layaway-rules";
+import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
 import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
-import type { LineDiscount } from "@/lib/cart/types";
 import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
 import { FKEYS_STORAGE_KEY, REGISTER_FKEYS_EVENT } from "./shell-chrome";
@@ -58,12 +59,6 @@ import "./sell-screen.css";
 
 /** Under this many, the stock count on a tile is highlighted. */
 const LOW_STOCK = 5;
-
-/** A pending line discount that raised the approval pad, waiting to reapply. */
-interface PendingLineDiscount {
-  lineItemId: string;
-  discount: LineDiscount;
-}
 
 /**
  * WEB-6 (t_406ef922): the sell screen now owns the money path — TAKE PAYMENT
@@ -84,7 +79,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     setError,
     restorableDraft,
     approvalRequest,
-    approvedExceptions,
     approvalThresholds,
     voidState,
     setVoidState,
@@ -121,6 +115,25 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     handleTenderConfirm,
     handleNewSale,
     registerSession,
+    bundles,
+    inventory,
+    promoCodes,
+    appliedPromo,
+    handleAddBundle,
+    handlePromoApply,
+    handlePromoClear,
+    handleSaleDiscount,
+    handlePriceOverrideRequest,
+    handlePriceOverrideConfirm,
+    handlePriceOverrideClear,
+    ensureSaleApproved,
+    startLayaway,
+    parkedSales,
+    parkedChanges,
+    clearParkedChanges,
+    handleHoldCart,
+    handleRetrieveParked,
+    handleDiscardParked,
     returnDeskOpen,
     openReturnDesk,
     closeReturnDesk,
@@ -146,13 +159,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     clearPrinterNotice();
     setReceiptPanel(null);
   }, [clearPrinterNotice]);
-  const printable = useMemo(() => receipt && printableFromRegister(receipt, {
+  const receiptInfo = useMemo(() => ({
     storeName,
     locationName: location.name,
     receiptHeader: props.receiptHeader,
     receiptFooter: props.receiptFooter,
     cashierName: employee.displayName,
-  }), [receipt, storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
+  }), [storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
+  const printable = useMemo(() => receipt && printableFromRegister(receipt, receiptInfo), [receipt, receiptInfo]);
+  const slip = { printer, practice: props.practice, info: receiptInfo };
 
   // ── View state (presentation only — the cart machine above owns the data) ─
   const [openLineId, setOpenLineId] = useState<string | null>(null);
@@ -172,7 +187,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   // UX-1 P2.2: inline out-of-stock notice (tile taps are never dead).
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const scanEntryRef = useRef<HTMLDivElement | null>(null);
-  const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
   // OFF-2 (t_c83bcb8d): session-start cache of the approval matrix + version
   // stamp — same discipline as POSTerminal. /register mounts SellScreen, so
   // THIS is the surface whose cache the offline pad consumes against
@@ -433,49 +447,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     setScanNotFound(false);
   }, [scanText, scanEntries, handleAddItem, filteredItems, addFromTile, refocusScan]);
 
-  // Line-discount confirm wrapper: mirror the hook's client-side threshold
-  // gate so the component knows whether the confirm raised the approval pad
-  // (the hook owns the actual raise — this only remembers the pending
-  // discount for the post-approval reapply).
-  const wrappedLineDiscountConfirm = useCallback(
-    (lineItemId: string, discount: LineDiscount) => {
-      const item = cart.items.find((i) => i.id === lineItemId);
-      if (!item) return;
-      const effectivePrice = item.overridePrice ?? item.unitPrice;
-      const lineSubtotal = effectivePrice * item.quantity;
-      const discountAmt =
-        discount.mode === "percent"
-          ? Number((lineSubtotal * Math.min(100, discount.value) / 100).toFixed(2))
-          : Math.min(discount.value, lineSubtotal);
-      const needsApproval =
-        discountAmt >= approvalThresholds.discountOver && !approvedExceptions.includes("discount_threshold");
-      if (needsApproval) {
-        lastDiscountRef.current = { lineItemId, discount };
-      }
-      handleLineDiscountConfirm(lineItemId, discount);
-    },
-    [cart.items, approvalThresholds.discountOver, approvedExceptions, handleLineDiscountConfirm],
-  );
-
-  // Post-approval reapply: once the approval modal closes, reconfirm the
-  // pending discount — the exception is registered server-side by then, so
-  // the same hook action applies it (ADR-0001 §5.1 seam, see header note).
-  useEffect(() => {
-    if (approvalRequest === null && lastDiscountRef.current) {
-      const pending = lastDiscountRef.current;
-      lastDiscountRef.current = null;
-      handleLineDiscountConfirm(pending.lineItemId, pending.discount);
-    }
-  }, [approvalRequest, handleLineDiscountConfirm]);
-
-  const wrapApproval = useCallback(
-    (fn: () => void) => () => {
-      fn();
-      lastDiscountRef.current = null;
-    },
-    [],
-  );
-
   const taxExempt = attachedCustomer?.taxExempt === true;
   const taxLabel = taxExempt ? "Tax-exempt" : `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
 
@@ -483,9 +454,26 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   // discounts / promos / cart discounts don't ride along in v1, and it always
   // charges tax, so the desk's exchange toggle lights only for a clean cart.
   const cartExchangeable = useMemo(
-    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0 && !taxExempt,
-    [cart.items, totals.discountTotal, taxExempt],
+    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId && i.overridePrice === undefined)
+      && !cart.promo && totals.discountTotal === 0 && !taxExempt,
+    [cart.items, cart.promo, totals.discountTotal, taxExempt],
   );
+
+  const activeBundles = useMemo(() => bundles.filter((b) => b.isActive && b.items.length > 0), [bundles]);
+  const priceLine = work.id === "price" ? cart.items.find((i) => i.id === work.lineId) : undefined;
+
+  const openLayaway = () => {
+    const blocked = !isOnline ? OFFLINE_BLOCK_REASONS.layaway : !activeShift ? "Open the cash drawer first." : layawayBlockReason(cart);
+    if (blocked) {
+      setError(blocked);
+      if (isOnline && activeShift && !cart.customerId && cart.items.length > 0) setWork({ id: "customer" });
+      return;
+    }
+    setError(null);
+    // Discounts and changed prices need the same manager as a normal sale.
+    const open = () => setWork({ id: "layaway" });
+    if (ensureSaleApproved(open)) open();
+  };
 
   const paying = screen === "tender";
   const payHint =
@@ -508,7 +496,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       <RegisterNav
         disabled={paying}
         items={[
-          { id: "sell", label: "Sell", current: !returnDeskOpen, onSelect: showItems },
+          { id: "sell", label: "Sell", current: !returnDeskOpen && work.id !== "layaways", onSelect: showItems },
+          { id: "layaways", label: "Layaways", current: !returnDeskOpen && work.id === "layaways", onSelect: () => setWork({ id: "layaways" }) },
           { id: "returns", label: "Returns", current: returnDeskOpen, onSelect: openReturnDesk },
         ]}
       />
@@ -607,8 +596,14 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             totals={totals}
             processing={processing}
             isOnline={isOnline}
+            customerId={cart.customerId}
+            customerName={cart.customerName}
+            paused={approvalRequest !== null}
             onBack={() => setScreen("selling")}
-            onConfirm={handleTenderConfirm}
+            onConfirm={(tenders) => {
+              setCommitNoticeDismissed(false);
+              void handleTenderConfirm(tenders);
+            }}
           />
         )}
 
@@ -635,6 +630,17 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                 />
               </div>
               {/* Buttons that open another work view go here. */}
+              <button type="button" className="bp-btn" onClick={() => setWork({ id: "parked" })} data-testid="open-parked">
+                Parked sales{parkedSales.length > 0 ? ` (${parkedSales.length})` : ""}
+              </button>
+              {activeBundles.length > 0 && (
+                <button type="button" className="bp-btn" onClick={() => setWork({ id: "bundles" })} data-testid="open-bundles">
+                  Bundles
+                </button>
+              )}
+              <button type="button" className="bp-btn" onClick={() => setWork({ id: "gift-card" })} data-testid="open-gift-card">
+                Gift card
+              </button>
             </div>
             {scanNotFound && (
               <div className="bp-scannotfound" role="status" data-testid="scan-not-found">
@@ -722,6 +728,76 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           />
         )}
 
+        {!paying && priceLine && (
+          <PricePanel
+            key={priceLine.id}
+            item={priceLine}
+            onBack={showItems}
+            onApply={(price, reason) => {
+              handlePriceOverrideConfirm(priceLine.id, price, reason);
+              showItems();
+            }}
+            onClear={() => {
+              handlePriceOverrideClear(priceLine.id);
+              showItems();
+            }}
+          />
+        )}
+
+        {!paying && work.id === "promo" && (
+          <PromoPanel promoCodes={promoCodes} applied={appliedPromo} onApply={handlePromoApply} onClear={handlePromoClear} onBack={showItems} />
+        )}
+
+        {!paying && work.id === "discount" && (
+          <DiscountPanel
+            cart={cart}
+            approvalFrom={approvalThresholds.discountOver}
+            onBack={showItems}
+            onApply={(mode, value, reason) => {
+              handleSaleDiscount(mode, value, reason);
+              showItems();
+            }}
+          />
+        )}
+
+        {!paying && work.id === "bundles" && (
+          <BundlesPanel
+            bundles={activeBundles}
+            variants={variants}
+            inventory={inventory}
+            locationId={location.id}
+            onBack={showItems}
+            onAdd={(bundle) => {
+              handleAddBundle(bundle);
+              showItems();
+            }}
+          />
+        )}
+
+        {!paying && work.id === "parked" && (
+          <ParkedPanel
+            parked={parkedSales}
+            saleOpen={cart.items.length > 0}
+            onBack={showItems}
+            onDiscard={(key) => void handleDiscardParked(key)}
+            onRetrieve={(key) => void handleRetrieveParked(key).then((opened) => { if (opened) showItems(); })}
+          />
+        )}
+
+        {!paying && work.id === "layaway" && (
+          <LayawayStartPanel
+            totals={totals}
+            customerName={cart.customerName ?? "this customer"}
+            slip={slip}
+            items={cart.items.map((i) => `${i.quantity} x ${i.productName}, ${i.variantName}`)}
+            isOnline={isOnline}
+            busy={processing}
+            onStart={startLayaway}
+            onDone={showItems}
+            onBack={showItems}
+          />
+        )}
+
         {!paying && work.id === "customer" && (
           <CustomerPanel
             customers={knownCustomers}
@@ -746,6 +822,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           />
         )}
 
+        {!paying && work.id === "layaways" && <LayawaysPanel slip={slip} isOnline={isOnline} onBack={showItems} />}
+
+        {!paying && work.id === "gift-card" && (
+          <GiftCardPanel slip={slip} isOnline={isOnline} drawerOpen={!!activeShift} customerId={cart.customerId} onBack={showItems} />
+        )}
+
         {/* Sales waiting to sync. Stays mounted because it owns the replay; it
             hides itself when nothing is waiting. */}
         <div className="bp-outbox">
@@ -766,14 +848,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           <>
             {/* The server refuses line discounts on bundles and free promo items. */}
             {!item.bundleId && !item.promoCodeId && (
-              <button
-                type="button"
-                className="bp-btn"
-                onClick={() => handleLineDiscountRequest(item.id)}
-                data-testid="line-discount"
-              >
-                Discount
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="bp-btn"
+                  onClick={() => handleLineDiscountRequest(item.id)}
+                  data-testid="line-discount"
+                >
+                  Discount
+                </button>
+                <button
+                  type="button"
+                  className="bp-btn"
+                  onClick={() => {
+                    handlePriceOverrideRequest(item.id);
+                    setWork({ id: "price", lineId: item.id });
+                  }}
+                  data-testid="change-price"
+                >
+                  Change price
+                </button>
+              </>
             )}
           </>
         )}
@@ -786,8 +881,26 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             onOpen={() => setWork({ id: "customer" })}
           />
         }
+        promo={
+          appliedPromo && {
+            code: appliedPromo.code,
+            needs: cart.promo && totals.subtotal + totals.modifiersTotal < cart.promo.minimumPurchase
+              ? cart.promo.minimumPurchase
+              : undefined,
+          }
+        }
         notice={
-          liveUndoEntry && (
+          parkedChanges.length > 0 ? (
+            <div className="bp-undoset" role="status" data-testid="parked-changes">
+              <div>
+                <span className="bp-undoset__label">This changed while the sale was parked:</span>
+                <ul className="sp-changes">
+                  {parkedChanges.map((change) => <li key={change}>{change}</li>)}
+                </ul>
+              </div>
+              <button type="button" className="bp-btn" onClick={clearParkedChanges}>OK</button>
+            </div>
+          ) : liveUndoEntry && (
             <div className="bp-undoset" role="status" data-testid="undo-strip">
               <span className="bp-undoset__label">{undoLabel(liveUndoEntry)}</span>
               <button type="button" className="bp-btn" onClick={handleUndoLastRemove} data-testid="undo-btn">
@@ -797,19 +910,42 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           )
         }
         saleActions={
-          <button
-            type="button"
-            className="bp-btn"
-            disabled={cart.items.length === 0}
-            onClick={handleVoidCart}
-            data-testid="clear-cart"
-          >
-            Clear sale
-          </button>
+          <>
+            <button type="button" className="bp-btn" disabled={cart.items.length === 0} onClick={() => setWork({ id: "promo" })} data-testid="open-promo">
+              Promo code
+            </button>
+            <button type="button" className="bp-btn" disabled={cart.items.length === 0} onClick={() => setWork({ id: "discount" })} data-testid="open-discount">
+              Discount
+            </button>
+            <button type="button" className="bp-btn" disabled={cart.items.length === 0} onClick={openLayaway} data-testid="open-layaway">
+              Layaway
+            </button>
+            <button
+              type="button"
+              className="bp-btn"
+              disabled={cart.items.length === 0}
+              onClick={() => void handleHoldCart().then((parked) => { if (parked) showItems(); })}
+              data-testid="park-sale"
+            >
+              Park sale
+            </button>
+            <button
+              type="button"
+              className="bp-btn"
+              disabled={cart.items.length === 0}
+              onClick={handleVoidCart}
+              data-testid="clear-cart"
+            >
+              Clear sale
+            </button>
+          </>
         }
         locked={paying}
         payHint={processing ? "One moment" : payHint}
-        onPay={handleCheckout}
+        onPay={() => {
+          showItems();
+          handleCheckout();
+        }}
       />
 
       {/* ── Overlays: the hook-driven modals ──────────────────────────────── */}
@@ -839,7 +975,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             variantName={item.variantName}
             lineSubtotal={effectivePrice * item.quantity}
             currentDiscount={item.lineDiscount}
-            onConfirm={wrappedLineDiscountConfirm}
+            onConfirm={handleLineDiscountConfirm}
             onClear={handleLineDiscountClear}
             onCancel={() => setLineDiscountLineId(null)}
           />
@@ -848,10 +984,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
 
       {approvalRequest &&
         (isOnline ? (
+          // Keyed: a second approval straight after the first starts empty.
           <ApprovalModal
+            key={`${approvalRequest.actionType}:${approvalRequest.triggerAmount}`}
             request={approvalRequest}
             onApproved={handleApprovalResult}
-            onDenied={wrapApproval(handleApprovalDenied)}
+            onDenied={handleApprovalDenied}
           />
         ) : (
           // OFF-2 (t_c83bcb8d): offline, the pad consumes against the matrix
@@ -859,9 +997,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           // (ADR-0003 §Offline approvals; G8 amended — same button, the
           // lane choice follows the live link).
           <OfflineApprovalPad
+            key={`${approvalRequest.actionType}:${approvalRequest.triggerAmount}`}
             request={approvalRequest}
             onApproved={handleApprovalResult}
-            onDenied={wrapApproval(handleApprovalDenied)}
+            onDenied={handleApprovalDenied}
           />
         ))}
 
