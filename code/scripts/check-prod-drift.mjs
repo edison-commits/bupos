@@ -12,6 +12,12 @@
  * caught it: `check:schema` validates CODE-vs-MIGRATIONS, and both were
  * correct — only the LIVE DB diverged. This closes that gap.
  *
+ * It also compares the RULES on each table: checks, unique indexes, links to
+ * other tables, and required columns. A rule the live DB is missing lets bad
+ * rows in. A rule only the live DB has refuses saves that every test accepts,
+ * which is how gift card sales and some returns came to fail on the live site
+ * while CI was green.
+ *
  * Two modes (the self-test ALWAYS runs first so the diff logic is CI-tested
  * even where no prod DB is reachable):
  *
@@ -58,7 +64,47 @@ export function findDrift(refCols, prodCols, prodTables) {
   };
 }
 
+/**
+ * Differences in wording that mean the same thing. Keep this list short, and
+ * say why each entry is safe.
+ */
+const SAME_MEANING = new Set([
+  // NULL already passes a CHECK, so spelling out "IS NULL OR" changes nothing.
+  "expenses check recurrence_period is null or recurrence_period = any array[biweekly, monthly, quarterly, weekly, yearly]",
+  "expenses check recurrence_period = any array[biweekly, monthly, quarterly, weekly, yearly]",
+]);
+
+/** One rule in a form that is equal whenever the rule is, whatever it is called. */
+export function normalizeRule({ table, kind, definition }) {
+  const text = definition
+    .replace(/^CREATE UNIQUE INDEX .* USING /, "")
+    .replace(/^(CHECK|UNIQUE) /, "")
+    .replace(/ NOT VALID$/, "")
+    .replace(/::(?:text|numeric|character varying)(?:\[\])?/g, "")
+    .replace(/'/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/ARRAY\[([^\]]*)\]/g, (_, list) => `ARRAY[${list.split(", ").sort().join(", ")}]`);
+  // Extra brackets around a check say nothing; in a link or index they do.
+  return `${table} ${kind} ${kind === "check" ? text.replace(/[()]/g, "").toLowerCase() : text}`.trim();
+}
+
+/**
+ * @param {Set<string>} refRules  normalized rules in the reference
+ * @param {Set<string>} prodRules normalized rules in prod
+ * @returns {{ missingRules: string[], extraRules: string[] }}
+ *   An extra link to another table is left out: it can't refuse a row the app
+ *   writes correctly.
+ */
+export function findRuleDrift(refRules, prodRules) {
+  const only = (a, b) => [...a].filter((rule) => !b.has(rule) && !SAME_MEANING.has(rule)).sort();
+  return {
+    missingRules: only(refRules, prodRules),
+    extraRules: only(prodRules, refRules).filter((rule) => rule.split(" ")[1] !== "link"),
+  };
+}
+
 function selfTest() {
+  selfTestRules();
   const ref = new Set(["returns.id", "returns.transaction_id", "returns.updated_at", "organizations.id", "future_feature.id"]);
   const prod = new Set(["returns.id", "organizations.id"]);
   const prodTables = new Set(["returns", "organizations"]);
@@ -77,6 +123,47 @@ function selfTest() {
   console.log("✓ check-prod-drift self-test passed (detects missing columns + missing tables, clean is clean)");
 }
 
+function selfTestRules() {
+  const rules = (...list) => new Set(list.map(([table, kind, definition]) => normalizeRule({ table, kind, definition })));
+  const balance = ["gift_cards", "check", "CHECK ((balance >= (0)::numeric))"];
+  const reason = ["returns", "check", "CHECK ((reason = ANY (ARRAY['other'::text, 'defective'::text])))"];
+  const index = (name, on) => ["gift_cards", "unique", `CREATE UNIQUE INDEX ${name} ON public.gift_cards USING btree ${on}`];
+  const actual = [
+    findRuleDrift(rules(balance, index("a", "(organization_id, lower(code))")), rules(reason, index("a", "(lower(code))"))),
+    // The same rules under another name, in another order, or not yet validated.
+    findRuleDrift(
+      rules(index("a", "(code)"), reason, balance),
+      rules(index("b", "(code)"), ["returns", "check", "CHECK ((reason = ANY (ARRAY['defective'::text, 'other'::text]))) NOT VALID"], balance),
+    ),
+    findRuleDrift(rules(), rules(["returns", "link", "FOREIGN KEY (location_id) REFERENCES locations(id)"])),
+  ];
+  const expected = [
+    {
+      missingRules: ["gift_cards check balance >= 0", "gift_cards unique btree (organization_id, lower(code))"],
+      extraRules: ["gift_cards unique btree (lower(code))", "returns check reason = any array[defective, other]"],
+    },
+    { missingRules: [], extraRules: [] },
+    { missingRules: [], extraRules: [] },
+  ];
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    console.error("✗ check-prod-drift rule self-test FAILED", JSON.stringify(actual, null, 2));
+    process.exit(1);
+  }
+  console.log("✓ check-prod-drift rule self-test passed (detects missing and extra rules, ignores names and order)");
+}
+
+const RULES_SQL = `
+  SELECT conrelid::regclass::text AS "table", CASE contype WHEN 'c' THEN 'check' ELSE 'link' END AS kind,
+         pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+   WHERE connamespace = 'public'::regnamespace AND contype IN ('c', 'f') AND conrelid <> 0
+  UNION ALL
+  SELECT tablename, 'unique', indexdef FROM pg_indexes
+   WHERE schemaname = 'public' AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+  UNION ALL
+  SELECT table_name, 'required', column_name FROM information_schema.columns
+   WHERE table_schema = 'public' AND is_nullable = 'NO'`;
+
 async function dumpColumns(connectionString) {
   const client = new pg.Client({ connectionString, connectionTimeoutMillis: 20000, statement_timeout: 20000 });
   await client.connect();
@@ -87,7 +174,9 @@ async function dumpColumns(connectionString) {
     );
     const cols = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
     const tables = new Set(rows.map((r) => r.table_name));
-    return { cols, tables };
+    const { rows: ruleRows } = await client.query(RULES_SQL);
+    const rules = new Set(ruleRows.filter((r) => r.table !== "_migrations").map(normalizeRule));
+    return { cols, tables, rules };
   } finally {
     await client.end().catch(() => {});
   }
@@ -123,16 +212,17 @@ async function main() {
   }
 
   const { missingColumns, missingTables } = findDrift(ref.cols, prod.cols, prod.tables);
+  const { missingRules, extraRules } = findRuleDrift(ref.rules, prod.rules);
   // This check runs in deploy.yml AFTER migrations apply to prod, so every
   // table/column the migrations define MUST exist in prod by now. Both a
   // missing column (on an existing table) and a missing table are drift —
   // customer_display_state was a code-referenced table entirely absent from
   // prod, 500ing the whole customer-display feature (found by this guardrail).
-  if (missingColumns.length === 0 && missingTables.length === 0) {
-    console.log(`✓ no prod schema drift (${prod.cols.size} prod columns / ${prod.tables.size} tables checked against the migrated reference).`);
+  if ([missingColumns, missingTables, missingRules, extraRules].every((list) => list.length === 0)) {
+    console.log(`✓ no prod schema drift (${prod.cols.size} prod columns / ${prod.tables.size} tables / ${prod.rules.size} rules checked against the migrated reference).`);
     return;
   }
-  console.error(`\n✗ PRODUCTION SCHEMA DRIFT — the live DB is missing objects the migrations define:`);
+  console.error(`\n✗ PRODUCTION SCHEMA DRIFT — the live DB differs from what the migrations define:`);
   if (missingTables.length) {
     console.error(`  ${missingTables.length} TABLE(S) missing from prod:`);
     for (const t of missingTables) console.error(`    ${t}`);
@@ -141,8 +231,13 @@ async function main() {
     console.error(`  ${missingColumns.length} COLUMN(S) missing from prod:`);
     for (const c of missingColumns) console.error(`    ${c}`);
   }
+  // The repository's build logs are public, so name the rules only where they
+  // can be read privately. The query to list them is RULES_SQL above.
+  if (missingRules.length) console.error(`  ${missingRules.length} RULE(S) missing from prod`);
+  if (extraRules.length) console.error(`  ${extraRules.length} RULE(S) only in prod, which can refuse saves that tests accept`);
+  if (process.env.SHOW_RULES === "1") for (const rule of [...missingRules, ...extraRules]) console.error(`    ${rule}`);
   console.error(`\nThese silently no-op'd on prod (CREATE TABLE / ADD COLUMN IF NOT EXISTS against a pre-existing/snapshot DB).`);
-  console.error(`Write an idempotent repair migration (ADD COLUMN / CREATE TABLE IF NOT EXISTS) — see migrations 083/084/085.`);
+  console.error(`Write an idempotent repair migration (ADD COLUMN / CREATE TABLE IF NOT EXISTS) — see migrations 083/084/085, and 102/103 for rules.`);
   process.exit(1);
 }
 
