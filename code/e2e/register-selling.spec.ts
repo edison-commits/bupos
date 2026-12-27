@@ -59,7 +59,7 @@ test.beforeAll(async () => {
   );
   await pool.query(
     `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, price, cost, is_active)
-     VALUES ($1, $2, $3, 'JACKET-M', 'E2E-JACKET', 'Work Jacket M', 100, 40, true) ON CONFLICT (id) DO NOTHING`,
+     VALUES ($1, $2, $3, 'JACKET-M', '0012345678905', 'Work Jacket M', 100, 40, true) ON CONFLICT (id) DO UPDATE SET barcode = EXCLUDED.barcode`,
     [VARIANT, SEED.orgId, PRODUCT],
   );
   await pool.query(
@@ -119,6 +119,12 @@ async function addJacket(page: Page) {
   await page.getByTestId("tile-work-jacket").click();
   await expect(page.getByTestId("cart-row")).toHaveCount(1);
 }
+/** The saved barcode has 13 digits; scanners often send the 12-digit form. */
+async function scanJacket(page: Page) {
+  await page.getByTestId("scan-box").fill("012345678905");
+  await page.getByTestId("scan-box").press("Enter");
+  await expect(page.getByTestId("cart-row")).toHaveCount(1);
+}
 async function attachMaria(page: Page) {
   await page.getByTestId("customer-add").click();
   await page.getByTestId("customer-search").fill(customer.lastName);
@@ -159,7 +165,7 @@ test("prices, codes, discounts, bundles, parked sales, layaway, gift cards and b
   await expect(page.getByTestId("start-drawer")).toBeHidden({ timeout: 15_000 });
 
   await test.step("a changed price, a code and a discount on one sale", async () => {
-    await addJacket(page);
+    await scanJacket(page);
     await page.getByTestId("change-price").click();
     await keys(page, "price-new", "95");
     await page.getByRole("button", { name: "Price match" }).click();
