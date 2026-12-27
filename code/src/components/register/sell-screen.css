@@ -77,6 +77,16 @@
   line-height: 1.35;
 }
 
+/* Returns without a receipt need the room. The sale is kept and
+   comes back when they close. */
+.bp-root--full {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bp-root--full .bp-work {
+  padding: 0;
+}
+
 /* The footer only holds the function-key legend, which is off by default. */
 html:not(.bp-fkeys-on) .bp-shell:has(.bp-root) .bp-shell__footer {
   display: none;
@@ -267,10 +277,6 @@ body:has(.bp-register-scope .bp-root) [data-sonner-toaster][data-y-position="bot
 .bp-scannotfound {
   font-weight: 600;
   color: var(--sell-danger);
-}
-
-.bp-stocknotice {
-  font-weight: 600;
 }
 
 .bp-noproducts {

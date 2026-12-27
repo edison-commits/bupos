@@ -37,6 +37,7 @@ export const OP_DEAD_LETTER_REASONS = {
  */
 export const DEAD_LETTER_REASONS = {
   approvalMatrixChanged: "approval_matrix_changed",
+  /** No longer emitted. Kept so sales held by an earlier version still show what to do. */
   stockExhausted: "stock_exhausted",
   returnWindow: "return_window",
 } as const;
@@ -54,9 +55,9 @@ export const DEAD_LETTER_RESOLUTIONS: Record<string, { title: string; detail: st
       "Manager rules were updated while this approval waited offline. Discard it and take the approval again now that the link is up — the register never applies stale rules.",
   },
   [DEAD_LETTER_REASONS.stockExhausted]: {
-    title: "Item sold out",
+    title: "Held because the stock count was zero",
     detail:
-      "Another register sold the last unit before this sale replayed. Verify against your paper copy, then discard this entry and ring the sale that is still true.",
+      "BUPOS no longer refuses a sale when the count says none are left. Tap Sync now to record this sale, then count the item.",
   },
   [DEAD_LETTER_REASONS.returnWindow]: {
     title: "Return window passed",

@@ -526,7 +526,9 @@ export async function pgAdjustInventory(inventoryLevelId: string, delta: number,
     );
     if (!lockedRows[0]) throw new Error('Inventory row not found');
     const priorOnHand = Number(lockedRows[0].on_hand) || 0;
-    const newOnHand = Math.max(0, priorOnHand + delta);
+    // An adjustment can't push the count below zero, but a sale can. When it is
+    // already below zero, stop at where it is instead of jumping up to zero.
+    const newOnHand = Math.max(Math.min(0, priorOnHand), priorOnHand + delta);
     const appliedDelta = newOnHand - priorOnHand;
 
     const { rows: invRows } = await client.query(

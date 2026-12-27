@@ -30,6 +30,8 @@ import { OfflineApprovalPad } from "./offline-approval-pad";
 import { OfflineReturnModal } from "./offline-return-modal";
 import { cacheApprovalMatrix } from "@/lib/offline/idb-store";
 import { approvalMatrixVersionOf } from "@/lib/config/approval-matrix-version";
+import { StockWarning } from "./stock-warning";
+import { findStockShortages } from "@/lib/inventory/stock-shortages";
 import { PaymentPad } from "./payment-pad";
 import { ReceiptStub } from "./receipt-stub";
 import { ReprintPanel } from "./reprint-panel";
@@ -38,12 +40,15 @@ import { PrinterSettingsPanel } from "./printer-settings-panel";
 import { useReceiptPrinter } from "./use-receipt-printer";
 import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { ReturnDesk } from "./return-desk";
+import { NoReceiptReturn } from "./no-receipt-return";
+import { toFindableItems } from "./item-finder";
+import { toPanelCustomer, type RenderCustomerPicker } from "./panel-customer";
 import { RegisterNav } from "./register-nav";
-import { CustomerPanel } from "./customer-panel";
+import { CustomerFinder, CustomerPanel } from "./customer-panel";
 import { CustomerStrip } from "./customer-strip";
 import { SalePanel } from "./sale-panel";
 import { SizeGrid } from "./size-grid";
-import type { WorkView } from "./work-panel";
+import { FULL_WIDTH_VIEWS, type WorkView } from "./work-panel";
 import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
@@ -125,6 +130,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     openReturnDesk,
     closeReturnDesk,
     handleReturnCommitted,
+    handleNoReceiptReturnDone,
     // WEB-8 G2: committed-sale void
     voiding,
     voidedNotice,
@@ -169,8 +175,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [fkeysOn, setFkeysOn] = useState(false);
-  // UX-1 P2.2: inline out-of-stock notice (tile taps are never dead).
-  const [stockNotice, setStockNotice] = useState<string | null>(null);
   const scanEntryRef = useRef<HTMLDivElement | null>(null);
   const lastDiscountRef = useRef<PendingLineDiscount | null>(null);
   // OFF-2 (t_c83bcb8d): session-start cache of the approval matrix + version
@@ -346,6 +350,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     return m;
   }, [gridItems]);
 
+  const stockShortages = useMemo(() => findStockShortages(cart.items, stockByVariantId), [cart.items, stockByVariantId]);
+
   const inSaleByVariantId = useMemo(() => {
     const m = new Map<string, number>();
     for (const line of cart.items) m.set(line.productVariantId, (m.get(line.productVariantId) ?? 0) + line.quantity);
@@ -353,9 +359,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   }, [cart.items]);
 
   // UX-1 P2.2: the stock badge reflects KNOWN state only — a tile with no
-  // inventory records shows no badge (unknown ≠ zero). Out tiles stay
-  // tappable: online the tap explains itself (inline notice, no dead tap);
-  // offline the add runs the existing queue semantics unchanged.
+  // inventory records shows no badge (unknown ≠ zero). Out tiles still add the
+  // item, and the sale then shows a stock warning.
   const tileFlags = useCallback(
     (item: ProductGridItem) => {
       const noPrice = item.variants.every((v) => !(v.price > 0));
@@ -374,15 +379,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
 
   const addFromTile = useCallback(
     (item: ProductGridItem) => {
-      const known = item.inventory.length > 0;
-      const out = known && item.inventory.reduce((s, inv) => s + inv.onHand, 0) <= 0;
-      if (out && isOnline) {
-        // Online with known-zero stock: the tap is never dead — it explains,
-        // and the cashier path is the physical shelf, not a phantom unit.
-        setStockNotice(`${item.product.name} is out of stock`);
-        return;
-      }
-      setStockNotice(null);
       if (item.variants.length === 1) {
         handleAddItem(item.variants[0], item.product);
         refocusScan();
@@ -390,7 +386,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       }
       setWork({ id: "size", item });
     },
-    [handleAddItem, refocusScan, isOnline],
+    [handleAddItem, refocusScan],
   );
 
   // Scan box: exact SKU / barcode match adds straight to the cart (the
@@ -480,14 +476,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   const taxLabel = taxExempt ? "Tax-exempt" : `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
 
   // WEB-7 (t_77b2cd65): the exchange leg is a plain re-priced sale — line
-  // discounts / promos / cart discounts don't ride along in v1, and it always
-  // charges tax, so the desk's exchange toggle lights only for a clean cart.
+  // discounts / promos / cart discounts don't ride along in v1, so the desk's
+  // exchange toggle lights only for a clean cart.
   const cartExchangeable = useMemo(
-    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0 && !taxExempt,
-    [cart.items, totals.discountTotal, taxExempt],
+    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0,
+    [cart.items, totals.discountTotal],
   );
 
   const paying = screen === "tender";
+  const fullWidth = !paying && FULL_WIDTH_VIEWS.has(work.id);
+  const returnsOpen = returnDeskOpen || work.id === "no-receipt-return";
+  const findableItems = useMemo(() => toFindableItems(products, variants), [products, variants]);
+  const approvalContext = { cashierEmployeeId: employee.id, locationId: location.id, organizationId: employee.organizationId };
+  const renderCustomerPicker: RenderCustomerPicker = (onPick, onCancel) => (
+    <CustomerFinder
+      customers={knownCustomers}
+      isOnline={isOnline}
+      onSelect={(customer) => onPick(toPanelCustomer(customer))}
+      onAdded={rememberCustomer}
+      onBack={onCancel}
+    />
+  );
   const payHint =
     cart.items.length === 0 ? "Ring up an item first" : !activeShift ? "Open the cash drawer first" : null;
 
@@ -504,12 +513,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   const isCashier = !(employee.roleKey === "manager" || employee.roleKey === "owner");
 
   return (
-    <div className="bp-root" data-testid="sell-root">
+    <div className={`bp-root${fullWidth ? " bp-root--full" : ""}`} data-testid="sell-root">
       <RegisterNav
         disabled={paying}
         items={[
-          { id: "sell", label: "Sell", current: !returnDeskOpen, onSelect: showItems },
-          { id: "returns", label: "Returns", current: returnDeskOpen, onSelect: openReturnDesk },
+          { id: "sell", label: "Sell", current: !returnsOpen, onSelect: showItems },
+          { id: "returns", label: "Returns", current: returnsOpen, onSelect: openReturnDesk },
         ]}
       />
       {/* LAY-2 (t_24e2933a): header ⋯ menu — the canvas-quiet homes for the
@@ -667,11 +676,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                 ))}
               </div>
             )}
-            {stockNotice && (
-              <div className="bp-stocknotice" role="status" data-testid="stock-notice">
-                {stockNotice}. Check the shelf or receive stock first.
-              </div>
-            )}
             <div className="bp-tilewrap">
               {filteredItems.map((item) => {
                 const { noPrice, knownStock, stockCount, outOfStock, disabled } = tileFlags(item);
@@ -719,6 +723,35 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             isOnline={isOnline}
             onPick={(variant) => handleAddItem(variant, work.item.product)}
             onBack={showItems}
+            renderZeroStock={(variant, dismiss) => (
+              <button
+                type="button"
+                className="bp-btn bp-btn--primary"
+                data-testid="sell-anyway"
+                onClick={() => {
+                  handleAddItem(variant, work.item.product);
+                  dismiss();
+                }}
+              >
+                Sell it anyway
+              </button>
+            )}
+          />
+        )}
+
+        {!paying && work.id === "no-receipt-return" && (
+          <NoReceiptReturn
+            items={findableItems}
+            initialCustomer={attachedCustomer && toPanelCustomer(attachedCustomer)}
+            renderCustomerPicker={renderCustomerPicker}
+            taxRate={location.taxRate ?? 0}
+            isOnline={isOnline}
+            approval={approvalContext}
+            onClose={showItems}
+            onDone={(result, customer, items) => {
+              showItems();
+              handleNoReceiptReturnDone(result, customer, items);
+            }}
           />
         )}
 
@@ -728,11 +761,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             attached={attachedCustomer}
             isOnline={isOnline}
             canWaiveTax={hasPermission(employee.roleKey, TAX_EXEMPT_PERMISSION)}
-            approvalContext={{
-              cashierEmployeeId: employee.id,
-              locationId: location.id,
-              organizationId: employee.organizationId,
-            }}
+            approvalContext={approvalContext}
             onAttach={(customer) => {
               handleAttachCustomer(customer);
               showItems();
@@ -754,63 +783,68 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       </div>
 
       {/* ── Right: the current sale ───────────────────────────────────────── */}
-      <SalePanel
-        cart={cart}
-        totals={totals}
-        taxLabel={taxLabel}
-        openLineId={openLineId}
-        onToggleLine={(id) => setOpenLineId((v) => (v === id ? null : id))}
-        onQuantity={handleUpdateQuantity}
-        onRemove={handleRemoveItemDirect}
-        lineActions={(item) => (
-          <>
-            {/* The server refuses line discounts on bundles and free promo items. */}
-            {!item.bundleId && !item.promoCodeId && (
-              <button
-                type="button"
-                className="bp-btn"
-                onClick={() => handleLineDiscountRequest(item.id)}
-                data-testid="line-discount"
-              >
-                Discount
-              </button>
+      {!fullWidth && (
+        <SalePanel
+          cart={cart}
+          totals={totals}
+          taxLabel={taxLabel}
+          openLineId={openLineId}
+          onToggleLine={(id) => setOpenLineId((v) => (v === id ? null : id))}
+          onQuantity={handleUpdateQuantity}
+          onRemove={handleRemoveItemDirect}
+          lineActions={(item) => (
+            <>
+              {/* The server refuses line discounts on bundles and free promo items. */}
+              {!item.bundleId && !item.promoCodeId && (
+                <button
+                  type="button"
+                  className="bp-btn"
+                  onClick={() => handleLineDiscountRequest(item.id)}
+                  data-testid="line-discount"
+                >
+                  Discount
+                </button>
+              )}
+            </>
+          )}
+          customer={
+            <CustomerStrip
+              name={cart.customerId ? cart.customerName || "Customer" : null}
+              customer={attachedCustomer}
+              open={work.id === "customer"}
+              locked={paying}
+              onOpen={() => setWork({ id: "customer" })}
+            />
+          }
+          notice={
+            <>
+            <StockWarning shortages={stockShortages} />
+            {liveUndoEntry && (
+              <div className="bp-undoset" role="status" data-testid="undo-strip">
+                <span className="bp-undoset__label">{undoLabel(liveUndoEntry)}</span>
+                <button type="button" className="bp-btn" onClick={handleUndoLastRemove} data-testid="undo-btn">
+                  Undo
+                </button>
+              </div>
             )}
-          </>
-        )}
-        customer={
-          <CustomerStrip
-            name={cart.customerId ? cart.customerName || "Customer" : null}
-            customer={attachedCustomer}
-            open={work.id === "customer"}
-            locked={paying}
-            onOpen={() => setWork({ id: "customer" })}
-          />
-        }
-        notice={
-          liveUndoEntry && (
-            <div className="bp-undoset" role="status" data-testid="undo-strip">
-              <span className="bp-undoset__label">{undoLabel(liveUndoEntry)}</span>
-              <button type="button" className="bp-btn" onClick={handleUndoLastRemove} data-testid="undo-btn">
-                Undo
-              </button>
-            </div>
-          )
-        }
-        saleActions={
-          <button
-            type="button"
-            className="bp-btn"
-            disabled={cart.items.length === 0}
-            onClick={handleVoidCart}
-            data-testid="clear-cart"
-          >
-            Clear sale
-          </button>
-        }
-        locked={paying}
-        payHint={processing ? "One moment" : payHint}
-        onPay={handleCheckout}
-      />
+            </>
+          }
+          saleActions={
+            <button
+              type="button"
+              className="bp-btn"
+              disabled={cart.items.length === 0}
+              onClick={handleVoidCart}
+              data-testid="clear-cart"
+            >
+              Clear sale
+            </button>
+          }
+          locked={paying}
+          payHint={processing ? "One moment" : payHint}
+          onPay={handleCheckout}
+        />
+      )}
 
       {/* ── Overlays: the hook-driven modals ──────────────────────────────── */}
       {voidState && (
@@ -931,7 +965,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             scopeKey={`${registerSession.id}:${employee.id}`}
             cartItems={cart.items}
             cartTotals={totals}
+            customerId={attachedCustomer?.id}
             cartExchangeable={cartExchangeable}
+            onNoReceipt={() => {
+              closeReturnDesk();
+              setWork({ id: "no-receipt-return" });
+            }}
             onCommitted={handleReturnCommitted}
           />
         ) : (

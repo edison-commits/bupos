@@ -256,7 +256,7 @@ export function InventoryBrowser({ categories }: { categories: Category[] }) {
   };
 
   const stockBadge = (onHand: number, reorderPoint: number) => {
-    if (onHand === 0) return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Out</span>;
+    if (onHand <= 0) return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Out</span>;
     if (onHand <= reorderPoint) return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Low</span>;
     return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">{onHand}</span>;
   };
@@ -401,7 +401,7 @@ export function InventoryBrowser({ categories }: { categories: Category[] }) {
                         const price = Number(variant.price ?? 0);
                         const daysOnShelf = variant.days_on_shelf != null ? Number(variant.days_on_shelf) : null;
                         const isLow = onHand > 0 && onHand <= reorder;
-                        const isOut = onHand === 0;
+                        const isOut = onHand <= 0;
                         const isAging = daysOnShelf !== null && daysOnShelf >= 90;
 
                         return (

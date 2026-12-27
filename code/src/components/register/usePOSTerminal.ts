@@ -3,7 +3,7 @@
 import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
-import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
+import type { Cart, CartLineItem, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
 import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, lineDiscountAmount } from "@/lib/cart/cart";
 import { applyUndo, clearUndo, initialUndoState, liveUndo, removeLineWithUndo, type UndoState } from "@/lib/cart/undo";
@@ -24,6 +24,7 @@ import type { VoidTarget } from "./void-reason-modal";
 // keyboard shortcuts moved to pos-terminal.tsx component
 import { processReturnAction } from "@/app/register/return-action";
 import type { ReturnCommitResult } from "@/app/register/return-commit-action";
+import type { NoReceiptReturnResult } from "@/app/register/no-receipt-return-action";
 import { createLayawayAction } from "@/app/register/layaway-action";
 import type { ApprovalRequest, ApprovalResult } from "@/app/register/approval-action";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
@@ -153,6 +154,10 @@ export interface ReceiptData {
    */
   variant?: "sale" | "return";
   referenceSaleNumber?: string;
+  /** A return with no original sale. */
+  noReceipt?: boolean;
+  /** Shown after a refund to store credit. */
+  storeCreditBalance?: number;
   exchangeSaleNumber?: string;
   exchangeTotal?: number;
 }
@@ -1489,6 +1494,13 @@ export function usePOSTerminal({
   }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor, storeName, location.name, receiptHeader, receiptFooter]);
 
   const handleNewSale = useCallback(() => {
+    // A return can happen in the middle of a sale. The sale is still there
+    // afterwards; an exchange already cleared the items it used.
+    if (receipt?.variant === "return") {
+      setReceipt(null);
+      setScreen("selling");
+      return;
+    }
     // Broadcast cart_clear to customer display
     broadcastCustomerDisplay({ type: "cart_clear" });
     commitUndo(clearUndo());
@@ -1505,7 +1517,7 @@ export function usePOSTerminal({
     setVoidState(null);
     setPriceOverrideLineId(null);
     clearCurrentDraft();
-  }, [freshCart, clearCurrentDraft, commitUndo]);
+  }, [freshCart, clearCurrentDraft, commitUndo, receipt]);
 
   const handlePrint = useCallback(() => {
     window.print();
@@ -1564,6 +1576,35 @@ export function usePOSTerminal({
     },
     [freshCart, clearCurrentDraft],
   );
+
+  const handleNoReceiptReturnDone = useCallback((result: Extract<NoReceiptReturnResult, { ok: true }>, returnedBy: { id: string; name: string }, items: CartLineItem[]) => {
+    const customer = knownCustomers.find((c) => c.id === returnedBy.id);
+    if (customer && result.storeCreditBalance !== null) {
+      rememberCustomer({ ...customer, storeCreditBalance: result.storeCreditBalance });
+    }
+    setReceipt({
+      transactionId: result.returnTransactionId,
+      cart: { ...freshCart(), customerId: returnedBy.id, customerName: returnedBy.name, items },
+      totals: {
+        subtotal: -result.subtotal,
+        modifiersTotal: 0,
+        discountTotal: 0,
+        taxTotal: 0 - result.tax,
+        grandTotal: -result.total,
+        itemCount: 0,
+      },
+      tenders: [{ type: result.refundAs, amount: result.total }],
+      changeDue: 0,
+      timestamp: new Date().toISOString(),
+      loyaltyPointsEarned: 0,
+      loyaltyPointsRedeemed: 0,
+      variant: "return",
+      noReceipt: true,
+      ...(result.storeCreditBalance === null ? {} : { storeCreditBalance: result.storeCreditBalance }),
+    });
+    setScreen("receipt");
+    playCheckoutComplete();
+  }, [freshCart, knownCustomers, rememberCustomer]);
 
   // ─── Render ─────────────────────────────────────────
 
@@ -1688,5 +1729,6 @@ export function usePOSTerminal({
     openReturnDesk,
     closeReturnDesk,
     handleReturnCommitted,
+    handleNoReceiptReturnDone,
   };
 }

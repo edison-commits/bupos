@@ -108,10 +108,9 @@ describe("R32 findings", () => {
     it("every INSERT site carries organization_id", () => {
       for (const rel of [
         "src/lib/persistence/postgres-store.ts",
-        "src/app/register/checkout-action.ts",
+        "src/lib/inventory/sold-stock.ts", // checkout, exchange and offline sync
         "src/app/admin/stocktake-actions.ts",
         "src/app/api/receiving/route.ts",
-        "src/app/api/offline-sync/route.ts",
       ]) {
         const src = read(rel);
         expect(src).toMatch(/INSERT INTO inventory_adjustments[\s\S]*?organization_id/);

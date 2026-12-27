@@ -35,6 +35,7 @@ interface StoredSnapshot {
   items?: ReceiptLineSource[];
   customerName?: string;
   isReturn?: boolean;
+  noReceipt?: boolean;
   originalTransactionId?: string;
 }
 
@@ -149,6 +150,7 @@ export async function findReceipt(rawQuery: string): Promise<ReceiptLookupResult
         changeDue,
       ),
       changeDue,
+      noReceipt: snapshot.noReceipt === true || undefined,
       referenceSaleNumber: snapshot.originalTransactionId ? saleNumberOf(snapshot.originalTransactionId) : undefined,
     },
   };

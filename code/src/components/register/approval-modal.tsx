@@ -19,6 +19,7 @@ const ACTION_LABELS: Record<string, string> = {
   store_credit: "Store credit issuance exceeds threshold",
   price_override: "Price override exceeds threshold",
   return: "Return exceeds threshold",
+  return_no_receipt: "Cash refund with no receipt",
   cash_payout: "Cash in or out at or over the limit",
   tax_exempt: "No sales tax for this customer",
 };

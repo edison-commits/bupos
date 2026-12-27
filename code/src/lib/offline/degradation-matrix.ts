@@ -47,6 +47,7 @@ export type SurfaceId =
   | "no_sale"
   | "cart_void_unsent"
   | "return"
+  | "return_no_receipt"
   | "approval_consume"
   | "manager_override"
   | "z_close"
@@ -78,6 +79,8 @@ export const OFFLINE_BLOCK_REASONS = {
     "Emailing a receipt needs the store server. Offer a printed copy now — the sale itself is already safe in the offline queue.",
   backofficeEdits:
     "Prices, catalog and customer edits are server records — this register never keeps its own book. Reconnect to make the change; selling continues on the last synced prices.",
+  returnNoReceipt:
+    "A return without a receipt needs the internet, because it uses today's prices and the customer's store credit. Reconnect to finish it. Nothing has been returned yet.",
   customerEdits:
     "Adding a customer or changing their tax needs the store server. Finish the sale without it, or reconnect first. Customers already on this register can still be added to a sale.",
   /** Probe verdict unverified/degraded: no durable queue => no offline promise (WEB-9). */
@@ -131,6 +134,13 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     basis: "OFF-2 — cached verbatim receipts in, `return` op out; restock/ledger computed at replay from authority",
     enforcement: "src/components/register/offline-return-modal.tsx",
   },
+  return_no_receipt: {
+    label: "Return without a receipt",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only — today's price, the manager's PIN and the store credit balance are all server records",
+    enforcement: "src/components/register/no-receipt-return.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.returnNoReceipt,
+  },
   approval_consume: {
     label: "Offline approval (consume)",
     mode: "oplog",
@@ -177,10 +187,10 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     label: "Stock counts on the selling screen",
     mode: "degraded_readonly",
     basis:
-      "OFF-4 staleness gate + ADR-0003 conflict shape — cached counts serve with the banner; two registers selling the last unit both replay and one dead-letters stock_exhausted, the race made explicit",
+      "OFF-4 staleness gate — cached counts serve with the banner; two registers selling the last unit both replay, and the count goes below zero",
     enforcement: "src/lib/offline/read-models.ts",
     degradedNote:
-      "Stock counts are as of the last sync. If the shelf is wrong, the sale still queues and the mismatch lands in the outbox as a named row for you to resolve — never a silent loss.",
+      "Stock counts are as of the last sync. You can sell an item that shows none left. The sale is recorded and the count goes below zero, so count the item when you can.",
   },
   customer_attach: {
     label: "Customer on a sale",

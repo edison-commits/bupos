@@ -44,6 +44,7 @@ export function formatPrintableReceipt(r: PrintableReceipt, paper: PaperWidth = 
   if (r.reprint) b.bold(true).line("*** REPRINT ***").bold(false);
   if (r.kind === "return") {
     b.bold(true).line("RETURN").bold(false);
+    if (r.noReceipt) b.line("Without a receipt");
     if (r.referenceSaleNumber) b.line(`Against sale ${r.referenceSaleNumber}`);
   }
   b.align("left").separator();
@@ -65,6 +66,7 @@ export function formatPrintableReceipt(r: PrintableReceipt, paper: PaperWidth = 
     b.columns(r.kind === "return" ? `Refund, ${tenderName(t.type)}` : tenderName(t.type), formatCurrency(t.amount));
   }
   if (r.changeDue > 0) b.columns("Change", formatCurrency(r.changeDue));
+  if (r.storeCreditBalance !== undefined) b.columns("Store credit balance", formatCurrency(r.storeCreditBalance));
   if (r.exchangeSaleNumber) b.columns(`Exchange sale ${r.exchangeSaleNumber}`, formatCurrency(r.exchangeTotal ?? 0));
 
   b.feed().align("center");

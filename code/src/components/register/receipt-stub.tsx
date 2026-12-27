@@ -95,7 +95,7 @@ export function ReceiptStub({
 
           {isReturn && (
             <p className="rs-note" data-testid="receipt-return-marker">
-              Return against sale #{printable.referenceSaleNumber ?? "unknown"}
+              {printable.noReceipt ? "Return without a receipt" : `Return against sale #${printable.referenceSaleNumber ?? "unknown"}`}
             </p>
           )}
           {/* WEB-9: this sale is durably in the offline outbox and awaits the

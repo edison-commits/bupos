@@ -7,6 +7,7 @@ import type { RegisterConfig } from "@/lib/config/register-config";
 import { validateBody, offlineSyncSchema } from "@/lib/validation/schemas";
 import { pgInsertAuditEvent } from "@/lib/persistence/postgres-store";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
+import { takeSoldStock } from "@/lib/inventory/sold-stock";
 // R93-DB-M1: offline-sync mutates promo_codes (usage + status)
 // and writes transactions + gift_card balances. All of these are
 // reflected in get_full_store's snapshot, so the admin readStore
@@ -1328,14 +1329,10 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
           ],
         );
 
-        // 3. Decrement inventory (batched) — lock rows + check stock before applying to prevent oversell
+        // 3. Take the items out of stock. Never refuses: see takeSoldStock.
         if (items.length > 0) {
-          // IMPORTANT: the SAME variant can appear on multiple cart lines
-          // (same SKU with different modifiers → addItem keeps them separate
-          // by modifier signature). PostgreSQL's UPDATE...FROM with two
-          // delta rows matching the same inventory_levels row only applies
-          // ONE of them and silently discards the other → oversell. We
-          // aggregate totals by variant BEFORE hitting the DB.
+          // The SAME variant can appear on multiple cart lines (same SKU with
+          // different modifiers), so add the lines up per variant first.
           //
           // Bundle lines: fold each bundle's authoritative components (from
           // the DB, not the client payload) into the same per-variant total
@@ -1365,74 +1362,12 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
               (totalsByVariant.get(line.productVariantId) ?? 0) + Number(line.quantity),
             );
           }
-          const aggVariantIds = Array.from(totalsByVariant.keys());
-          const aggDecrements = aggVariantIds.map((id) => -(totalsByVariant.get(id) ?? 0));
-
-          // Lock rows in deterministic order to avoid deadlocks, then verify stock
-          // R27: explicit org filter.
-          const { rows: locked } = await syncClient.query(
-            `SELECT il.product_variant_id, il.on_hand
-             FROM inventory_levels il
-             WHERE il.organization_id = $3
-               AND il.product_variant_id = ANY($1::uuid[])
-               AND il.location_id = $2
-             ORDER BY il.product_variant_id
-             FOR UPDATE`,
-            [aggVariantIds, locationId, orgId],
-          );
-
-          const onHandByVariant: Record<string, number> = {};
-          for (const row of locked) {
-            onHandByVariant[row.product_variant_id] = Number(row.on_hand);
-          }
-
-          // Check AGGREGATE quantity per variant (not per line) so two lines
-          // of qty=1 against onHand=1 correctly reject as oversell.
-          for (const [variantId, aggQty] of totalsByVariant) {
-            const onHand = onHandByVariant[variantId] ?? 0;
-            if (onHand < aggQty) {
-              // R27: explicit org filter so a crafted variantId from
-              // another tenant can't leak its SKU via error messages.
-              const { rows: skuRows } = await syncClient.query(
-                `SELECT sku FROM product_variants WHERE id = $1 AND organization_id = $2`,
-                [variantId, orgId],
-              );
-              const sku = skuRows[0]?.sku ?? variantId;
-              await syncClient.query("ROLLBACK");
-              // OFF-2 (t_c83bcb8d): structured non-retryable dead-letter —
-              // two registers sold the last unit offline; the loser gets
-              // `stock_exhausted` (ADR-0003: the online race, made explicit),
-              // not a forever-retrying 409. record-retry != charge-retry: the
-              // losing op held for operator resolution, never re-driven.
-              return NextResponse.json(
-                { error: `Insufficient inventory for SKU ${sku}`, insufficientSku: sku, reason: DEAD_LETTER_REASONS.stockExhausted, retriable: false },
-                { status: 409 },
-              );
-            }
-          }
-
-          // Single round-trip: UPDATE inventory + INSERT audit rows in one
-          // statement via a WITH-CTE. Previously this was two sequential
-          // queries (UPDATE, then INSERT consuming the RETURNING set in JS);
-          // collapsing them saves ~50 ms per checkout and keeps both sides
-          // in the same implicit subtransaction for free.
-          // R27: explicit org filter on the inventory UPDATE.
-          await syncClient.query(
-            `WITH updated AS (
-               UPDATE inventory_levels il
-               SET on_hand = GREATEST(0, il.on_hand + delta.qty), updated_at = now()
-               FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
-               WHERE il.organization_id = $5
-                 AND il.product_variant_id = delta.variant_id
-                 AND il.location_id = $3
-               RETURNING il.id AS inventory_level_id, il.product_variant_id, il.on_hand, delta.qty AS delta_qty
-             )
-             INSERT INTO inventory_adjustments
-               (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-             SELECT $5, inventory_level_id, product_variant_id, $3, $4, 'sale', delta_qty, on_hand
-             FROM updated`,
-            [aggVariantIds, aggDecrements, locationId, sessionEmployeeId, orgId],
-          );
+          await takeSoldStock(syncClient, {
+            organizationId: orgId,
+            locationId,
+            employeeId: sessionEmployeeId,
+            quantities: totalsByVariant,
+          });
         }
 
         // 4. Reuse the points figure already computed + persisted above
