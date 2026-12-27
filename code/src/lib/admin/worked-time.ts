@@ -185,7 +185,7 @@ export function payFor(shifts: WorkedShift[], from: string, to: string): Employe
 
       const notes: string[] = [];
       if (list.some((s) => s.state === "missing_clock_out")) notes.push("No clock-out, so those hours are not counted");
-      if (list.some((s) => s.state === "working" || s.state === "on_break")) notes.push("Still clocked in, not counted yet");
+      if (list.some((s) => s.state === "working" || s.state === "on_break")) notes.push("Still clocked in. The time since the last clock-in is not counted yet");
       if (total > 12 * HOUR) notes.push("More than 12 hours");
       if (finished.length === 1 && total > 6 * HOUR && finished[0].breaks === 0) notes.push("No break recorded");
       paid.push({

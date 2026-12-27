@@ -45,7 +45,7 @@ const PayrollSummary = dynamic(() => import("@/components/admin/payroll-summary"
 
 import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
-import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
+import type { GiftCardLedger, LayawayLedger, StoreCreditLedger } from "@/lib/admin/customer-ledgers";
 import type { WorkedTime } from "@/lib/admin/worked-time-ledger";
 import type { RoleKey } from "@/lib/domain/types";
 import type { StoreOverview } from "@/lib/persistence/types";
@@ -64,6 +64,7 @@ export function AdminConsole({
   store: rawStore,
   giftCards,
   layaways,
+  storeCredit,
   workedTime,
   adminName,
   adminRole,
@@ -73,6 +74,7 @@ export function AdminConsole({
   store: StoreOverview;
   giftCards: GiftCardLedger;
   layaways: LayawayLedger;
+  storeCredit: StoreCreditLedger;
   workedTime: WorkedTime;
   adminName: string;
   adminRole: RoleKey;
@@ -357,8 +359,7 @@ export function AdminConsole({
           <SectionCard title="Store credit" description="Issue and track store credit balances.">
             <StoreCreditManager
               customers={store.customers}
-              ledger={store.storeCreditLedger}
-              employees={store.employees}
+              ledger={storeCredit}
             />
           </SectionCard>
         </div>

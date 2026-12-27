@@ -1,6 +1,6 @@
 /**
- * Layaways and gift cards in the back office: what the register did shows up
- * there, and the buttons work.
+ * Layaways, gift cards, store credit and hours worked in the back office: what
+ * the register did shows up there, and the buttons work.
  */
 import crypto from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -138,6 +138,53 @@ test("back office lists show the register's work", async ({ page, request, baseU
     await page.getByTestId("numpad-done").click();
     await page.getByTestId("open-drawer").click();
     await expect(page.getByTestId("start-drawer")).toBeHidden({ timeout: 15_000 });
+  });
+
+  await test.step("signing in started the hours, and clocking out ends them", async () => {
+    // A while ago rather than just now, so that there are hours to show.
+    await pool.query(`UPDATE time_clock_entries SET created_at = created_at - interval '30 minutes' WHERE employee_id = $1`, [CASHIER]);
+    const clock = async (button: string, message: string) => {
+      await page.getByTestId("cashier-chip").click();
+      await expect(page.getByTestId("cashier-clockout")).toHaveText(button);
+      await page.getByTestId("cashier-clockout").click();
+      await expect(page.getByTestId("cashier-menu").getByRole("status")).toHaveText(message);
+      await page.keyboard.press("Escape");
+    };
+    await clock("Clock out", "Clocked out. See you next shift.");
+    await clock("Clock in", "Clocked in.");
+    const { rows } = await pool.query(`SELECT event_type FROM time_clock_entries WHERE employee_id = $1 ORDER BY created_at`, [CASHIER]);
+    expect(rows.map((r) => r.event_type)).toEqual(["clock_in", "clock_out", "clock_in"]);
+
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Staff" }).first().click();
+    const row = page.getByRole("table", { name: "Timesheet" }).getByRole("row", { name: new RegExp(CASHIER_NAME) });
+    await expect(row).toContainText("Working");
+    await expect(row).toContainText("0h 30m");
+    await row.scrollIntoViewIfNeeded();
+    await shot(page, "office-timesheet");
+    await page.getByRole("button", { name: "Last two weeks" }).click();
+    await page.getByRole("button", { name: "This week", exact: true }).click();
+    const pay = page.getByRole("region", { name: CASHIER_NAME });
+    await expect(pay).toContainText("Still clocked in. The time since the last clock-in is not counted yet");
+    await pay.getByLabel("Hourly rate ($)").fill("20");
+    await expect(pay).toContainText("Gross pay: $10.0");
+    await pay.scrollIntoViewIfNeeded();
+    await shot(page, "office-payroll");
+  });
+
+  await test.step("store credit is given and shows in the history", async () => {
+    await page.getByRole("button", { name: "Finance" }).first().click();
+    await page.getByRole("button", { name: "Issue store credit" }).click();
+    await page.locator('select[name="customerId"]').last().selectOption(CUSTOMER);
+    await page.locator('input[name="amount"]').last().fill("12.50");
+    await page.locator('input[name="reason"]').last().fill("Hem came undone");
+    await page.getByRole("button", { name: "Issue credit", exact: true }).click();
+    await confirmPassword(page);
+    const account = page.getByRole("button", { name: new RegExp(`Kim ${LAST_NAME}.*12\\.50`) });
+    await account.click();
+    await expect(page.getByText("Given by hand: Hem came undone")).toBeVisible();
+    await account.scrollIntoViewIfNeeded();
+    await shot(page, "office-store-credit");
   });
 
   await test.step("with the drawer open, the layaway is paid and handed over", async () => {

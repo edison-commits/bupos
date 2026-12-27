@@ -1,17 +1,18 @@
 import "server-only";
 
 import type { Cart } from "@/lib/cart/types";
-import type { GiftCard, GiftCardTransaction, Layaway } from "@/lib/domain/types";
+import type { GiftCard, GiftCardTransaction, Layaway, StoreCreditEntry } from "@/lib/domain/types";
 import type { LocalStoreData } from "@/lib/persistence/types";
 
 /**
- * The gift cards and layaways shown in the back office. They are read here
+ * The gift cards, store credit and layaways shown in the back office. They are read here
  * rather than with the store overview, which is cached for a while and does not
  * hold them: a card sold at the register has to show up straight away.
  */
 
 const LIST_LIMIT = 300;
 const CLOSED_LAYAWAY_LIMIT = 100;
+const HISTORY_LIMIT = 50;
 
 export interface GiftCardEntry {
   id: string;
@@ -32,6 +33,23 @@ export interface GiftCardLedger {
   matching: number;
   search: string;
   totals: { cards: number; active: number; outstanding: number };
+}
+
+export interface StoreCreditAccount {
+  customerId: string;
+  customerName: string;
+  balance: number;
+  /** Newest first, up to HISTORY_LIMIT. */
+  history: { id: string; type: StoreCreditEntry["transactionType"]; amount: number; reason: string | null; employeeName: string | null; createdAt: string }[];
+}
+
+export interface StoreCreditLedger {
+  /** Customers who have or had credit, the latest change first, up to a few hundred. The totals cover everyone. */
+  accounts: StoreCreditAccount[];
+  accountCount: number;
+  totals: { outstanding: number; customersWithCredit: number; added: number; used: number };
+  /** Credit given by hand in the back office. Returns are not in here. */
+  issuedBy: { employeeName: string; count: number; total: number }[];
 }
 
 export interface LayawayEntry {
@@ -140,6 +158,79 @@ export async function readGiftCardLedger(orgId: string, searchText = ""): Promis
   };
 }
 
+export async function readStoreCreditLedger(orgId: string): Promise<StoreCreditLedger> {
+  if (!process.env.USE_POSTGRES) return devStoreCredit(await devStore());
+
+  const [balances, moved, issued, rows] = await Promise.all([
+    query(
+      orgId,
+      `SELECT COALESCE(sum(store_credit_balance), 0)::float8 AS outstanding,
+              count(*) FILTER (WHERE store_credit_balance > 0)::int AS with_credit
+         FROM customers WHERE organization_id = $1`,
+      [orgId],
+    ),
+    query(
+      orgId,
+      `SELECT COALESCE(sum(amount) FILTER (WHERE amount > 0), 0)::float8 AS added,
+              COALESCE(-sum(amount) FILTER (WHERE amount < 0), 0)::float8 AS used
+         FROM store_credit_ledger WHERE organization_id = $1`,
+      [orgId],
+    ),
+    query(
+      orgId,
+      `SELECT e.display_name, count(*)::int AS count, sum(l.amount)::float8 AS total
+         FROM store_credit_ledger l
+         LEFT JOIN employees e ON e.id = l.employee_id AND e.organization_id = $1
+        WHERE l.organization_id = $1 AND l.transaction_type = 'issuance'
+        GROUP BY l.employee_id, e.display_name
+        ORDER BY total DESC`,
+      [orgId],
+    ),
+    query(
+      orgId,
+      `WITH found AS (
+         SELECT c.id, c.first_name, c.last_name, c.store_credit_balance, latest.at, count(*) OVER ()::int AS account_count
+           FROM customers c
+           LEFT JOIN (SELECT customer_id, max(created_at) AS at FROM store_credit_ledger
+                       WHERE organization_id = $1 GROUP BY customer_id) latest ON latest.customer_id = c.id
+          WHERE c.organization_id = $1 AND (c.store_credit_balance > 0 OR latest.at IS NOT NULL)
+          ORDER BY latest.at DESC NULLS LAST, c.id
+          LIMIT ${LIST_LIMIT}
+       )
+       SELECT f.*, COALESCE(h.history, '[]'::json) AS history
+         FROM found f
+         LEFT JOIN LATERAL (
+           SELECT json_agg(json_build_object('id', t.id, 'type', t.transaction_type, 'amount', t.amount::float8,
+                           'reason', t.reason, 'employeeName', t.display_name, 'createdAt', t.created_at)
+                           ORDER BY t.created_at DESC) AS history
+             FROM (SELECT l.*, e.display_name
+                     FROM store_credit_ledger l
+                     LEFT JOIN employees e ON e.id = l.employee_id AND e.organization_id = $1
+                    WHERE l.customer_id = f.id AND l.organization_id = $1
+                    ORDER BY l.created_at DESC LIMIT ${HISTORY_LIMIT}) t
+         ) h ON true
+        ORDER BY f.at DESC NULLS LAST, f.id`,
+      [orgId],
+    ),
+  ]);
+  return {
+    accounts: rows.map((r) => ({
+      customerId: r.id as string,
+      customerName: fullName(r.first_name, r.last_name) || "No name",
+      balance: Number(r.store_credit_balance),
+      history: r.history as StoreCreditAccount["history"],
+    })),
+    accountCount: Number(rows[0]?.account_count ?? 0),
+    totals: {
+      outstanding: Number(balances[0].outstanding), customersWithCredit: Number(balances[0].with_credit),
+      added: Number(moved[0].added), used: Number(moved[0].used),
+    },
+    issuedBy: issued.map((r) => ({
+      employeeName: text(r.display_name) ?? "Removed employee", count: Number(r.count), total: Number(r.total),
+    })),
+  };
+}
+
 export async function readLayawayLedger(orgId: string): Promise<LayawayLedger> {
   if (!process.env.USE_POSTGRES) return withTotals(devLayaways(await devStore()));
 
@@ -233,6 +324,34 @@ function devGiftCards(store: LocalStoreData, search: string): GiftCardLedger {
       cards: store.giftCards.length, active: active.length,
       outstanding: active.reduce((total, gc) => total + gc.balance, 0),
     },
+  };
+}
+
+function devStoreCredit(store: LocalStoreData): StoreCreditLedger {
+  const nameOf = (id?: string) => store.employees.find((e) => e.id === id)?.displayName ?? null;
+  const entries = [...store.storeCreditLedger].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const sum = (amounts: number[]) => Number(amounts.reduce((total, n) => total + n, 0).toFixed(2));
+  const accounts = store.customers.flatMap((c) => {
+    const history = entries.filter((e) => e.customerId === c.id).slice(0, HISTORY_LIMIT).map((e) => ({
+      id: e.id, type: e.transactionType, amount: e.amount, reason: e.reason ?? null, employeeName: nameOf(e.employeeId), createdAt: e.createdAt,
+    }));
+    return c.storeCreditBalance > 0 || history.length
+      ? [{ customerId: c.id, customerName: fullName(c.firstName, c.lastName) || "No name", balance: c.storeCreditBalance, history }]
+      : [];
+  }).sort((a, b) => (b.history[0]?.createdAt ?? "").localeCompare(a.history[0]?.createdAt ?? ""));
+  const issued = entries.filter((e) => e.transactionType === "issuance");
+  return {
+    accounts: accounts.slice(0, LIST_LIMIT), accountCount: accounts.length,
+    totals: {
+      outstanding: sum(store.customers.map((c) => c.storeCreditBalance)),
+      customersWithCredit: accounts.filter((a) => a.balance > 0).length,
+      added: sum(entries.filter((e) => e.amount > 0).map((e) => e.amount)),
+      used: sum(entries.filter((e) => e.amount < 0).map((e) => -e.amount)),
+    },
+    issuedBy: [...new Set(issued.map((e) => e.employeeId))].map((id) => {
+      const own = issued.filter((e) => e.employeeId === id);
+      return { employeeName: nameOf(id) ?? "Removed employee", count: own.length, total: sum(own.map((e) => e.amount)) };
+    }).sort((a, b) => b.total - a.total),
   };
 }
 

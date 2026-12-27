@@ -1,5 +1,5 @@
 /**
- * The back office side of layaways and gift cards.
+ * The back office side of layaways, gift cards, store credit and hours worked.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +22,10 @@ import { activateGiftCardAction, disableGiftCardAction, reloadGiftCardAction } f
 import { cancelLayawayAction, collectLayawayAction, makeLayawayPaymentAction } from "@/app/admin/layaway-actions";
 import { sellGiftCardAction } from "@/app/register/gift-card-sale-action";
 import { startLayawayAction } from "@/app/register/layaway-action";
-import { readGiftCardLedger, readLayawayLedger } from "@/lib/admin/customer-ledgers";
+import { issueStoreCreditAction } from "@/app/admin/store-credit-actions";
+import { clockAction, clockStateAction } from "@/app/register/time-clock-action";
+import { readWorkedTime } from "@/lib/admin/worked-time-ledger";
+import { readGiftCardLedger, readLayawayLedger, readStoreCreditLedger } from "@/lib/admin/customer-ledgers";
 import { hashSecret } from "@/lib/auth/crypto";
 import type { Cart } from "@/lib/cart/types";
 import { addItem, cartOf, createRegisterStore, type RegisterStore } from "./helpers/register-store";
@@ -160,5 +163,55 @@ describe("the gift cards list", () => {
     expect(await found("H-9876")).toBe(0);
     expect(await found("ABCD")).toBe(0);
     expect(await found("%")).toBe(0);
+  });
+});
+
+describe("the store credit history", () => {
+  it("shows credit given by hand and from a cancelled layaway", async () => {
+    const give = (amount: string, actorPassword = PASSWORD) =>
+      issueStoreCreditAction(form({ customerId: store.customer, amount, reason: "Goodwill", actorPassword }));
+    expect(await give("15", "wrong")).toEqual({ ok: false, error: "Your password is incorrect." });
+    expect(await give("6000")).toEqual({ ok: false, error: "Amount exceeds maximum of $5000" });
+    expect(await give("15")).toEqual({ ok: true });
+    const pant = await addItem(db, store, { price: 50, onHand: 5 });
+    const started = await startLayawayAction({ cart: withCustomer(cartOf(store, [pant])), deposit: 20, tenderType: "cash" });
+    if (!started.ok) throw new Error(started.error);
+    expect(await cancelLayawayAction(started.layawayId, "Changed mind", "refund_store_credit", PASSWORD)).toEqual({ ok: true });
+    await db.query(`UPDATE customers SET store_credit_balance = store_credit_balance - 5 WHERE id = $1`, [store.customer]);
+    await db.query(
+      `INSERT INTO store_credit_ledger (organization_id, customer_id, transaction_type, amount, balance_after, employee_id, reason)
+       VALUES ($1, $2, 'redemption', -5, 30, $3, 'Checkout redemption')`, [store.org, store.customer, store.cashier]);
+
+    const ledger = await readStoreCreditLedger(store.org);
+    expect(ledger.totals).toEqual({ outstanding: 30, customersWithCredit: 1, added: 35, used: 5 });
+    expect(ledger.issuedBy).toEqual([{ employeeName: "Morgan", count: 1, total: 15 }]);
+    expect(ledger).toMatchObject({ accountCount: 1, accounts: [{ customerName: "Maria Santos", balance: 30, history: [
+      { type: "redemption", amount: -5, employeeName: "Casey" },
+      { type: "refund", amount: 20, employeeName: "Morgan" },
+      { type: "issuance", amount: 15, reason: "Goodwill", employeeName: "Morgan" },
+    ] }] });
+    const other = await createRegisterStore(db);
+    expect(await readStoreCreditLedger(other.org)).toMatchObject({ accounts: [], accountCount: 0, totals: { outstanding: 0 }, issuedBy: [] });
+  });
+});
+
+describe("the hours worked", () => {
+  it("come from the register's time clock, once per clock-in", async () => {
+    expect(await clockStateAction()).toBe("clocked_out");
+    expect(await clockAction("clock_out")).toEqual({ ok: false, error: "You're not clocked in." });
+    const taps = await Promise.all([clockAction("clock_in"), clockAction("clock_in")]);
+    expect(taps.filter((t) => t.ok)).toHaveLength(1);
+    expect(await clockStateAction()).toBe("clocked_in");
+    await db.query(`UPDATE time_clock_entries SET created_at = created_at - interval '3 hours' WHERE organization_id = $1`, [store.org]);
+    expect((await readWorkedTime(store.org, "UTC")).shifts).toMatchObject([{ employeeName: "Casey", storeName: "Test store", region: "CA", state: "working" }]);
+
+    expect(await clockAction("clock_out")).toEqual({ ok: true });
+    const { shifts, since, today } = await readWorkedTime(store.org, "UTC");
+    expect(shifts).toMatchObject([{ state: "finished" }]);
+    expect(shifts[0].workedMs / 3600_000).toBeCloseTo(3, 1);
+    expect(new Date(`${since}T00:00:00Z`).getUTCDay()).toBe(1);
+    expect(since < today).toBe(true);
+    const other = await createRegisterStore(db);
+    expect((await readWorkedTime(other.org, "UTC")).shifts).toEqual([]);
   });
 });

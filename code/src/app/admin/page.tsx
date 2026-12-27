@@ -2,7 +2,7 @@ import { AppNav } from "@/components/layout/app-nav";
 import { AdminConsole } from "@/components/admin/admin-console";
 import { PageShell } from "@/components/ui/page-shell";
 import { getAdminSession } from "@/lib/auth/session";
-import { readGiftCardLedger, readLayawayLedger } from "@/lib/admin/customer-ledgers";
+import { readGiftCardLedger, readLayawayLedger, readStoreCreditLedger } from "@/lib/admin/customer-ledgers";
 import { readWorkedTime } from "@/lib/admin/worked-time-ledger";
 import { readStoreOverview } from "@/lib/persistence/store";
 import { redirect } from "next/navigation";
@@ -26,12 +26,12 @@ export default async function AdminPage({
     redirect("/?error=Please+sign+in+to+continue");
   }
 
-  let store, giftCards, layaways, workedTime;
+  let store, giftCards, layaways, storeCredit, workedTime;
   try {
     const orgId = session.employee.organizationId;
     const overview = readStoreOverview(orgId);
-    [store, giftCards, layaways, workedTime] = await Promise.all([
-      overview, readGiftCardLedger(orgId), readLayawayLedger(orgId),
+    [store, giftCards, layaways, storeCredit, workedTime] = await Promise.all([
+      overview, readGiftCardLedger(orgId), readLayawayLedger(orgId), readStoreCreditLedger(orgId),
       overview.then((o) => readWorkedTime(orgId, o.organization?.timezone || "UTC")),
     ]);
   } catch (e: unknown) {
@@ -92,6 +92,7 @@ export default async function AdminPage({
         store={safeStore}
         giftCards={giftCards}
         layaways={layaways}
+        storeCredit={storeCredit}
         workedTime={workedTime}
         adminName={session.employee.displayName}
         adminRole={session.employee.roleKey}
