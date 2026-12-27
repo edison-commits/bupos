@@ -12,7 +12,14 @@ const DATABASE_URL =
 
 const CASHIER = "e2e44444-4444-4444-8444-4444444444d1";
 const MANAGER = "e2e44444-4444-4444-8444-4444444444d2";
+const MANAGER_EMAIL = `${MANAGER}@bupos.test`;
 const MANAGER_PIN = "975318";
+
+/** Same format as `hashSecret` in the app. */
+function hash(secret: string): string {
+  const salt = crypto.randomBytes(16);
+  return `${salt.toString("hex")}:${crypto.pbkdf2Sync(secret, salt, 100_000, 64, "sha256").toString("hex")}`;
+}
 
 let pool: Pool;
 let savedTaxRate: string;
@@ -27,12 +34,12 @@ test.beforeAll(async () => {
       [id, SEED.orgId, role, name.split(" ")[0], name, `${id}@bupos.test`, SEED.locationId],
     );
   }
-  const salt = crypto.randomBytes(16);
-  const pinHash = `${salt.toString("hex")}:${crypto.pbkdf2Sync(MANAGER_PIN, salt, 100_000, 64, "sha256").toString("hex")}`;
+  // The manager signs this test in too: the shared admin account allows only a
+  // few sign-ins a minute, and the other specs use those.
   await pool.query(
-    `INSERT INTO auth_credentials (employee_id, email, pin_hash) VALUES ($1, $2, $3)
-     ON CONFLICT (employee_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash`,
-    [MANAGER, `${MANAGER}@bupos.test`, pinHash],
+    `INSERT INTO auth_credentials (employee_id, email, pin_hash, password_hash) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (employee_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, password_hash = EXCLUDED.password_hash`,
+    [MANAGER, MANAGER_EMAIL, hash(MANAGER_PIN), hash(SEED.password)],
   );
   await pool.query(
     `UPDATE shifts SET status = 'closed', closed_at = now() WHERE organization_id = $1 AND status = 'open'`,
@@ -63,7 +70,7 @@ async function openDrawer(page: Page) {
 test("a tax-exempt customer is added at the register and pays no tax", async ({ page, request, baseURL, context }) => {
   test.setTimeout(120_000);
   const headers = { Origin: new URL(baseURL!).origin };
-  const login = await request.post("/api/auth/login", { headers, data: { email: SEED.email, password: SEED.password } });
+  const login = await request.post("/api/auth/login", { headers, data: { email: MANAGER_EMAIL, password: SEED.password } });
   expect(login.ok(), await login.text()).toBe(true);
   const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
   await page.goto(link.path);
