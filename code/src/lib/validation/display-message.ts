@@ -24,6 +24,7 @@
  * `.passthrough()`).
  */
 import { z } from "zod";
+import type { DiscountMode } from "@/lib/cart/types";
 
 // R28-C7: price/total/quantity fields are `.nonnegative()` (not merely
 // `.finite()`) — the display renders these directly; a same-origin XSS
@@ -33,6 +34,9 @@ import { z } from "zod";
 // cap (schemas.ts:25). quantity is `.int().positive()` because a
 // broadcast should never contain zero-quantity lines.
 const money = z.number().finite().nonnegative().max(10_000_000);
+
+// The same modes the cart uses. `satisfies` stops a mode the cart does not have.
+const discountMode = z.enum(["fixed", "percent"] as const satisfies readonly DiscountMode[]);
 
 const cartLineItemSchema = z.object({
   id: z.string(),
@@ -47,8 +51,8 @@ const cartLineItemSchema = z.object({
   modifierTotal: money,
   lineDiscount: z
     .object({
-      mode: z.enum(["amount", "percent"]).optional(),
-      value: money.optional(),
+      mode: discountMode,
+      value: money,
     })
     .optional(),
   bundleId: z.string().optional(),
@@ -72,7 +76,7 @@ const cartSchema = z.object({
   customerName: z.string().optional(),
   items: z.array(cartLineItemSchema).max(500),
   discountAmount: money,
-  discountMode: z.enum(["amount", "percent"]),
+  discountMode,
   // Tax rate is a FRACTION (e.g., 0.1025 for 10.25%). Cap at 1.0 — any
   // broadcast claiming tax > 100% is malicious.
   taxRate: z.number().finite().nonnegative().max(1),
@@ -109,3 +113,9 @@ export const displayMessageSchema = z.discriminatedUnion("type", [
   }).strict(),
   z.object({ type: z.literal("cart_clear"), practice }).strict(),
 ]);
+
+/**
+ * What the register may send. Its broadcast takes this type, so a cart value
+ * the customer screen would drop is a type error, not a blank screen.
+ */
+export type DisplayMessage = z.input<typeof displayMessageSchema>;

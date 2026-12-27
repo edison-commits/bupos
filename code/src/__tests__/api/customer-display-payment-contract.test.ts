@@ -18,8 +18,7 @@ describe("customer display payment status integration", () => {
 
   it("POS terminal hook broadcasts payment_started when tender begins", () => {
     const src = read("src/components/register/usePOSTerminal.ts");
-    expect(src).toContain('type: "payment_started"');
-    expect(src).toContain('screen === "tender"');
+    expect(src).toContain('type: screen === "tender" ? "payment_started" : "cart_update"');
     expect(src).toContain("broadcastCustomerDisplay");
   });
 
