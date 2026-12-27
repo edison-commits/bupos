@@ -133,3 +133,16 @@ test("reset a forgotten password, then change it while signed in", async ({ page
     await page.waitForURL("**/admin", { timeout: 60_000 });
   });
 });
+
+test("sign-in form submits by POST when scripts have not loaded", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.getByLabel("Password").fill("typed before the page was ready");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByLabel("Password")).toHaveValue("");
+  expect(new URL(page.url()).search).toBe("");
+  await context.close();
+});
