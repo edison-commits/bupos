@@ -153,7 +153,7 @@ describe("customerHistoryAction", () => {
   it("shows this company's sales with what was bought, newest first", async () => {
     const id = await newCustomer();
     for (const [total, age] of [[20, "2 days"], [40, "1 day"]]) {
-      const items = [{ productName: "Scrub top", variantName: "Navy M", quantity: Number(total) / 20 }];
+      const items = [{ productName: "Scrub top", variantName: "Navy M", quantity: Number(total) / 20 }, { name: "Saved in an older shape" }];
       await pool.query(
         `INSERT INTO transactions (organization_id, location_id, register_session_id, employee_id, customer_id, cart_snapshot,
            subtotal, discount_total, tax_total, grand_total, tender_type, amount_tendered, change_due, status, created_at)
