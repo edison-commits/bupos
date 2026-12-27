@@ -17,7 +17,7 @@
  * advisory lock — this display is convenience, the DB is truth.
  */
 
-import { settledTenderType } from "@/lib/register/layaway-tender";
+import { settledTenderType } from "@/lib/register/deposit-tender";
 import { requireRegisterPermission } from "@/lib/authz";
 import { orgQuery } from "@/lib/supabase-rest";
 import { RETURN_SALE_NUMBER_ERROR, RETURN_UUID_RE, saleNumberOf } from "./return-shared";

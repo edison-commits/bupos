@@ -221,10 +221,10 @@ export async function voidTransactionCore(
     amount: Number(r.amount),
     metadata: (r.metadata ?? {}) as Record<string, unknown>,
   }));
-  if (tenders.some((t) => t.type === "layaway")) {
+  if (tenders.some((t) => t.type === "deposit")) {
     // The customer paid on earlier days, so there is no money in this drawer to
     // undo. A return sends it back the way it was paid.
-    return { ok: false, error: "A picked-up layaway can't be voided. Use a return instead." };
+    return { ok: false, error: "This sale was paid for on earlier days, so it can't be voided. Use a return instead." };
   }
   const cardRefundPending = tenders.some((t) => t.type === "card");
 

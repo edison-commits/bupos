@@ -40,7 +40,7 @@
  * (`return:<originalTransactionId>`).
  */
 
-import { settledTenderType } from "@/lib/register/layaway-tender";
+import { settledTenderType } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { requireRegisterPermission } from "@/lib/authz";

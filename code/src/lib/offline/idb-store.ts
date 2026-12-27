@@ -308,6 +308,23 @@ export async function getAllCartDrafts(): Promise<CartDraft[]> {
   });
 }
 
+/** Read a draft and delete it in one step, so two tabs can't both open it. */
+export async function takeCartDraft(key: string): Promise<CartDraft | null> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("cartDrafts", "readwrite");
+    const store = tx.objectStore("cartDrafts");
+    const request = store.get(key);
+    let draft: CartDraft | null = null;
+    request.onsuccess = () => {
+      draft = (request.result as CartDraft | undefined) ?? null;
+      if (draft) store.delete(key);
+    };
+    tx.oncomplete = () => resolve(draft);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function removeCartDraft(key: string): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {

@@ -5,13 +5,13 @@ import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } fr
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
-import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, lineDiscountAmount } from "@/lib/cart/cart";
+import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, manualDiscountTotal, priceOverrideImpact } from "@/lib/cart/cart";
 import { applyUndo, clearUndo, initialUndoState, liveUndo, removeLineWithUndo, type UndoState } from "@/lib/cart/undo";
 import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
-import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
+import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getAllCartDrafts, getCartDraft, removeCartDraft, saveCartDraft, takeCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
 import { useRouter } from "next/navigation";
 import { useStorageProbeResult, outboxSubstrateOk } from "./storage-probe";
@@ -24,6 +24,10 @@ import type { VoidTarget } from "./void-reason-modal";
 import { processReturnAction } from "@/app/register/return-action";
 import type { ReturnCommitResult } from "@/app/register/return-commit-action";
 import { startLayawayAction } from "@/app/register/layaway-action";
+import type { RegisterPaymentTender } from "@/lib/register/register-payments";
+import { cartPromoFromRow, isLimitedPromo, promoRefusal, promoRowFrom } from "@/lib/register/promo-rules";
+import { parkedSaleKey, refreshParkedCart, sortParkedSales, type ParkedSale } from "@/lib/register/parked-sales";
+import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
 import type { ApprovalRequest, ApprovalResult } from "@/app/register/approval-action";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
@@ -168,6 +172,19 @@ export interface HeldCart {
   label: string;
 }
 
+/** An approval a manager gave on this register, as the server will read it. */
+interface ApprovalGrant {
+  code: "discount_threshold" | "price_override" | "store_credit_threshold";
+  /** Covers amounts up to this one. */
+  amount: number;
+  at: number;
+  /** Taken with the connection down: it is saved with the queued sale. */
+  offline: boolean;
+}
+
+/** The server forgets an approval after ten minutes, so ask again a little sooner. */
+const APPROVAL_LIFE_MS = 9 * 60 * 1000;
+
 export function usePOSTerminal({
   products,
   variants,
@@ -238,12 +255,19 @@ export function usePOSTerminal({
   // while selling (the cashier is mid-cart, not tendering). Tracked in a ref so
   // the decision does not depend on a stale closure in handleApprovalResult.
   const approvalOriginRef = useRef<"checkout" | "inline" | "void" | null>(null);
+  // What to do once the manager says yes: apply the discount, open payment, or
+  // finish the sale. Dropped when they say no.
+  const afterApprovalRef = useRef<(() => void) | null>(null);
+  const grantsRef = useRef<ApprovalGrant[]>([]);
 
   // Audio: play approval-needed chime when approval is requested
   useEffect(() => {
     if (approvalRequest) playApprovalNeeded();
   }, [approvalRequest]);
   const [approvedExceptions, setApprovedExceptions] = useState<string[]>([]);
+  useEffect(() => {
+    if (approvedExceptions.length === 0) grantsRef.current = [];
+  }, [approvedExceptions]);
   const pendingTendersRef = useRef<TenderEntry[] | null>(null);
 
   // WEB-6 (t_406ef922): the checkout idempotency key — minted ONCE per cart and
@@ -284,16 +308,6 @@ export function usePOSTerminal({
 
   // Promo code
   const [showPromoModal, setShowPromoModal] = useState(false);
-  // `appliedPromo` tracks the promo for the badge/UI banner. It includes
-  // an optional `id` so `appliedPromoIds` below can be derived from a
-  // SINGLE source of truth (UI state + cart lines together). Without the
-  // id on the state, the dedup guard in PromoCodeModal depends on cart
-  // line `promoCodeId` (only populated for free_item) — fragile if a
-  // fixed/percent promo ever needs to re-check.
-  const [appliedPromo, setAppliedPromo] = useState<
-    { code: string; discountAmount: number; id?: string } | null
-  >(null);
-
   // Customer
   const [showCustomerSearch, setShowCustomerSearch] = useState(false);
 
@@ -362,6 +376,14 @@ export function usePOSTerminal({
   const draftKey = useMemo(() => buildCartDraftKey(draftScope), [draftScope]);
 
   const totals = useMemo(() => computeTotals(cart), [cart]);
+
+  // The code on this sale: a whole-sale one, or the one behind a free item.
+  const appliedPromo = useMemo((): { code: string; discountAmount: number; id: string } | null => {
+    if (cart.promo) return { id: cart.promo.id, code: cart.promo.code, discountAmount: totals.promoDiscount ?? 0 };
+    const line = cart.items.find((i) => i.promoCodeId);
+    const promo = line && promoCodes.find((p) => p.id === line.promoCodeId);
+    return promo ? { id: promo.id, code: promo.code, discountAmount: line.unitPrice } : null;
+  }, [cart.promo, cart.items, promoCodes, totals.promoDiscount]);
 
   // Exchange
   const [showExchangeModal, setShowExchangeModal] = useState(false);
@@ -447,8 +469,8 @@ export function usePOSTerminal({
     const draftCart = restorableDraft.cart as Cart;
     suppressAutosaveRef.current = true;
     setCart(draftCart);
-    setApprovedExceptions(restorableDraft.approvedExceptions ?? []);
-    setAppliedPromo(restorableDraft.appliedPromo ?? null);
+    // The draft can be hours old, and an approval lasts minutes.
+    setApprovedExceptions([]);
     setExchangeCredit(restorableDraft.exchangeCredit ?? null);
     setScreen("selling");
     setReceipt(null);
@@ -467,7 +489,9 @@ export function usePOSTerminal({
   const [layawayResult, setLayawayResult] = useState<{ id: string; deposit: number; balance: number } | null>(null);
 
   // Hold / recall
-  const [heldCarts, setHeldCarts] = useState<HeldCart[]>([]);
+  const [parkedSales, setParkedSales] = useState<ParkedSale[]>([]);
+  /** What changed in a parked sale while it waited, for the cashier to read. */
+  const [parkedNews, setParkedNews] = useState<{ cartId: string; changes: string[] } | null>(null);
   const [showHeldCarts, setShowHeldCarts] = useState(false);
 
   // Keyboard shortcuts
@@ -708,16 +732,8 @@ export function usePOSTerminal({
 
   const handleRemoveItemConfirmed = useCallback((lineItemId: string, reasonCode: string, note: string) => {
     setCart((prev) => {
-      const removed = prev.items.find((i) => i.id === lineItemId);
       const next = removeItem(prev, lineItemId);
       logEvent("item_removed", prev.id, { line_item_id: lineItemId, reason_code: reasonCode, note });
-      // Clear the applied-promo banner if the removed line was the
-      // free-item line backing a free_item promo. Otherwise the PromoCode
-      // button stays gated (`!appliedPromo`) and the cashier can't
-      // re-apply a different code for the rest of the transaction.
-      if (removed?.promoCodeId) {
-        setAppliedPromo(null);
-      }
       return next;
     });
     setVoidState(null);
@@ -784,6 +800,59 @@ export function usePOSTerminal({
     setCart((prev) => setDiscountMode(prev, mode));
   }, []);
 
+  // ─── Manager approvals ──────────────────────────────
+
+  /**
+   * True when a manager already approved this much. Otherwise asks for a PIN,
+   * runs `onApproved` after a yes, and returns false.
+   *
+   * Online and offline approvals don't stand in for each other: one is on the
+   * server now, the other travels with the queued sale.
+   */
+  const ensureApproval = useCallback((
+    code: ApprovalGrant["code"],
+    amount: number,
+    threshold: number,
+    details: string,
+    onApproved: () => void,
+  ): boolean => {
+    const now = Date.now();
+    const covered = grantsRef.current.some(
+      (g) => g.code === code && g.offline === !isOnline && amount <= g.amount + 0.005 && (g.offline || now - g.at < APPROVAL_LIFE_MS),
+    );
+    if (covered) return true;
+    approvalOriginRef.current = "inline";
+    afterApprovalRef.current = onApproved;
+    setApprovalRequest({
+      actionType: code,
+      triggerAmount: amount,
+      thresholdAmount: threshold,
+      cashierEmployeeId: employee.id,
+      locationId: location.id,
+      organizationId: employee.organizationId,
+      details,
+    });
+    return false;
+  }, [employee.id, employee.organizationId, location.id, isOnline]);
+
+  // `>=` matches the server's gate (R38-A-F7): a discount exactly at the limit
+  // has to ask here, or checkout refuses a sale that looked fine.
+  const ensureDiscountApproval = useCallback((amount: number, details: string, onApproved: () => void) => {
+    const limit = registerConfig.approvalThresholds.discountOver;
+    return amount < limit || ensureApproval("discount_threshold", amount, limit, details, onApproved);
+  }, [registerConfig.approvalThresholds.discountOver, ensureApproval]);
+
+  // Every changed price needs a manager, however small the change.
+  const ensurePriceApproval = useCallback((amount: number, details: string, onApproved: () => void) => {
+    return amount <= 0 || ensureApproval("price_override", amount, 0, details, onApproved);
+  }, [ensureApproval]);
+
+  /** Both of the above, for the sale as it stands. */
+  const ensureSaleApproved = useCallback((onApproved: () => void): boolean => {
+    return ensureDiscountApproval(manualDiscountTotal(cart), "Discounts on this sale", onApproved)
+      && ensurePriceApproval(priceOverrideImpact(cart), "Changed prices on this sale", onApproved);
+  }, [cart, ensureDiscountApproval, ensurePriceApproval]);
+
   // ─── Line Discount ──────────────────────────────────
 
   const handleLineDiscountRequest = useCallback((lineItemId: string) => {
@@ -794,34 +863,11 @@ export function usePOSTerminal({
     const item = cart.items.find((i) => i.id === lineItemId);
     if (!item) return;
 
-    const effectivePrice = item.overridePrice ?? item.unitPrice;
-    const lineSubtotal = effectivePrice * item.quantity;
-    const discountAmt = discount.mode === "percent"
-      ? Number((lineSubtotal * Math.min(100, discount.value) / 100).toFixed(2))
-      : Math.min(discount.value, lineSubtotal);
-    const thresholds = registerConfig.approvalThresholds;
-
-    // Check if discount exceeds threshold. `>=` mirrors checkout-action's
-    // server gate exactly (R38-A-F7) — a discount exactly at the threshold
-    // must raise the pad here, or the server refuses a sale the client
-    // believed was clean.
-    if (discountAmt >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
-      // OFF-2 (t_c83bcb8d): G8 amended (ADR-0003 §Offline approvals) — the
-      // pad raises OFFLINE too; the offline pad consumes against the cached
-      // matrix and queues the approval_consume op. Online, the unchanged
-      // server-verified pad path runs.
-      approvalOriginRef.current = "inline";
-      setApprovalRequest({
-        actionType: "discount_threshold",
-        triggerAmount: discountAmt,
-        thresholdAmount: thresholds.discountOver,
-        cashierEmployeeId: employee.id,
-        locationId: location.id,
-        organizationId: employee.organizationId,
-        details: `Line discount on ${item.productName}: ${discount.mode === "percent" ? `${discount.value}%` : `${formatCurrency(discount.value)}`}`,
-      });
-      return;
-    }
+    // A manager approves the discount on the whole sale, so the check, here and
+    // at checkout, adds this line to every other discount given by hand.
+    const total = manualDiscountTotal(setLineDiscount(cart, lineItemId, discount));
+    const label = discount.mode === "percent" ? `${discount.value}%` : formatCurrency(discount.value);
+    if (!ensureDiscountApproval(total, `Discount on ${item.productName}: ${label}`, () => handleLineDiscountConfirm(lineItemId, discount))) return;
 
     setCart((prev) => {
       const next = setLineDiscount(prev, lineItemId, discount);
@@ -834,7 +880,7 @@ export function usePOSTerminal({
       return next;
     });
     setLineDiscountLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
+  }, [cart, ensureDiscountApproval, logEvent]);
 
   const handleLineDiscountClear = useCallback((lineItemId: string) => {
     setCart((prev) => setLineDiscount(prev, lineItemId, undefined));
@@ -843,21 +889,30 @@ export function usePOSTerminal({
 
   // ─── Promo Code ────────────────────────────────────
 
-  const handlePromoApply = useCallback((promo: PromoCode, discountAmount: number) => {
+  /** Put a code on the sale. Returns why it can't be used, or null when it is on. */
+  const handlePromoApply = useCallback((promo: PromoCode): string | null => {
     // OFF-4: price-sensitive entry — stale projection + online => one
     // background revalidation attempt; NEVER a block (gate is proceed-always).
     maybeAttemptPriceResync();
-    // free_item promos add a $0 cart line for the configured variant
-    // (requires `freeVariantId` set on the promo — DB CHECK enforces
-    // this). Every other type applies as a cart-level fixed discount.
+    if (appliedPromo) return "Only one code can be used on a sale. Remove the other one first.";
+    const row = promoRowFrom(promo);
+    // How often a limited code was used is only known by the server.
+    if (!isOnline && (isLimitedPromo(row.max_redemptions) || row.max_redemptions_per_customer)) {
+      return OFFLINE_BLOCK_REASONS.limitedPromo;
+    }
+    const refusal = promoRefusal(row, {
+      itemsTotal: totals.subtotal + totals.modifiersTotal,
+      at: Date.now(),
+      hasCustomer: !!cart.customerId,
+    });
+    if (refusal) return refusal;
+
+    // A free-item code adds that item at $0. Every other code takes money off
+    // the whole sale.
     if (promo.type === "free_item") {
-      const freeVariantId = promo.freeVariantId;
-      const variant = freeVariantId ? variants.find((v) => v.id === freeVariantId) : undefined;
+      const variant = variants.find((v) => v.id === promo.freeVariantId);
       const product = variant ? products.find((p) => p.id === variant.productId) : undefined;
-      if (!variant || !product) {
-        setError("Free-item promo is misconfigured: variant not found");
-        return;
-      }
+      if (!variant || !product) return "This code gives a free item that is no longer sold.";
       setCart((prev) => addFreeItem(prev, {
         id: variant.id,
         name: variant.name,
@@ -865,33 +920,54 @@ export function usePOSTerminal({
         price: variant.price,
         productName: product.name,
       }, promo.id));
-      // Track as "applied" so the UI can show the badge, but with
-      // discountAmount = variant.price for receipts / audit. Includes
-      // `id` so the modal dedup guard can read a single source of truth.
-      setAppliedPromo({ code: promo.code, discountAmount: variant.price, id: promo.id });
-      setShowPromoModal(false);
       logEvent("discount_applied", cart.id, {
         promo_code: promo.code,
         promo_type: promo.type,
         free_variant_id: variant.id,
         free_variant_price: variant.price.toFixed(2),
       });
-      return;
+    } else {
+      const terms = cartPromoFromRow(row);
+      if (!terms) return "This code can't be used at the register.";
+      const next: Cart = { ...cart, promo: terms, updatedAt: new Date().toISOString() };
+      setCart((prev) => ({ ...prev, promo: terms, updatedAt: next.updatedAt }));
+      logEvent("discount_applied", cart.id, {
+        promo_code: promo.code,
+        promo_type: promo.type,
+        discount_amount: (computeTotals(next).promoDiscount ?? 0).toFixed(2),
+      });
     }
-
-    // Apply promo as a cart-level fixed discount
-    setCart((prev) => {
-      const withDiscount = setDiscount(prev, discountAmount);
-      return { ...withDiscount, discountMode: "fixed" as const };
-    });
-    setAppliedPromo({ code: promo.code, discountAmount, id: promo.id });
     setShowPromoModal(false);
+    return null;
+  }, [cart, totals, appliedPromo, isOnline, logEvent, variants, products, maybeAttemptPriceResync]);
+
+  const handlePromoClear = useCallback(() => {
+    setCart((prev) => ({
+      ...prev,
+      promo: undefined,
+      items: prev.items.filter((i) => !i.promoCodeId),
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  /** Take an amount or a percentage off the whole sale. Zero removes it. */
+  const handleSaleDiscount = useCallback((mode: DiscountMode, value: number, reason?: string) => {
+    const next: Cart = {
+      ...cart,
+      discountMode: mode,
+      discountAmount: Math.max(0, value),
+      discountReason: value > 0 ? reason : undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    const label = mode === "percent" ? `${value}%` : formatCurrency(value);
+    if (value > 0 && !ensureDiscountApproval(manualDiscountTotal(next), `${label} off the whole sale`, () => handleSaleDiscount(mode, value, reason))) return;
+    setCart(next);
     logEvent("discount_applied", cart.id, {
-      promo_code: promo.code,
-      promo_type: promo.type,
-      discount_amount: discountAmount.toFixed(2),
+      discount_mode: mode,
+      discount_amount: value.toFixed(2),
+      discount_reason: reason ?? "",
     });
-  }, [cart.id, logEvent, variants, products, maybeAttemptPriceResync]);
+  }, [cart, ensureDiscountApproval, logEvent]);
 
   // ─── Price Override ──────────────────────────────────
 
@@ -901,41 +977,21 @@ export function usePOSTerminal({
     setPriceOverrideLineId(lineItemId);
   }, [maybeAttemptPriceResync]);
 
-  const handlePriceOverrideConfirm = useCallback((lineItemId: string, newPrice: number) => {
+  const handlePriceOverrideConfirm = useCallback((lineItemId: string, newPrice: number, reason?: string) => {
     const item = cart.items.find((i) => i.id === lineItemId);
     if (!item) return;
-
-    const overrideAmount = Math.abs(newPrice - item.unitPrice);
-    const thresholds = registerConfig.approvalThresholds;
-
-    // Check if override exceeds threshold and needs approval
-    if (overrideAmount > thresholds.manualPriceOverrideOver && !approvedExceptions.includes("price_override")) {
-      // OFF-2 (t_c83bcb8d): G8 amended — the pad raises offline against the
-      // cached matrix (offline-approval-pad.tsx); online path unchanged.
-      approvalOriginRef.current = "inline";
-      setApprovalRequest({
-        actionType: "price_override",
-        triggerAmount: overrideAmount,
-        thresholdAmount: thresholds.manualPriceOverrideOver,
-        cashierEmployeeId: employee.id,
-        locationId: location.id,
-        organizationId: employee.organizationId,
-        details: `${item.productName} (${item.variantName}): ${formatCurrency(item.unitPrice)} → ${formatCurrency(newPrice)}`,
-      });
-      // Store the pending override to apply after approval
-      pendingTendersRef.current = null; // clear any pending tenders
-      setPriceOverrideLineId(lineItemId);
-      // Store new price in a ref-friendly way — re-apply after approval
-      return;
-    }
-
-    setCart((prev) => {
-      const next = setPriceOverride(prev, lineItemId, newPrice);
-      logEvent("item_added", prev.id, { line_item_id: lineItemId, price_override: newPrice.toFixed(2), original_price: item.unitPrice.toFixed(2) });
-      return next;
+    const next = setPriceOverride(cart, lineItemId, newPrice === item.unitPrice ? undefined : newPrice, reason);
+    const why = `${item.productName} (${item.variantName}): ${formatCurrency(item.unitPrice)} to ${formatCurrency(newPrice)}${reason ? `, ${reason}` : ""}`;
+    if (!ensurePriceApproval(priceOverrideImpact(next), why, () => handlePriceOverrideConfirm(lineItemId, newPrice, reason))) return;
+    setCart(next);
+    logEvent("item_added", cart.id, {
+      line_item_id: lineItemId,
+      price_override: newPrice.toFixed(2),
+      original_price: item.unitPrice.toFixed(2),
+      price_override_reason: reason ?? "",
     });
     setPriceOverrideLineId(null);
-  }, [cart.items, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent]);
+  }, [cart, ensurePriceApproval, logEvent]);
 
   const handlePriceOverrideClear = useCallback((lineItemId: string) => {
     setCart((prev) => setPriceOverride(prev, lineItemId, undefined));
@@ -967,31 +1023,91 @@ export function usePOSTerminal({
 
   // ─── Hold / Recall ──────────────────────────────────
 
-  const handleHoldCart = useCallback(() => {
-    if (cart.items.length === 0) return;
-    const label = cart.items.length === 1
-      ? cart.items[0].productName
-      : `${cart.items.length} items · ${formatCurrency(computeTotals(cart).grandTotal)}`;
-    setHeldCarts((prev) => [...prev, { cart: { ...cart }, heldAt: new Date().toISOString(), label }]);
+  const reloadParkedSales = useCallback(async () => {
+    try {
+      const { parked, expiredKeys } = sortParkedSales(await getAllCartDrafts(), employee.organizationId, location.id, Date.now());
+      setParkedSales(parked);
+      for (const key of expiredKeys) void removeCartDraft(key).catch(() => undefined);
+    } catch {
+      // No browser storage: parking says so when it is tried.
+    }
+  }, [employee.organizationId, location.id]);
+  useEffect(() => {
+    void reloadParkedSales();
+  }, [reloadParkedSales]);
+
+  const saveParked = useCallback((target: Cart) => saveCartDraft({
+    key: parkedSaleKey(employee.organizationId, location.id, target.id),
+    cart: { ...target },
+    approvedExceptions: [],
+    screen: "selling",
+    savedAt: new Date().toISOString(),
+    registerSessionId: registerSession.id,
+    employeeId: employee.id,
+    locationId: location.id,
+    deviceId: _deviceId || "unknown-device",
+  }), [employee.organizationId, employee.id, location.id, registerSession.id, _deviceId]);
+
+  /** Set this sale aside and start a new one. The sale stays open if it can't be saved. */
+  const handleHoldCart = useCallback(async (): Promise<boolean> => {
+    if (cart.items.length === 0) return false;
+    try {
+      await saveParked(cart);
+    } catch {
+      setError("This sale could not be parked, so it is still open. Check that the browser allows storage.");
+      return false;
+    }
     logEvent("cart_held", cart.id, { item_count: String(cart.items.length) });
+    commitUndo(clearUndo());
     setCart(freshCart());
+    setApprovedExceptions([]);
     clearCurrentDraft();
     setError(null);
-  }, [cart, freshCart, logEvent, clearCurrentDraft]);
+    await reloadParkedSales();
+    return true;
+  }, [cart, saveParked, freshCart, logEvent, clearCurrentDraft, commitUndo, reloadParkedSales]);
 
-  const handleRecallCart = useCallback((index: number) => {
-    const held = heldCarts[index];
-    if (!held) return;
-    if (cart.items.length > 0) {
-      const label = `${cart.items.length} items · ${formatCurrency(computeTotals(cart).grandTotal)}`;
-      setHeldCarts((prev) => [...prev.filter((_, i) => i !== index), { cart: { ...cart }, heldAt: new Date().toISOString(), label }]);
-    } else {
-      setHeldCarts((prev) => prev.filter((_, i) => i !== index));
+  /** Open a parked sale. One already on the screen is parked first. */
+  const handleRetrieveParked = useCallback(async (key: string): Promise<boolean> => {
+    if (cart.items.length > 0 && !(await handleHoldCart())) return false;
+    let draft: CartDraft | null = null;
+    try {
+      draft = await takeCartDraft(key);
+    } catch {
+      draft = null;
     }
-    setCart(held.cart);
-    logEvent("cart_recalled", held.cart.id, { item_count: String(held.cart.items.length) });
+    await reloadParkedSales();
+    if (!draft) {
+      setError("That sale is no longer parked here. It may be open in another window.");
+      return false;
+    }
+    const refreshed = refreshParkedCart(draft.cart as Cart, {
+      variants, products, bundles, promoCodes,
+      registerSessionId: registerSession.id,
+      employeeId: employee.id,
+      taxRate: location.taxRate ?? 0,
+      now: Date.now(),
+    });
+    setCart(refreshed.cart);
+    setApprovedExceptions([]);
+    setParkedNews({ cartId: refreshed.cart.id, changes: refreshed.changes });
     setShowHeldCarts(false);
-  }, [cart, heldCarts, logEvent]);
+    logEvent("cart_recalled", refreshed.cart.id, { item_count: String(refreshed.cart.items.length) });
+    return true;
+  }, [cart.items.length, handleHoldCart, reloadParkedSales, variants, products, bundles, promoCodes, registerSession.id, employee.id, location.taxRate, logEvent]);
+
+  const heldCarts = useMemo<HeldCart[]>(
+    () => parkedSales.map((p) => ({
+      cart: p.cart,
+      heldAt: p.parkedAt,
+      label: p.cart.customerName ?? `${p.cart.items.length} items · ${formatCurrency(computeTotals(p.cart).grandTotal)}`,
+    })),
+    [parkedSales],
+  );
+  const handleRecallCart = useCallback((index: number) => {
+    const parked = parkedSales[index];
+    if (parked) void handleRetrieveParked(parked.key);
+  }, [parkedSales, handleRetrieveParked]);
 
   // ─── Customer ──────────────────────────────────────
 
@@ -1107,62 +1223,54 @@ export function usePOSTerminal({
 
   // ─── Layaway ───────────────────────────────────────
 
-  const handleLayawayConfirm = useCallback(async (depositAmount: number, dueDate: string | undefined, notes: string | undefined) => {
+  /** Turn this sale into a layaway and take its first payment. Returns the refusal, or null. */
+  const startLayaway = useCallback(async (input: {
+    deposit: number;
+    tenderType: RegisterPaymentTender;
+    cardReference?: string;
+    dueDate?: string;
+    notes?: string;
+  }): Promise<string | null> => {
     setProcessing(true);
     setError(null);
     try {
-      const result = await startLayawayAction({ cart, deposit: depositAmount, tenderType: "cash", dueDate, notes });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setLayawayResult({ id: result.layawayId, deposit: depositAmount, balance: result.balanceDue });
-      setShowLayawayModal(false);
+      const result = await startLayawayAction({ cart, ...input });
+      if (!result.ok) return result.error;
+      setLayawayResult({ id: result.layawayId, deposit: result.paid, balance: result.balanceDue });
       setCart(freshCart());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Layaway creation failed");
+      setApprovedExceptions([]);
+      clearCurrentDraft();
+      return null;
+    } catch {
+      return "The connection dropped. Try again: the payment is only taken once.";
     } finally {
       setProcessing(false);
     }
-  }, [cart, freshCart]);
+  }, [cart, freshCart, clearCurrentDraft]);
+
+  const handleLayawayConfirm = useCallback(async (deposit: number, dueDate: string | undefined, notes: string | undefined) => {
+    const refusal = await startLayaway({ deposit, tenderType: "cash", dueDate, notes });
+    if (refusal) setError(refusal);
+    else setShowLayawayModal(false);
+  }, [startLayaway]);
 
   // ─── Checkout ───────────────────────────────────────
 
   const handleCheckout = useCallback(() => {
     // UX-1 P2.1: payment owns the screen — the undo strip dies here.
     commitUndo(clearUndo());
-    const thresholds = registerConfig.approvalThresholds;
-    // Compute effective cart discount for threshold check.
-    //
-    // IMPORTANT: percent base must match server logic in
-    // checkout-action.ts. Server uses (subtotal + modifiers - lineDiscounts)
-    // as the base; this client previously used subtotal only. The mismatch
-    // meant a 10% discount on a cart with heavy modifier upcharges
-    // quietly passed the client pre-check and then tripped server's
-    // threshold redirect mid-checkout — cashier got an unhelpful error
-    // with no approval-request affordance in-app.
-    const lineDiscountsTotal = cart.items.reduce((s, i) => s + lineDiscountAmount(i), 0);
-    const discountBase = Math.max(0, totals.subtotal + totals.modifiersTotal - lineDiscountsTotal);
-    const cartDiscountEffective = cart.discountMode === 'percent'
-      ? Number((discountBase * Math.min(100, cart.discountAmount) / 100).toFixed(2))
-      : cart.discountAmount;
-    if (cartDiscountEffective >= thresholds.discountOver && !approvedExceptions.includes("discount_threshold")) {
-      // OFF-2 (t_c83bcb8d): G8 amended (ADR-0003 §Offline approvals) —
-      // offline the pad records the approval against the CACHED matrix and
-      // queues approval_consume; the replay burns server-side before this
-      // sale's own replay (FIFO, same engine). Online path unchanged.
-      approvalOriginRef.current = "checkout";
-      setApprovalRequest({
-        actionType: "discount_threshold",
-        triggerAmount: cartDiscountEffective,
-        thresholdAmount: thresholds.discountOver,
-        cashierEmployeeId: employee.id,
-        locationId: location.id,
-        organizationId: employee.organizationId,
-        details: cart.discountMode === 'percent' ? `${cart.discountAmount}% cart discount` : undefined,
-      });
+    // A code can stop fitting after it went on, such as when an item is removed.
+    const promo = appliedPromo && promoCodes.find((p) => p.id === appliedPromo.id);
+    const refusal = promo && promoRefusal(promoRowFrom(promo), {
+      itemsTotal: totals.subtotal + totals.modifiersTotal,
+      at: Date.now(),
+      hasCustomer: !!cart.customerId,
+    });
+    if (refusal) {
+      setError(refusal);
       return;
     }
+    if (!ensureSaleApproved(() => handleCheckout())) return;
     logEvent("payment_started", cart.id, { grand_total: totals.grandTotal.toFixed(2) });
     // Broadcast payment_started to customer display with the full cart so the
     // display can recompute totals locally instead of trusting scalar totals.
@@ -1174,7 +1282,7 @@ export function usePOSTerminal({
     });
     setScreen("tender");
     setError(null);
-  }, [cart, totals, registerConfig.approvalThresholds, approvedExceptions, employee, location, logEvent, commitUndo, appliedPromo, exchangeCredit]);
+  }, [cart, totals, promoCodes, ensureSaleApproved, logEvent, commitUndo, appliedPromo, exchangeCredit]);
 
   // WEB-8 G2: the void commit — approval pad path resumes here with the
   // exception id; the manager/owner path calls it directly. The store
@@ -1245,40 +1353,34 @@ export function usePOSTerminal({
 
   const handleApprovalResult = useCallback((result: ApprovalResult) => {
     const origin = approvalOriginRef.current;
+    const resume = afterApprovalRef.current;
     approvalOriginRef.current = null;
-    if (result.approved && result.exceptionId) {
-      setApprovedExceptions((prev) => [...prev, approvalRequest?.actionType ?? ""]);
+    afterApprovalRef.current = null;
+    const approved = result.approved && !!result.exceptionId;
+    if (approved && approvalRequest) {
+      const code = approvalRequest.actionType;
+      setApprovedExceptions((prev) => [...prev, code]);
+      if (code === "discount_threshold" || code === "price_override" || code === "store_credit_threshold") {
+        grantsRef.current = [
+          ...grantsRef.current,
+          { code, amount: approvalRequest.triggerAmount, at: Date.now(), offline: !isOnline },
+        ];
+      }
     }
     setApprovalRequest(null);
-    // WEB-8: a void approval resumes the pending void. Never flips the screen
-    // (that is the checkout seam's job) — the void commit navigates on success.
+    // WEB-8: a void approval resumes the pending void.
     if (origin === "void") {
       const pendingReason = pendingVoidReasonRef.current;
       pendingVoidReasonRef.current = null;
-      if (result.approved && result.exceptionId && pendingReason) {
-        void commitVoidSale(pendingReason, result.exceptionId);
-      }
+      if (approved && pendingReason) void commitVoidSale(pendingReason, result.exceptionId!);
       return;
     }
-    // WEB-6 seam pin: only a CHECKOUT-time approval moves the cashier into the
-    // tender pad. An inline line-discount / price-override approval returns to
-    // selling (the caller reapplies the pending change); jumping to tender here
-    // was the WEB-5 behaviour this card pins down.
-    if (origin !== "checkout") return;
-    logEvent("payment_started", cart.id, { grand_total: totals.grandTotal.toFixed(2) });
-    // Broadcast payment_started to customer display with the full cart so the
-    // display can recompute totals locally instead of trusting scalar totals.
-    broadcastCustomerDisplay({
-      type: "payment_started",
-      cart,
-      appliedPromo: appliedPromo?.code ?? null,
-      exchangeCredit: exchangeCredit?.creditAmount ?? null,
-    });
-    setScreen("tender");
-  }, [approvalRequest, cart, totals.grandTotal, logEvent, appliedPromo, exchangeCredit, commitVoidSale]);
+    if (approved) resume?.();
+  }, [approvalRequest, isOnline, commitVoidSale]);
 
   const handleApprovalDenied = useCallback(() => {
     approvalOriginRef.current = null;
+    afterApprovalRef.current = null;
     pendingVoidReasonRef.current = null;
     setApprovalRequest(null);
     pendingTendersRef.current = null;
@@ -1295,6 +1397,14 @@ export function usePOSTerminal({
   const checkoutInFlightRef = useRef(false);
   const handleTenderConfirm = useCallback(async (tenders: TenderEntry[]) => {
     if (checkoutInFlightRef.current) return;
+    // Taking payment can outlast an approval, and a large store credit payment
+    // needs one of its own.
+    const retry = () => void handleTenderConfirm(tenders);
+    if (!ensureSaleApproved(retry)) return;
+    const storeCredit = Number(tenders.filter((t) => t.type === "store_credit").reduce((s, t) => s + t.amount, 0).toFixed(2));
+    const creditLimit = registerConfig.approvalThresholds.storeCreditIssuanceOver;
+    if (storeCredit > 0 && storeCredit >= creditLimit
+      && !ensureApproval("store_credit_threshold", storeCredit, creditLimit, `Pay ${formatCurrency(storeCredit)} with store credit`, retry)) return;
     checkoutInFlightRef.current = true;
     setProcessing(true);
     setError(null);
@@ -1458,7 +1568,7 @@ export function usePOSTerminal({
       checkoutInFlightRef.current = false;
       setProcessing(false);
     }
-  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
+  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor, ensureSaleApproved, ensureApproval, registerConfig.approvalThresholds.storeCreditIssuanceOver]);
 
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display
@@ -1470,7 +1580,6 @@ export function usePOSTerminal({
     setError(null);
     setApprovedExceptions([]);
     setExchangeCredit(null);
-    setAppliedPromo(null);
     // Belt-and-braces: clear any lingering modal/void state so the next
     // interaction (Log out, etc.) can't accidentally resurface the
     // previous cart's void prompt.
@@ -1528,7 +1637,6 @@ export function usePOSTerminal({
         clearCurrentDraft();
         setApprovedExceptions([]);
         setExchangeCredit(null);
-        setAppliedPromo(null);
       }
       setReturnDeskOpen(false);
       setScreen("receipt");
@@ -1627,6 +1735,15 @@ export function usePOSTerminal({
     handleLineDiscountConfirm,
     handleLineDiscountClear,
     handlePromoApply,
+    handlePromoClear,
+    handleSaleDiscount,
+    ensureSaleApproved,
+    startLayaway,
+    parkedSales,
+    parkedChanges: parkedNews?.cartId === cart.id ? parkedNews.changes : [],
+    clearParkedChanges: () => setParkedNews(null),
+    reloadParkedSales,
+    handleRetrieveParked,
     handlePriceOverrideRequest,
     handlePriceOverrideConfirm,
     handlePriceOverrideClear,

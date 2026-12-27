@@ -194,8 +194,8 @@ export async function checkoutAction(
     if (t.type === "gift_card" && !t.metadata?.gift_card_id) {
       redirect("/register?error=Look+up+the+gift+card+again");
     }
-    // Only a layaway pickup settles a sale this way.
-    if (t.type === "layaway" || t.type === "split") {
+    // Only the server adds these, for a layaway or special order pickup.
+    if (t.type === "deposit" || t.type === "split") {
       redirect("/register?error=Invalid+payment+type");
     }
   }

@@ -36,7 +36,7 @@ export type PermissionKey =
   // prevents approval reuse across unrelated flows.
   | "approval.cash_payout";
 
-export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split" | "layaway";
+export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split" | "deposit";
 
 export type AuditEventKind =
   | "pin_login"

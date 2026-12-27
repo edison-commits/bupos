@@ -19,7 +19,7 @@
  * the caller decides retryability — money movement is never re-driven
  * blindly by the retry loop.
  */
-import { SETTLED_TENDER_SQL } from "@/lib/register/layaway-tender";
+import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { safeErr } from "@/lib/logging/safe-err";
 

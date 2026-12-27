@@ -382,7 +382,7 @@ export async function collectLayaway(
        (id, organization_id, location_id, register_session_id, employee_id, customer_id, cart_snapshot,
         subtotal, discount_total, tax_total, grand_total, tender_type, amount_tendered, change_due,
         status, idempotency_key, points_earned)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'layaway', $11, 0, 'completed', $12, $13)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'deposit', $11, 0, 'completed', $12, $13)`,
     [
       transactionId, orgId, actor.locationId, actor.registerSessionId, actor.employeeId, layaway.customer_id,
       JSON.stringify({ ...snapshot, status: "checked_out", layawayId }),
@@ -401,7 +401,7 @@ export async function collectLayaway(
   for (const p of paid) {
     await client.query(
       `INSERT INTO transaction_tenders (id, transaction_id, tender_type, amount, metadata)
-       VALUES ($1, $2, 'layaway', $3, $4)`,
+       VALUES ($1, $2, 'deposit', $3, $4)`,
       [randomUUID(), transactionId, p.amount, JSON.stringify({ layaway_id: layawayId, paid_by: p.tender_type })],
     );
   }

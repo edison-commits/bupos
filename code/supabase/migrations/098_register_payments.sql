@@ -71,11 +71,12 @@ COMMENT ON TABLE register_payments IS
 -- A picked-up layaway is recorded as a completed transaction, so the sale and
 -- its tax reach the reports on the day the customer takes the goods. The money
 -- was taken earlier, so it is settled with its own tender type: a 'cash' row
--- here would be counted in today's drawer a second time.
+-- here would be counted in today's drawer a second time. Special order deposits
+-- use the same type.
 ALTER TABLE transaction_tenders DROP CONSTRAINT IF EXISTS transaction_tenders_tender_type_check;
 ALTER TABLE transaction_tenders
   ADD CONSTRAINT transaction_tenders_tender_type_check
-  CHECK (tender_type IN ('cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split', 'layaway'));
+  CHECK (tender_type IN ('cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split', 'deposit'));
 
 -- A double tap or a retry after a dropped connection must not start a second
 -- layaway or take a payment twice.

@@ -1,5 +1,5 @@
  
-import { SETTLED_TENDER_SQL } from "@/lib/register/layaway-tender";
+import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { NextResponse } from 'next/server';
 import { randomUUID } from '@/lib/uuid';
 import { orgQuery, orgTx } from '@/lib/supabase-rest';

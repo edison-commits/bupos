@@ -1,6 +1,6 @@
 "use server";
 
-import { SETTLED_TENDER_SQL } from "@/lib/register/layaway-tender";
+import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { requireRegisterPermission } from "@/lib/authz";
