@@ -10,8 +10,8 @@ import { SEED } from "./global-setup";
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
 
-const CASHIER = "e2e44444-4444-4444-8444-4444444444a1";
-const MANAGER = "e2e44444-4444-4444-8444-4444444444a2";
+const CASHIER = "e2e44444-4444-4444-8444-4444444447a1";
+const MANAGER = "e2e44444-4444-4444-8444-4444444447a2";
 // Its own account, with a fresh address per run: sign-in attempts are rate
 // limited per email, and the other specs share the SEED admin's allowance.
 const EMAIL = `e2e-items-${Date.now()}@bupos.test`;
