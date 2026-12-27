@@ -1,520 +1,51 @@
 /*
- * WEB-5 sell screen styles (card t_2283264c).
- * Ported from the spike (bupos-web-astryx-spike @240b7b6 src/sellScreen.css),
- * re-based onto the register theme tokens from register-shell.css
- * (--color-* / --radius-* / --text-*). Plain CSS on purpose — no stylex — so
- * the storybook build stays compile-free (WEB-3/WEB-4 precedent).
- * Geometry floors are the spike's parity facts: tiles 170x110, cart row pitch
- * 64px, right rail 400px, primary CTA 72px, type scale 20/32/44.
+ * Sell screen: the work area on the left, the current sale on the right.
+ *
+ * Plain CSS on the register theme tokens, like the other register screens. The
+ * --sell-* colors come from the approved mockups; the light side applies to the
+ * default (light-locked) theme and the dark side to the themes that go dark.
  */
 
-.bp-root {
-  display: grid;
-  grid-template-columns: 1fr 400px;
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
+.bp-register-scope {
+  --sell-bar: #115e59;
+  --sell-bar-ink: #ffffff;
+  --sell-bar-current-ink: #0b3b37;
+  --sell-work: light-dark(#edf3f2, #1b2321);
+  --sell-card: light-dark(#ffffff, #27302e);
+  --sell-ink: light-dark(#14201e, #f3f6f5);
+  --sell-ink-soft: light-dark(#3f4846, #bcc7c4);
+  --sell-line: light-dark(#c3cdcb, #43504d);
+  --sell-control: light-dark(#7f8c89, #7f8c89);
+  --sell-customer: light-dark(#d5ece8, #1f3a36);
+  --sell-customer-line: light-dark(#7fb8af, #3b6a63);
+  --sell-total: #0b3b37;
+  --sell-total-ink: #ffffff;
+  --sell-total-save: #8cf0df;
+  --sell-action: #0f766e;
+  --sell-action-hover: #115e59;
+  --sell-action-off: #64706d;
+  --sell-danger: light-dark(#b42318, #ff9b91);
+  --sell-low: #ffe3a3;
+  --sell-low-ink: #6b2e00;
+  /* Category colors. All carry white text. */
+  --sell-tone-0: #0b4a45;
+  --sell-tone-1: #1d4ed8;
+  --sell-tone-2: #6d28d9;
+  --sell-tone-3: #c2410c;
+  --sell-tone-4: #be185d;
+  --sell-tone-5: #78350f;
+  --sell-tone-6: #3f6212;
+  --sell-tone-7: #475569;
 }
 
-/* stacked layout: the anchored column wrappers are transparent */
-.bp-colL,
-.bp-colC,
-.bp-colB {
-  display: contents;
-}
+/* ── The sell view fills the window ──────────────────────────────────────── */
 
-.bp-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* ── Draft-restore banner (existing autosave plumbing, WEB-5 surface) ────── */
-.bp-draftnote {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  background: var(--color-warning-muted, #fdf3d7);
-  border: 1px solid var(--color-warning, #b7791f);
-  border-radius: var(--radius-element, 6px);
-  padding: 6px 10px;
-  font-size: var(--text-label-size, 13px);
-}
-.bp-draftnote__actions {
-  display: inline-flex;
-  gap: 6px;
-}
-
-.bp-label {
-  font-size: var(--text-label-size, 13px);
-  letter-spacing: 0.02em;
-  color: var(--color-supporting, #605e5c);
-  margin-bottom: 4px;
-}
-
-.bp-scanentry {
-  /* LAY-2: one full-width entry — the scan/filter pair collapsed into it. */
-  min-width: 0;
-}
-
-/* ── UX-1 P1.3 scan contract (card t_34560e00) ─────────────────────────── */
-/* typed-SKU hint: lives until the first successful add (session-scoped). */
-.bp-scanhint {
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-supporting, #605e5c);
-}
-
-/* not-found: inline recovery copy beside the field; clears on next input. */
-.bp-scannotfound {
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-error, #b3261e);
-}
-
-/* focus contract: 2px action-family ring, 2px offset, on the entry controls. */
-.bp-amountcontrol input:focus-visible,
-.bp-amountcontrol:focus-within {
-  outline: 2px solid var(--focus-ring-action, #2f6fd0);
-  outline-offset: 2px;
-}
-.bp-amountcontrol input {
-  min-height: 48px;
-}
-
-/* ── Product grid ────────────────────────────────────────────────────────── */
-.bp-products {
-  background: var(--color-card, #ffffff);
-  border-radius: var(--radius-container, 10px);
-  padding: 10px;
-}
-.bp-tilewrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bp-tilebtn {
-  flex: 0 0 auto;
-  overflow: hidden;
-}
-/* ── UX-1 P2.2 stock badge / out state ────────────────────────────────── */
-.bp-tilestock {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.1;
-  color: var(--color-text-secondary, #5b6472);
-  pointer-events: none;
-}
-
-/* Out: dimmed but NEVER dead — the tap explains (inline notice online) or
-   queues (offline, unchanged semantics). 55% per the card; the dimmed ink
-   still clears AA on the tile surface (evidence ux1 §P2.2). */
-.bp-tilebtn--out {
-  opacity: 0.55;
-}
-
-.bp-stocknotice {
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-primary, #1f3a5f);
-}
-
-.bp-tileinner {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 8px 10px;
-  text-align: left;
-  pointer-events: none;
-}
-.bp-tileinner > .bp-tilename,
-.bp-tileinner > .bp-tileprice {
-  /* LAY-1 (D2): the column-flex items sized to max-content and painted past
-     the 170px tile edge (overflow:hidden clipped long names mid-glyph — the
-     "stock only, name hidden" chip defect). Constrain to the tile box so the
-     name wraps into its existing 2-line clamp instead. */
-  max-width: 100%;
-}
-.bp-tilename {
-  font-size: var(--text-label-size, 13px);
-  font-weight: 600;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.bp-tileprice {
-  font-size: var(--text-supporting-size, 12px);
-  color: var(--color-supporting, #605e5c);
-}
-.bp-noproducts {
-  color: var(--color-supporting, #605e5c);
-  font-size: var(--text-label-size, 13px);
-}
-
-/* ── Cart table ──────────────────────────────────────────────────────────── */
-.bp-cartbox {
-  position: relative;
-  background: var(--color-card, #ffffff);
-  border-radius: var(--radius-container, 10px);
-  padding: 8px;
-  min-height: 170px; /* cart band = 3 rows (spike MinHeight 170) */
-}
-.bp-cartcols {
-  display: grid;
-  /* LAY-1: tracks sized to the content's real floor (the spike's 196px QTY
-     track padded ~20px of air); header and row templates stay aligned.
-     Floors: stepper 64+64+34px controls + gaps/padding = 170 <= 176;
-     unit price "$124.99" = 70 <= 72. */
-  grid-template-columns: 176px 56px 1fr 72px 56px 76px 44px;
-  align-items: center;
-}
-.bp-carthead {
-  /* LAY-1: explicit 13px — the register scope inflates --text-label-size to
-     18px, and 6 headers x 18px cannot fit the cart track (ux11 precedent:
-     explicit px where token inflation defeats the layout). */
-  font-size: 13px;
-  color: var(--color-supporting, #605e5c);
-  padding: 2px 0 6px;
-}
-.bp-cartrow {
-  display: grid;
-  /* LAY-1: mirrors .bp-cartcols (3px accent + 176px stepper track). */
-  grid-template-columns: 3px 173px 56px 1fr 72px 56px 76px 44px;
-  align-items: center;
-  min-height: 64px; /* TouchCartRow pitch */
-  border-top: 1px solid var(--color-muted, #edebe9);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.bp-cartrow[data-selected="true"] {
-  background: var(--color-teal-muted, #e3f2ef);
-}
-.bp-cartaccent {
-  width: 3px;
-  align-self: stretch;
-  border-radius: 2px;
-  background: transparent;
-}
-.bp-cartrow[data-selected="true"] .bp-cartaccent {
-  background: var(--color-accent, #0f766e);
-}
-.bp-stepper {
-  display: inline-flex;
-  gap: 2px;
-  align-items: center;
-  padding: 0 4px;
-}
-.bp-qtybox {
-  min-width: 34px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-body-size, 15px);
-  font-weight: 600;
-}
-.bp-cartcell {
-  min-width: 0;
-  padding: 0 4px;
-  font-size: var(--text-body-size, 15px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bp-money {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.bp-money-strong {
-  font-weight: 700;
-}
-.bp-empty {
-  position: absolute;
-  inset: 44px 8px 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  color: var(--color-supporting, #605e5c);
-  font-size: var(--text-body-size, 15px);
-  background:
-    repeating-linear-gradient(
-      45deg,
-      transparent 0 10px,
-      rgba(96, 94, 92, 0.04) 10px 20px
-    );
-  border: 1px dashed var(--color-muted, #d1cfcd);
-  border-radius: 6px;
-  padding: 12px;
-  pointer-events: none;
-}
-
-/* ── UX-1 P2.1 undo ─────────────────────────────────────────────────────
-   LAY-2: undo lives inline in the slim utility row (was its own strip). */
-.bp-undoset {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-
-.bp-undoset__label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-primary, #1f3a5f);
-}
-
-/* LAY-2 utility row: Undo + Clear cart — the six-button grid is gone. */
-.bp-cartutility {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-}
-
-.bp-cartutility__spacer {
-  flex: 1;
-}
-.bp-actionhint {
-  font-size: var(--text-label-size, 12px);
-  color: var(--color-supporting, #605e5c);
-}
-
-/* ── Right rail: totals + tender skeleton ────────────────────────────────── */
-.bp-aside {
-  position: sticky;
-  top: 12px;
-  width: 400px;
-  max-width: 400px;
-  max-height: calc(100vh - 160px);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.bp-totalbox {
-  background: var(--color-card, #ffffff);
-  border-radius: var(--radius-container, 10px);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: none;
-}
-.bp-trow {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: var(--text-body-size, 15px);
-}
-.bp-tmoney {
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-}
-.bp-totalrow {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  border-top: 1px solid var(--color-muted, #edebe9);
-  padding-top: 6px;
-  margin-top: 2px;
-}
-.bp-totallabel {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.bp-totalamount {
-  font-size: 44px;
-  font-weight: 700;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-}
-.bp-rate {
-  font-size: var(--text-supporting-size, 12px);
-  color: var(--color-supporting, #605e5c);
-}
-/* The astra Button consumes custom classes, so the hook is the testid
-   attr (0,2,0 beats the atomic single-class height/min-height). */
-button[data-testid="take-payment"] {
-  height: 72px !important; /* astra's atomic utilities land late in the cascade */
-  min-height: 72px !important; /* P1 invariant: primary never drops under 72 */
-}
-.bp-tenderscroll {
-  background: var(--color-card, #ffffff);
-  border-radius: var(--radius-container, 10px);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
-  min-height: 0;
-}
-.bp-amountrow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.bp-tenderbtn {
-  height: 64px;
-  justify-content: flex-start;
-}
-.bp-tenderhint {
-  margin: 0;
-  font-size: var(--text-label-size, 13px);
-  line-height: 1.4;
-  color: var(--color-supporting, #605e5c);
-}
-
-/* ── Variant picker (the cart entry path) ────────────────────────────────── */
-.bp-pickerbackdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 60;
-}
-.bp-picker {
-  background: var(--color-card, #ffffff);
-  border-radius: var(--radius-container, 10px);
-  padding: 12px;
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 96px);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.bp-pickerhead {
-  display: flex;
-  flex-direction: column;
-}
-.bp-pickertitle {
-  font-size: 20px;
-  font-weight: 700;
-}
-.bp-pickersub {
-  font-size: var(--text-label-size, 13px);
-  color: var(--color-supporting, #605e5c);
-}
-.bp-pickerrows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.bp-variantrow {
-  justify-content: space-between;
-  min-height: 56px;
-  text-align: left;
-}
-.bp-variantname {
-  font-weight: 600;
-}
-.bp-variantmeta {
-  display: inline-flex;
-  gap: 12px;
-  align-items: baseline;
-  font-size: var(--text-label-size, 13px);
-  color: var(--color-supporting, #605e5c);
-}
-.bp-variantprice {
-  font-variant-numeric: tabular-nums;
-  color: var(--color-body, #201f1e);
-  font-weight: 600;
-}
-.bp-pickerdone {
-  align-self: flex-end;
-}
-
-/* ── Error toast (hook error state) ──────────────────────────────────────── */
-.bp-errtoast {
-  position: fixed;
-  left: 50%;
-  bottom: 56px;
-  transform: translateX(-50%);
-  z-index: 70;
-  background: var(--color-warning, #b7791f);
-  color: #ffffff;
-  border-radius: var(--radius-element, 6px);
-  padding: 10px 14px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-  font-size: var(--text-body-size, 15px);
-}
-.bp-errtoast__x {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  color: #ffffff;
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-  font-size: var(--text-label-size, 13px);
-}
-
-/* ── UX-1 P3.1 anchored checkout (card t_34560e00) ───────────────────────
-   >=1100px + `ux1_anchored_checkout` (default ON wide) + online: 60/40
-   catalog/cart split. The bp-col* wrappers are display:contents in the
-   stacked layout (zero change) and become real flex columns here, so each
-   column sizes INDEPENDENTLY — the shared-grid-rows variant starved the
-   cart track and painted rows over each other. Root is viewport-height
-   bound; cart + products scroll internally; totals + TAKE PAYMENT are the
-   last cart-column row — pinned visible by construction, no sticky => no
-   layout shift. Below 1100px (and offline) nothing changes. */
-.bp-root--anchored {
-  align-items: stretch; /* the base .bp-root sets start — items must fill
-                           their tracks or every column sizes to content */
-  /* LAY-1: the cart column carries a 380px floor and a wider share — the
-     960px landing cap used to squeeze it to ~352px, starve the 6-column
-     cart grid (618px of tracks) and clip the DISC/TOTAL headers. 45/55 at
-     1280 gives the cart ~550px inner: every header fits untruncated; the
-     catalog column still tiles 3-up. */
-  grid-template-columns: minmax(0, 11fr) minmax(380px, 9fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  /* Viewport budget, measured on the live shell: 191px of chrome above the
-     root (shell header + landing band) and ~137px below/beside it (panel +
-     content padding + keycap legend footer). 328 total — the root fills
-     exactly the space between them, so totals + TAKE PAYMENT are visible
-     with NO page scroll. min-height keeps the grid coherent if the chrome
-     ever changes; overflow-y is the graceful-degradation valve. */
-  height: calc(100vh - 308px);
-  min-height: 434px;
-  overflow: hidden;
-}
-
-/* LAY-1 (t_ea9d9e66) full-bleed shell: inside the register shell the sell
-   view IS the viewport — the shell locks to 100dvh (fixed header row,
-   flexing content row, fixed footer F-key bar), the landing drops its
-   centered 960px card chrome on the sell route only, and the anchored root
-   flex-fills the content row instead of the old `100vh - 308px` chrome
-   budget (the ~77px dead strip above the F-key bar). Surface tokens are
-   untouched — only layout containers change; every other register route
-   (login, labs) and every non-register page keeps its exact geometry via
-   the :has(.bp-root) scoping (bp-root renders only in the sell screen). */
 .bp-shell:has(.bp-root) {
   height: 100dvh;
 }
 
 .bp-shell:has(.bp-root) .bp-shell__content {
-  padding: 8px; /* hairline gutter; card chrome lives in the surfaces */
+  padding: 0;
 }
 
 .bp-landing:has(.bp-root) {
@@ -530,232 +61,756 @@ button[data-testid="take-payment"] {
   flex-direction: column;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
 }
 
-.bp-landing__panel--sell:has(.bp-root--anchored) > .bp-root--anchored {
-  flex: 1; /* fills the content row: header/footer pinned, no dead strip */
-}
-
-/* Anchored chrome reclaim: the landing panel + shell content bottom padding
-   exists for the stacked scroll layout; anchored fits the viewport exactly,
-   so it gives those 20px back to the root (scoped via :has, stacked pages
-   unaffected). */
-.bp-root--anchored > .bp-main,
-.bp-root--anchored > .bp-aside {
-  display: contents;
-}
-
-.bp-root--anchored .bp-colL {
-  display: flex;
-  flex-direction: column;
-  grid-row: 2;
-  grid-column: 1;
-  min-height: 0;
-  gap: 8px;
-}
-
-.bp-root--anchored .bp-colC {
-  display: flex;
-  flex-direction: column;
-  grid-row: 2;
-  grid-column: 2;
-  min-height: 0;
-  gap: 8px;
-}
-
-.bp-root--anchored .bp-colB {
-  display: flex;
-  flex-direction: column;
-  grid-row: 3;
-  grid-column: 1;
-  min-height: 0;
-  gap: 8px;
-}
-
-.bp-root--anchored > .bp-main > .bp-draftnote {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-
-.bp-root--anchored .bp-products {
+.bp-root {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-}
-
-.bp-root--anchored .bp-cartbox {
-  flex: 1;
-  min-height: 80px;
-  overflow-y: auto;
-}
-
-.bp-root--anchored > .bp-aside > .bp-totalbox {
-  grid-row: 3;
-  grid-column: 2;
-}
-
-/* Anchored right column budget: the secondary actions must NOT stack one
-   per row. Three-up grid with the inline min-widths relaxed; 44px height
-   floors are untouched (widths may shrink, heights may not). */
-.bp-root--anchored .bp-cartactions {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.bp-root--anchored .bp-cartactions .astryx-button,
-.bp-root--anchored .bp-cartactions button {
-  min-width: 0;
-  width: 100%;
-  font-size: 12px;
-  line-height: 1.15;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-
-/* Vertical budget: the totals card gives back air (the 72px CTA and every
-   figure stay; only padding relaxes) and the tender note scrolls, so the
-   bottom band stays compact and the cart keeps a real row at 800px-tall
-   windows. Padding only — no touch floor shrinks. */
-.bp-root--anchored .bp-totalbox {
-  padding: 6px 10px;
-  gap: 0;
-}
-
-.bp-root--anchored .bp-trow {
-  font-size: 14px;
+  grid-template-columns: minmax(0, 1fr) clamp(336px, 32vw, 460px);
+  /* One row, exactly the height available: each side scrolls on its own. */
+  grid-template-rows: minmax(0, 1fr);
+  color: var(--sell-ink);
+  font-size: 17px;
   line-height: 1.35;
-  padding-block: 1px;
 }
 
-.bp-root--anchored .bp-tenderscroll {
-  max-height: 96px;
+/* The footer only holds the function-key legend, which is off by default. */
+html:not(.bp-fkeys-on) .bp-shell:has(.bp-root) .bp-shell__footer {
+  display: none;
+}
+
+/* Toasts sit over the items, never over the sale or its total. */
+body:has(.bp-register-scope .bp-root) [data-sonner-toaster][data-y-position="bottom"] {
+  top: auto;
+  right: auto;
+  bottom: 16px;
+  left: 16px;
+}
+
+/* ── Header bar and tabs ─────────────────────────────────────────────────── */
+
+.bp-shell:has(.bp-root) .bp-shell__header {
+  min-height: 60px;
+  padding: 6px 16px;
+  background: var(--sell-bar);
+  border-bottom: 0;
+}
+
+.bp-shell:has(.bp-root) .bp-shell__brand,
+.bp-shell:has(.bp-root) .bp-shell__clock,
+.bp-shell:has(.bp-root) .bp-headermenu__btn {
+  color: var(--sell-bar-ink);
+}
+
+.bp-shell:has(.bp-root) .bp-headermenu__btn:hover,
+.bp-shell:has(.bp-root) .bp-headermenu__btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.bp-shell:has(.bp-root) .bp-shell__header button:focus-visible {
+  outline: 3px solid var(--sell-bar-ink);
+  outline-offset: 2px;
+}
+
+.bp-shell__nav-slot:empty {
+  display: none;
+}
+
+.bp-regnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+.bp-regnav__item {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sell-bar-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.bp-regnav__item:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.bp-regnav__item[aria-current="page"] {
+  background: #ffffff;
+  color: var(--sell-bar-current-ink);
+  font-weight: 600;
+}
+
+.bp-regnav__item:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Shared controls ─────────────────────────────────────────────────────── */
+
+.bp-btn {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--sell-control);
+  border-radius: 6px;
+  background: var(--sell-card);
+  color: var(--sell-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.bp-btn--square {
+  width: 48px;
+  padding: 0;
+  font-size: 22px;
+}
+
+.bp-btn--danger {
+  border-color: var(--sell-danger);
+  color: var(--sell-danger);
+  font-weight: 600;
+}
+
+.bp-btn--primary {
+  border-color: var(--sell-action);
+  background: var(--sell-action);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.bp-btn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.bp-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.bp-root button:focus-visible,
+.bp-root input:focus-visible {
+  outline: 3px solid var(--focus-ring-action, #0f766e);
+  outline-offset: 2px;
+}
+
+/* ── Work area ───────────────────────────────────────────────────────────── */
+
+.bp-work {
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 20px 20px;
+  background: var(--sell-work);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-/* ── LAY-1: header-mounted layout toggle ────────────────────────────────
-   The anchored-mode toggle lives in the shell header's right cluster (portal
-   mount next to the sync chip) — the cart header row is never overlaid.
-   Same 44px floor as the fallback; icon+label per the card spec. The mount
-   itself is an empty zero-size span on non-sell surfaces. */
-.bp-shell__header-slot,
-#bp-shell-header-slot {
-  display: inline-flex;
+.bp-items,
+.bp-workpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bp-workpanel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bp-workpanel__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.bp-itembar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.bp-itembar > .bp-btn {
+  min-height: 56px;
+  font-weight: 600;
+}
+
+.bp-scanentry {
+  flex: 1 1 260px;
   min-width: 0;
 }
 
-.bp-layouttoggle--header {
-  display: inline-flex;
+.bp-amountcontrol input {
+  min-height: 48px;
+  font-size: 20px;
+}
+
+.bp-amountcontrol input:focus-visible,
+.bp-amountcontrol:focus-within {
+  outline: 2px solid var(--focus-ring-action, #0f766e);
+  outline-offset: 2px;
+}
+
+.bp-scannotfound {
+  font-weight: 600;
+  color: var(--sell-danger);
+}
+
+.bp-stocknotice {
+  font-weight: 600;
+}
+
+.bp-noproducts {
+  margin: 0;
+  color: var(--sell-ink-soft);
+}
+
+.bp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bp-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--tone, var(--sell-tone-0));
+  border-radius: 22px;
+  background: #ffffff;
+  color: var(--tone, var(--sell-tone-0));
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bp-chip[aria-pressed="true"] {
+  background: var(--tone, var(--sell-tone-0));
+  color: #ffffff;
+}
+
+.bp-tilewrap {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.bp-tile {
+  min-height: 110px;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border: 1px solid var(--tone, var(--sell-tone-0));
+  border-radius: 8px;
+  background: var(--sell-card);
+  color: var(--sell-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bp-tile:active {
+  transform: translateY(1px);
+}
+
+.bp-tile:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.bp-tile__name {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 12px;
+  display: flex;
   align-items: center;
+  background: var(--tone, var(--sell-tone-0));
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.bp-tile__facts {
+  box-sizing: border-box;
+  width: 100%;
+  flex: 1;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.bp-tile__price {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.bp-tile__stock {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--sell-ink-soft);
+}
+
+.bp-tile__stock--low {
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--sell-low);
+  color: var(--sell-low-ink);
+}
+
+.bp-pickerrows {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.bp-layouttoggle__icon {
-  font-size: 14px;
-  line-height: 1;
+.bp-variantrow {
+  justify-content: space-between;
+  min-height: 56px;
+  text-align: left;
 }
 
-/* the fallback toggle — 44px target, quiet by design */
-.bp-layouttoggle {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-emphasized, #b7c1cf);
-  border-radius: var(--radius-element, 8px);
-  background: transparent;
-  color: var(--color-text-secondary, #5b6472);
+.bp-variantname {
+  font-weight: 600;
+}
+
+.bp-variantmeta {
+  display: inline-flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.bp-variantprice {
+  font-weight: 600;
+}
+
+.bp-draftnote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--color-warning, #b7791f);
+  border-radius: 6px;
+  background: var(--color-warning-muted, #fdf3d7);
+  font-size: 16px;
+}
+
+.bp-draftnote__actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* Pushed to the bottom of the work area; empty when nothing waits to sync. */
+.bp-outbox {
+  margin-top: auto;
+}
+
+.bp-outbox:has(> details[data-quiet="true"]) {
+  display: none;
+}
+
+/* ── Customer ────────────────────────────────────────────────────────────── */
+
+.bp-custadd {
+  width: 100%;
+  min-height: 52px;
+  border: 2px dashed var(--sell-control);
+  border-radius: 6px;
+  background: var(--sell-card);
+  color: var(--sell-ink);
   font: inherit;
-  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.bp-layouttoggle--cart {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 2;
-  min-height: 32px;
+.bp-custstrip {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.bp-root--anchored .bp-cartbox {
-  position: relative; /* anchor for the in-cart toggle */
+.bp-custstrip__who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
-/* ── UX-1.1 pre-push polish (card t_b4e179b7) ──────────────────────────────
-   Three defects observed on the UX-1 merge (1280x800 sell, empty cart):
-
-   1) Empty-cart overlap: the anchored grid starves the cart track (row 3
-      totals/outbox band is content-sized and tall), so .bp-cartbox sits at its
-      80px floor; the absolute .bp-empty overlay (inset-top 44) keeps only a
-      ~28px band under the header and its centered 2-line 15px message spills
-      back up over the QTY/SKU header row. While the cart is empty we tighten
-      the header block and the box cap so the message band fits BELOW the
-      header with real clearance; :has(.bp-empty) scopes every change to the
-      empty state — populated-cart geometry is untouched (baseline-stable).
-
-   2) Action-label truncation: the anchored 4-col action grid hands each cell
-      ~86px, but the per-instance inline min-widths (120–170px) outrank the
-      P3 `min-width: 0` override and Astryx's id-bumped (3,1,0) type rules
-      outrank the P3 12px shrink — buttons painted over their neighbors and
-      every label clipped. Mirror the bp-controls id-bump so the house rules
-      win, neutralize the inline min-widths (grid owns the width), and let
-      labels wrap (block + normal white-space) inside the untouched 64px
-      floor. Stacked/kiosk keeps its flex row; flex-shrink:0 stops the kiosk
-      row from squeezing the no-min-width hint buttons below their label.
-
-   3) TAKE PAYMENT caption clip: the title+hint pair is one nowrap flex line
-      (345px) in a 309px content box — the suffix painted past the padding.
-      The .bp-paybtn stack lays the 20px title and the 13px hint on two
-      centered lines inside the unchanged 72px primary; hint inherits the
-      button fg (white) — AA 4.66:1 on qbpos action-primary, 5.47:1 on bupos
-      teal, both >= the 4.5 small-text floor (pairs asserted in
-      register-token-contrast.test.ts). */
-
-/* 1) empty-cart geometry (empty state only) */
-.bp-cartbox:has(.bp-empty) {
-  padding-top: 4px;
-}
-.bp-cartbox:has(.bp-empty) .bp-carthead {
-  padding: 1px 0 2px;
-  line-height: 1.2;
-}
-.bp-cartbox:has(.bp-empty) .bp-empty {
-  inset: 31px 8px 2px;
-  padding: 3px 10px;
-  font-size: 12px; /* explicit: --text-label-size resolves 18px in the register
-                      scope, which wraps the message to 3 lines and re-overflows */
-  line-height: 1.3;
+.bp-custstrip__name {
+  font-size: 18px;
+  font-weight: 700;
 }
 
-/* 2) action row: kiosk shrink guard + anchored grid ownership */
-.bp-cartactions .bp-button.bp-button--touch:not(#\#):not(#\#):not(#\#),
-.bp-cartactions .bp-button.bp-button--primary:not(#\#):not(#\#):not(#\#) {
-  flex-shrink: 0;
+.bp-custstrip__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 15px;
 }
-.bp-root--anchored .bp-cartactions .bp-button.bp-button--touch:not(#\#):not(#\#):not(#\#) {
-  min-width: 0 !important; /* the per-instance inline min-widths are stacked
-                              layout intent; the anchored grid owns width */
+
+.bp-custstrip__none {
+  margin: 0;
+  color: var(--sell-ink-soft);
+}
+
+.bp-badge {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--sell-tone-0);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bp-input {
+  box-sizing: border-box;
   width: 100%;
-}
-.bp-root--anchored .bp-cartactions .bp-button:not(#\#):not(#\#):not(#\#) {
-  font-size: 12px;
-  line-height: 1.15;
-  padding: 3px 6px; /* astryx 12px h-pad leaves a ~60px text column whose
-                       wraps overflow the 64px floor; 6px h / 3px v + the
-                       1.15 pitch keeps the 4-line worst case inside it */
-}
-.bp-root--anchored .bp-cartactions .bp-button > span:not(#\#):not(#\#):not(#\#) {
-  display: block;
-  white-space: normal;
-}
-.bp-root--anchored .bp-cartactions .bp-button span:not(#\#):not(#\#):not(#\#) {
-  font-size: 12px; /* the bp-actionhint token resolves 18px -> 21px line boxes
-                      -> wraps overflow the floor; pin the whole label */
-  line-height: 1.15;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--sell-control);
+  border-radius: 6px;
+  background: var(--sell-card);
+  color: var(--sell-ink);
+  font: inherit;
+  font-size: 18px;
 }
 
-/* 3) TAKE PAYMENT two-line stack */
+.bp-custsearch {
+  flex: 1 1 260px;
+  width: auto;
+  min-width: 0;
+  min-height: 56px;
+}
+
+.bp-custlist,
+.bp-histlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.bp-custlist {
+  gap: 6px;
+}
+
+.bp-custrow {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  border: 1px solid var(--sell-line);
+  border-radius: 6px;
+  background: var(--sell-card);
+  color: var(--sell-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-custrow:hover {
+  border-color: var(--sell-action);
+}
+
+.bp-custrow__name {
+  font-weight: 700;
+}
+
+.bp-custrow__contact {
+  color: var(--sell-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.bp-custnote,
+.bp-custfacts,
+.bp-custerror {
+  margin: 0;
+}
+
+.bp-custnote {
+  color: var(--sell-ink-soft);
+}
+
+.bp-custerror {
+  color: var(--sell-danger);
+  font-weight: 600;
+}
+
+.bp-custcard {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--sell-line);
+  border-radius: 8px;
+  background: var(--sell-card);
+}
+
+.bp-custcard__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bp-custcard__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.bp-custform {
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.bp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.bp-histrow {
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 12px;
+  border-top: 1px solid var(--sell-line);
+}
+
+.bp-histrow__date {
+  color: var(--sell-ink-soft);
+}
+
+.bp-histrow__total {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Current sale ────────────────────────────────────────────────────────── */
+
+.bp-sale {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--sell-line);
+  background: var(--sell-card);
+}
+
+.bp-sale__customer {
+  flex: none;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sell-customer-line);
+  background: var(--sell-customer);
+}
+
+.bp-sale__lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px;
+}
+
+.bp-sale__empty {
+  margin: 40px 0;
+  text-align: center;
+  color: var(--sell-ink-soft);
+}
+
+.bp-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-line {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sell-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bp-line__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-line__main:disabled {
+  cursor: default;
+}
+
+.bp-line__qty {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--sell-tone-0);
+  color: #ffffff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-line__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.bp-line__name,
+.bp-line__total {
+  font-weight: 700;
+}
+
+.bp-line__detail {
+  font-size: 15px;
+  color: var(--sell-ink-soft);
+}
+
+.bp-line__total,
+.bp-sale__totals {
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-line__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bp-undoset {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--sell-line);
+}
+
+.bp-undoset__label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.bp-sale__totals {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  background: var(--sell-total);
+  color: var(--sell-total-ink);
+}
+
+.bp-trow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.bp-trow--discount {
+  color: var(--sell-total-save);
+}
+
+.bp-trow--total {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.bp-totalamount {
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+.bp-sale__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 14px;
+}
+
+.bp-saleactions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+}
+
+.bp-saleactions > .bp-btn {
+  padding: 0 8px;
+}
+
+/* The Astryx button's own utilities land late, so match the house id-bump. */
+.bp-sale .bp-paybtn.bp-button:not(#\#):not(#\#):not(#\#) {
+  width: 100%;
+  height: 72px;
+  min-height: 72px;
+  border-radius: 6px;
+  background: var(--sell-action);
+  color: #ffffff;
+}
+
+.bp-sale .bp-paybtn.bp-button:hover:not(#\#):not(#\#):not(#\#) {
+  background: var(--sell-action-hover);
+}
+
+.bp-sale .bp-paybtn.bp-button:is(:disabled, [aria-disabled="true"]):not(#\#):not(#\#):not(#\#) {
+  background: var(--sell-action-off);
+  opacity: 1;
+}
+
 .bp-paybtn__stack {
   display: flex;
   flex-direction: column;
@@ -763,113 +818,113 @@ button[data-testid="take-payment"] {
   gap: 2px;
   line-height: 1.2;
 }
+
 .bp-paybtn__title {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
 }
+
 .bp-paybtn__hint {
-  font-size: var(--text-label-size, 13px);
+  font-size: 15px;
+  font-weight: 400;
 }
 
-/* ── LAY-2 (t_24e2933a) density pass ───────────────────────────────────── */
+/* ── Message over everything ─────────────────────────────────────────────── */
 
-/* Category chips — present only because the catalog data carries categories;
-   44px touch floor, quiet pill, selected = accent ring + tint. */
-.bp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.bp-chip {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border, #d1cfcd);
-  border-radius: 999px;
-  background: var(--color-card, #ffffff);
-  color: var(--color-text-secondary, #5b6472);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.bp-chip--on {
-  border-color: var(--color-accent, #0f766e);
-  color: var(--color-accent, #0f766e);
-  background: var(--color-teal-muted, #e3f2ef);
-}
-
-/* Per-line overflow kebab (the row's action surface). */
-.bp-cartkebab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.bp-kebabbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text-secondary, #5b6472);
-  cursor: pointer;
-}
-
-.bp-kebabbtn:hover,
-.bp-kebabbtn[aria-expanded="true"] {
-  background: var(--color-muted, #edebe9);
-  color: var(--color-text-primary, #1f3a5f);
-}
-
-.bp-kebabmenu {
-  position: absolute;
-  top: calc(100% - 2px);
-  right: 0;
+.bp-errtoast {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
   z-index: 70;
-  display: flex;
-  flex-direction: column;
-  min-width: 220px;
-  padding: 4px;
-  border: 1px solid var(--color-border, #d1cfcd);
-  border-radius: var(--radius-element, 8px);
-  background: var(--color-card, #ffffff);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-}
-
-.bp-kebabitem {
-  min-height: 44px;
-  padding: 0 12px;
-  border: none;
+  background: var(--color-warning, #b7791f);
+  color: #ffffff;
   border-radius: 6px;
+  padding: 10px 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-size: 16px;
+}
+
+.bp-errtoast__x {
+  min-height: 44px;
   background: transparent;
-  color: var(--color-text-primary, #1f3a5f);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  color: #ffffff;
+  border-radius: 4px;
+  padding: 2px 12px;
   cursor: pointer;
-  white-space: nowrap;
+  font-size: 16px;
 }
 
-.bp-kebabitem:hover {
-  background: var(--color-muted, #edebe9);
+/* ── Window sizes ────────────────────────────────────────────────────────── */
+
+/* Room for the payment pad beside the sale; smaller windows get it as a dialog. */
+@media (min-width: 1240px) {
+  .bp-work .pp-backdrop {
+    position: static;
+    display: block;
+    padding: 0;
+    background: none;
+  }
+
+  .bp-work .pp-pad {
+    width: min(860px, 100%);
+    max-height: none;
+    box-shadow: none;
+  }
 }
 
-.bp-kebabitem:disabled {
-  opacity: 0.5;
-  cursor: default;
+/* Short registers (1280x720, 800x600): give the item list the height. */
+@media (max-height: 767px) {
+  .bp-sale__customer {
+    padding-block: 6px;
+  }
+
+  .bp-sale__foot {
+    gap: 8px;
+    padding-block: 8px;
+  }
+
+  .bp-totalamount {
+    font-size: 32px;
+  }
+
+  .bp-work {
+    padding-top: 12px;
+  }
 }
 
-/* Outbox at-rest hide: the quiet strip is canvas noise; the sync dot popover
-   carries queue state. Panel stays mounted (reconciler lives in useOutbox). */
-.bp-colB details[data-quiet="true"] {
-  display: none;
+@media (max-width: 1000px) {
+  .bp-work {
+    padding-inline: 12px;
+  }
+
+  .bp-tilewrap {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+}
+
+/* A phone: the sale goes under the items and the page scrolls. */
+@media (max-width: 719px) {
+  .bp-shell:has(.bp-root) {
+    height: auto;
+  }
+
+  .bp-root {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bp-sale {
+    border-left: 0;
+    border-top: 1px solid var(--sell-line);
+  }
+
+  .bp-shell:has(.bp-root) .bp-shell__clock {
+    display: none;
+  }
 }

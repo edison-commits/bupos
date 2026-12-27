@@ -295,7 +295,20 @@ export function usePOSTerminal({
     { code: string; discountAmount: number; id?: string } | null
   >(null);
 
-  // Customer
+  // Customers added or changed at this register since the page loaded. They
+  // stand in for the loaded copy until the page brings a newer one.
+  const [changedCustomers, setChangedCustomers] = useState<Record<string, Customer>>({});
+  const knownCustomers = useMemo(() => {
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    for (const c of Object.values(changedCustomers)) {
+      const loaded = byId.get(c.id);
+      if (!loaded || Date.parse(c.updatedAt) >= Date.parse(loaded.updatedAt)) byId.set(c.id, c);
+    }
+    return [...byId.values()];
+  }, [customers, changedCustomers]);
+  const rememberCustomer = useCallback((customer: Customer) => {
+    setChangedCustomers((prev) => ({ ...prev, [customer.id]: customer }));
+  }, []);
   const [showCustomerSearch, setShowCustomerSearch] = useState(false);
 
   // Returns
@@ -1001,15 +1014,27 @@ export function usePOSTerminal({
       ...prev,
       customerId: customer.id,
       customerName: `${customer.firstName} ${customer.lastName}`,
-      taxRate: customer.taxExempt ? 0 : prev.taxRate,
+      taxRate: customer.taxExempt ? 0 : location.taxRate ?? 0,
     }));
     setShowCustomerSearch(false);
-  }, []);
+  }, [location.taxRate]);
 
   const handleClearCustomer = useCallback(() => {
     setCart((prev) => ({ ...prev, customerId: undefined, customerName: undefined, taxRate: location.taxRate ?? 0 }));
     setShowCustomerSearch(false);
   }, [location.taxRate]);
+
+  // Keeps the tax on screen right when the attached customer's exemption
+  // changes, or when a saved sale comes back. The server decides again at
+  // checkout. A customer this register doesn't know is left alone.
+  const attachedCustomer = useMemo(
+    () => knownCustomers.find((c) => c.id === cart.customerId) ?? null,
+    [knownCustomers, cart.customerId],
+  );
+  if (attachedCustomer) {
+    const taxRate = attachedCustomer.taxExempt ? 0 : location.taxRate ?? 0;
+    if (cart.taxRate !== taxRate) setCart({ ...cart, taxRate });
+  }
 
   // ─── Returns ──────────────────────────────────────────
 
@@ -1639,6 +1664,9 @@ export function usePOSTerminal({
     handleRecallCart,
     handleAttachCustomer,
     handleClearCustomer,
+    knownCustomers,
+    attachedCustomer,
+    rememberCustomer,
     handleReturnConfirm,
     handleExchangeConfirm,
     handleLayawayConfirm,

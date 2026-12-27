@@ -41,6 +41,8 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "customer_display",
   "price_read",
   "stock_read",
+  "customer_attach",
+  "customer_edit",
   "receipt_reprint",
   "receipt_email",
   "session_open",
@@ -91,11 +93,11 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
       expect(DEGRADATION_MATRIX[s].mode).toBe("local");
     }
     // degraded read-only on cached projections
-    for (const s of ["price_read", "stock_read", "receipt_reprint"] as const) {
+    for (const s of ["price_read", "stock_read", "customer_attach", "receipt_reprint"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("degraded_readonly");
     }
     // hard-blocked with operator reason
-    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits"] as const) {
+    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits", "customer_edit"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("hard_blocked");
     }
   });

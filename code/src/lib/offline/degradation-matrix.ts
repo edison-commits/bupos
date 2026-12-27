@@ -54,6 +54,8 @@ export type SurfaceId =
   | "customer_display"
   | "price_read"
   | "stock_read"
+  | "customer_attach"
+  | "customer_edit"
   | "receipt_reprint"
   | "receipt_email"
   | "session_open"
@@ -76,6 +78,8 @@ export const OFFLINE_BLOCK_REASONS = {
     "Emailing a receipt needs the store server. Offer a printed copy now — the sale itself is already safe in the offline queue.",
   backofficeEdits:
     "Prices, catalog and customer edits are server records — this register never keeps its own book. Reconnect to make the change; selling continues on the last synced prices.",
+  customerEdits:
+    "Adding a customer or changing their tax needs the store server. Finish the sale without it, or reconnect first. Customers already on this register can still be added to a sale.",
   /** Probe verdict unverified/degraded: no durable queue => no offline promise (WEB-9). */
   substrateDown:
     "This register has not passed its storage check, so the offline queue cannot promise to keep your work. Reconnect once to re-run the check before ringing anything offline.",
@@ -177,6 +181,22 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     enforcement: "src/lib/offline/read-models.ts",
     degradedNote:
       "Stock counts are as of the last sync. If the shelf is wrong, the sale still queues and the mismatch lands in the outbox as a named row for you to resolve — never a silent loss.",
+  },
+  customer_attach: {
+    label: "Customer on a sale",
+    mode: "degraded_readonly",
+    basis:
+      "OFF-4 cached customer list: a known customer can go on an offline sale; tax exemption and points are worked out again at replay",
+    enforcement: "src/components/register/customer-panel.tsx",
+    degradedNote:
+      "Customers come from the last sync. Anyone added elsewhere since then won't show until the link is back.",
+  },
+  customer_edit: {
+    label: "Add a customer, tax-exempt, past purchases",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only: customers are server records",
+    enforcement: "src/components/register/customer-panel.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.customerEdits,
   },
   receipt_reprint: {
     label: "Receipt reprint",

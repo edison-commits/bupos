@@ -20,6 +20,7 @@ const ACTION_LABELS: Record<string, string> = {
   price_override: "Price override exceeds threshold",
   return: "Return exceeds threshold",
   cash_payout: "Cash in or out at or over the limit",
+  tax_exempt: "No sales tax for this customer",
 };
 
 const REASON_CODES = [
@@ -153,7 +154,11 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
           <p className="mt-1 text-sm text-amber-100">{ACTION_LABELS[request.actionType] ?? request.actionType}</p>
         </div>
 
-        {/* Details */}
+        {/* Details. A tax exemption has no amount or limit, only a customer and a reason. */}
+        {request.actionType === "tax_exempt" ? (
+          <p className="border-b border-zinc-100 px-5 py-3 text-base text-zinc-800">{request.details}</p>
+        ) : (
+        <>
         <div className="border-b border-zinc-100 px-5 py-3">
           <div className="flex justify-between text-sm">
             <span className="text-zinc-500">Amount</span>
@@ -178,6 +183,9 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
             ))}
           </select>
         </div>
+
+        </>
+        )}
 
         {/* PIN entry */}
         <div className="px-5 py-4">
