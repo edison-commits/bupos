@@ -12,6 +12,7 @@ import "server-only";
  */
 import { randomUUID } from "@/lib/uuid";
 import { hashPin } from "@/lib/auth/crypto";
+import { refreshItemStatistics } from "@/lib/catalog/item-statistics";
 import { orgQuery, orgTx } from "@/lib/supabase-rest";
 import { PRACTICE_MANAGER_PIN, PRACTICE_RECEIPT_MARK } from "./constants";
 
@@ -99,6 +100,11 @@ export async function createPracticeCompany(input: {
 
   const client = await orgTx(realOrgId);
   try {
+    // Postgres knows nothing yet about rows copied in this transaction, so it
+    // expects one row and compares every item with every other. With a full
+    // catalog that ran past the 30-second statement limit.
+    await client.query(`SET LOCAL enable_nestloop = off`);
+
     // Locks the real company's row, so two managers can't set up at once.
     const { rows: realRows } = await client.query(
       // check-pool-org-filter: scoped-by-organization-primary-key
@@ -345,6 +351,7 @@ export async function createPracticeCompany(input: {
     );
 
     await client.query("COMMIT");
+    await refreshItemStatistics(client);
     return { ok: true, practiceOrgId, retiredOrgIds };
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});

@@ -11,6 +11,8 @@ import { randomUUID } from '@/lib/uuid';
 import { validateBody, productCreateSchema, productUpdateSchema, productDeleteSchema, productImportSchema } from '@/lib/validation/schemas';
 import { resolveSizeFields } from '@/lib/catalog/variant-size';
 import { barcodeKey } from '@/lib/catalog/barcode';
+import { IMPORT_GRANT_MS, checkImportGrant, mintImportGrant } from '@/lib/auth/import-grant';
+import { refreshItemStatistics } from '@/lib/catalog/item-statistics';
 import { MAX_CATALOG_ITEMS } from '@/lib/catalog/product-csv';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 
@@ -1058,19 +1060,34 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         );
       }
 
-      const { requireStepUp } = await import('@/lib/auth/step-up');
-      const stepUp = await requireStepUp({
-        actorId: employee.id,
-        orgId,
-        actorPassword: (body as { actorPassword?: string })?.actorPassword,
-        bucketKey: 'variant-price-stepup',
+      const iv = validateBody(productImportSchema, {
+        action: 'import', rows: body.rows, rows_after: body.rows_after, import_grant: body.import_grant,
       });
-      if (!stepUp.ok) {
-        return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
-      }
-
-      const iv = validateBody(productImportSchema, { action: 'import', rows: body.rows, rows_after: body.rows_after });
       if (!iv.success) return NextResponse.json({ error: iv.error }, { status: 400 });
+
+      // A large file takes more requests than the password check allows tries.
+      // The first request checks the password; its answer carries a grant for
+      // the rest of that file, for this person's session and location only.
+      const rowsAfter = iv.data.rows_after ?? 0;
+      const grantFor = { orgId, employeeId: employee.id, sessionId: ctx.session.id, locationId: locationId ?? '' };
+      let grantExpiresAt = iv.data.import_grant
+        ? await checkImportGrant(iv.data.import_grant, grantFor, iv.data.rows.length + rowsAfter)
+        : null;
+      if (!grantExpiresAt) {
+        const { requireStepUp } = await import('@/lib/auth/step-up');
+        const stepUp = await requireStepUp({
+          actorId: employee.id,
+          orgId,
+          actorPassword: (body as { actorPassword?: string })?.actorPassword,
+          bucketKey: 'variant-price-stepup',
+        });
+        if (!stepUp.ok) {
+          return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
+        }
+        grantExpiresAt = Date.now() + IMPORT_GRANT_MS;
+      }
+      // Made before anything is saved, so a failure here loses nothing.
+      const importGrant = rowsAfter > 0 ? await mintImportGrant(grantFor, rowsAfter, grantExpiresAt) : undefined;
       const rows = iv.data.rows;
 
       // Stock belongs to a location. Refuse rather than import a catalog whose
@@ -1109,19 +1126,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       // import can't resurrect a deleted product by adding active variants to
       // it. A row with that name creates a fresh product instead.
       const existingResult = await client.query(
-        `SELECT id, name, category_id FROM products WHERE organization_id = $1 AND is_active = true`,
+        `SELECT id, name, slug, is_active FROM products WHERE organization_id = $1`,
         [orgId]
       );
-      const productsByName = new Map<string, string>(existingResult.rows.map((r: { id: string; name: string }) => [r.name.toLowerCase(), r.id]));
+      const existingProducts = existingResult.rows as { id: string; name: string; slug: string; is_active: boolean }[];
+      const productsByName = new Map(existingProducts.filter((p) => p.is_active).map((p) => [p.name.toLowerCase(), p.id]));
 
       // Slugs are unique per org INCLUDING deleted products, and distinct names
       // can share one ("Polo - Navy" / "Polo Navy"), so pick free ones here
       // instead of letting one collision fail the whole file.
-      const productSlugResult = await client.query(
-        `SELECT slug FROM products WHERE organization_id = $1`,
-        [orgId]
-      );
-      const productSlugs = new Set<string>(productSlugResult.rows.map((r: { slug: string }) => r.slug));
+      const productSlugs = new Set(existingProducts.map((p) => p.slug));
       const freeSlug = (name: string, taken: Set<string>) => {
         const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'item';
         let slug = base;
@@ -1197,9 +1211,8 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       });
 
       const created = newVariants.length;
-      // Every register loads the whole catalog, so one that is too large would
-      // stop the live register from opening.
-      const catalogAfter = catalogItems + newVariants.filter((v) => v.isActive).length + (iv.data.rows_after ?? 0);
+      // Checked against the whole file before any of it is saved.
+      const catalogAfter = catalogItems + newVariants.filter((v) => v.isActive).length + rowsAfter;
       if (created > 0 && catalogAfter > MAX_CATALOG_ITEMS) {
         await client.query('ROLLBACK');
         return NextResponse.json(
@@ -1315,9 +1328,10 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       );
 
       await client.query('COMMIT');
+      if (created > 0) await refreshItemStatistics(client);
       invalidateProductsCache(orgId);
       invalidateVariantsCache(orgId);
-      return NextResponse.json({ created, skipped, total: rows.length, stock_units: stockUnits, location_name: locationName, results });
+      return NextResponse.json({ created, skipped, total: rows.length, stock_units: stockUnits, location_name: locationName, import_grant: importGrant, results });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
