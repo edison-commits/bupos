@@ -56,11 +56,11 @@ jobs:
       # ua-parser-js class of attack) would flip the signature and
       # fail here. Run AFTER `npm ci` so node_modules exists.
       #
-      # Tolerated failure modes: if the registry is unreachable during
-      # CI (rare), the step fails safely without a false green. Retry
-      # the workflow if it's transient.
+      # npm sometimes can't look up its signing keys. The script tries
+      # only that again; a bad signature, or a lookup that keeps failing,
+      # still fails the step without a false green.
       - name: npm audit signatures (supply-chain)
-        run: npm audit signatures
+        run: node scripts/audit-signatures.mjs
 
       # R44-LOW / R45-LOW: CVE-level audit wired and now BLOCKING.
       # Blocks on high/critical known vulnerabilities. `--omit=dev`
