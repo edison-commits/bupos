@@ -11,6 +11,7 @@ import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
+import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
 import { useRouter } from "next/navigation";
@@ -1318,7 +1319,7 @@ export function usePOSTerminal({
         const committedChange = typeof result.changeDue === "number"
           ? result.changeDue
           : Math.max(0, Number((cashTendered - cashPortion).toFixed(2)));
-        setReceipt({
+        const committedReceipt: ReceiptData = {
           transactionId: result.transactionId,
           cart: { ...cart },
           totals: { ...totals, grandTotal: committedTotal },
@@ -1327,7 +1328,8 @@ export function usePOSTerminal({
           timestamp: new Date().toISOString(),
           loyaltyPointsEarned: result.loyaltyPointsEarned ?? 0,
           loyaltyPointsRedeemed: result.loyaltyPointsRedeemed ?? 0,
-        });
+        };
+        setReceipt(committedReceipt);
         // OFF-2 (t_c83bcb8d): cache the server-committed sale for the offline
         // return desk — the receipt the register JUST issued, verbatim (server
         // grandTotal / tender truth), keyed by the server transaction id.
@@ -1344,6 +1346,10 @@ export function usePOSTerminal({
             quantity: i.quantity,
             unitPrice: i.overridePrice ?? i.unitPrice,
           })),
+          // The full receipt, so this register can reprint it while offline.
+          printable: printableFromRegister(committedReceipt, {
+            storeName, locationName: location.name, receiptHeader, receiptFooter, cashierName: employee.displayName,
+          }),
         }).catch(() => undefined);
         // Post-commit: clear the cart (the receipt carries its own snapshot),
         // so returning to selling never shows a sold cart.
@@ -1455,7 +1461,7 @@ export function usePOSTerminal({
       checkoutInFlightRef.current = false;
       setProcessing(false);
     }
-  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
+  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor, storeName, location.name, receiptHeader, receiptFooter]);
 
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display
