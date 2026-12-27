@@ -5,7 +5,25 @@ import { VirtualNumpad } from "@/components/ui/virtual-numpad";
 import { VirtualKeyboard } from "@/components/ui/virtual-keyboard";
 import { formatCurrency } from "@/lib/format";
 
-export type PayDirection = "pay_in" | "pay_out";
+export type PayDirection = "pay_in" | "pay_out" | "drop";
+
+export const PAY_LABELS: Record<PayDirection, string> = {
+  pay_in: "Cash in",
+  pay_out: "Cash out",
+  drop: "Cash drop",
+};
+
+const DESCRIPTIONS: Record<PayDirection, string> = {
+  pay_in: "Add cash to the drawer (e.g. change replenishment).",
+  pay_out: "Remove cash from the drawer (e.g. bank deposit).",
+  drop: "Move extra cash from the drawer to the safe.",
+};
+
+const NOTE_EXAMPLES: Record<PayDirection, string> = {
+  pay_in: "e.g. Added rolls of quarters",
+  pay_out: "e.g. Deposited at Chase branch",
+  drop: "e.g. Envelope number",
+};
 
 interface PayInOutModalProps {
   direction: PayDirection;
@@ -29,6 +47,7 @@ const REASONS: Record<PayDirection, { value: string; label: string }[]> = {
     { value: "petty_cash", label: "Petty cash" },
     { value: "other", label: "Other" },
   ],
+  drop: [{ value: "safe_drop", label: "To the safe" }],
 };
 
 export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOutModalProps) {
@@ -46,10 +65,7 @@ export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOu
 
   const parsedAmount = Number(amount) || 0;
   const isValid = parsedAmount > 0 && reason.length > 0;
-  const title = direction === "pay_in" ? "Cash in" : "Cash out";
-  const description = direction === "pay_in"
-    ? "Add cash to the drawer (e.g. change replenishment)."
-    : "Remove cash from the drawer (e.g. bank deposit).";
+  const title = PAY_LABELS[direction];
 
   // R79-FE-M: Esc closes the modal when not mid-submit.
   useEffect(() => {
@@ -65,7 +81,7 @@ export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOu
       <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl">
         <div className="border-b border-zinc-100 px-6 py-5">
           <h2 className="text-xl font-bold">{title}</h2>
-          <p className="mt-1 text-sm text-zinc-500">{description}</p>
+          <p className="mt-1 text-sm text-zinc-500">{DESCRIPTIONS[direction]}</p>
         </div>
 
         <div className="space-y-4 px-6 py-5">
@@ -80,18 +96,20 @@ export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOu
             </button>
           </label>
 
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-zinc-600">Reason</span>
-            <select
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="rounded-xl border border-zinc-300 px-4 py-3 text-sm"
-            >
-              {REASONS[direction].map((r) => (
-                <option key={r.value} value={r.value}>{r.label}</option>
-              ))}
-            </select>
-          </label>
+          {REASONS[direction].length > 1 && (
+            <label className="grid gap-1">
+              <span className="text-sm font-medium text-zinc-600">Reason</span>
+              <select
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className="rounded-xl border border-zinc-300 px-4 py-3 text-sm"
+              >
+                {REASONS[direction].map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="grid gap-1">
             <span className="text-sm font-medium text-zinc-600">Note (optional)</span>
@@ -101,7 +119,7 @@ export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOu
               className="min-h-16 rounded-xl border border-zinc-300 px-4 py-3 text-sm text-left hover:border-teal-300 transition-colors"
               style={{ color: note ? 'var(--text-primary)' : 'var(--text-secondary)' }}
             >
-              {note || (direction === "pay_in" ? "e.g. Added rolls of quarters" : "e.g. Deposited at Chase branch")}
+              {note || NOTE_EXAMPLES[direction]}
             </button>
           </label>
         </div>

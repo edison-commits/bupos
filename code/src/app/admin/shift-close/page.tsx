@@ -28,6 +28,7 @@ interface ShiftData {
     netSales: number;
     payIns: number;
     payOuts: number;
+    drops: number;
     expectedCash: number;
   };
 }
@@ -278,7 +279,7 @@ export default function ShiftClosePage() {
                 )}
 
                 {/* Pay Ins/Outs */}
-                {(data.report.payIns > 0 || data.report.payOuts > 0) && (
+                {(data.report.payIns > 0 || data.report.payOuts > 0 || data.report.drops > 0) && (
                   <div className="pt-4 border-t border-gray-200">
                     <p className="text-sm font-semibold text-gray-900 mb-3">Adjustments</p>
                     <div className="grid grid-cols-2 gap-3">
@@ -295,6 +296,14 @@ export default function ShiftClosePage() {
                           <p className="text-xs font-medium text-red-700 uppercase tracking-wide">Pay Outs</p>
                           <p className="text-lg font-bold text-red-600 mt-1">
                             -{formatCurrency(data.report.payOuts)}
+                          </p>
+                        </div>
+                      )}
+                      {data.report.drops > 0 && (
+                        <div className="p-3 bg-red-50 rounded-lg border border-red-200">
+                          <p className="text-xs font-medium text-red-700 uppercase tracking-wide">Cash Drops</p>
+                          <p className="text-lg font-bold text-red-600 mt-1">
+                            -{formatCurrency(data.report.drops)}
                           </p>
                         </div>
                       )}

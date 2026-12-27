@@ -265,6 +265,8 @@ interface ZReportData {
   netSales: number;
   payIns: number;
   payOuts: number;
+  /** Cash moved to the safe. */
+  drops: number;
   expectedCash: number;
   openingFloat: number;
 }
@@ -410,6 +412,7 @@ export async function buildZReport(
     netSales: salesAmount - refundsAmount,
     payIns,
     payOuts,
+    drops,
     expectedCash,
     openingFloat,
   };
