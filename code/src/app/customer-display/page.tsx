@@ -34,8 +34,8 @@ export default function CustomerDisplayPage() {
       switch (message.type) {
         case "cart_update":
           if (message.cart) {
-            setCart(message.cart as Cart);
-            const newTotals = computeTotals(message.cart as Cart);
+            setCart(message.cart);
+            const newTotals = computeTotals(message.cart);
             setTotals(newTotals);
             setAppliedPromo(message.appliedPromo ?? null);
             setExchangeCredit(message.exchangeCredit ?? null);
@@ -44,8 +44,8 @@ export default function CustomerDisplayPage() {
           break;
 
         case "payment_started":
-          setCart(message.cart as Cart);
-          setTotals(computeTotals(message.cart as Cart));
+          setCart(message.cart);
+          setTotals(computeTotals(message.cart));
           setAppliedPromo(message.appliedPromo ?? null);
           setExchangeCredit(message.exchangeCredit ?? null);
           setPaymentStatus("processing");
@@ -54,8 +54,8 @@ export default function CustomerDisplayPage() {
         case "receipt":
           // R28-C7 / customer-display polish: receipt screens are driven by
           // the full cart and recomputed totals, never scalar totals.
-          setCart(message.cart as Cart);
-          setTotals(computeTotals(message.cart as Cart));
+          setCart(message.cart);
+          setTotals(computeTotals(message.cart));
           setAppliedPromo(message.appliedPromo ?? null);
           setExchangeCredit(message.exchangeCredit ?? null);
           setPaymentStatus("complete");

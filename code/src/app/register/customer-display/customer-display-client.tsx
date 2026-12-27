@@ -65,7 +65,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
       setPractice(data.practice === true);
       if (data.type === "cart_update") {
         if (data.cart) {
-          const cartData = data.cart as Cart;
+          const cartData = data.cart;
           setCart(cartData);
           setTotals(computeTotals(cartData));
           setCustomerName(cartData.customerName);
@@ -74,7 +74,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
           setPaymentStatus("pending");
         }
       } else if (data.type === "payment_started") {
-        const cartData = data.cart as Cart;
+        const cartData = data.cart;
         setCart(cartData);
         setTotals(computeTotals(cartData));
         setCustomerName(cartData.customerName);
@@ -82,7 +82,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
         setExchangeCredit(data.exchangeCredit ?? null);
         setPaymentStatus("processing");
       } else if (data.type === "receipt") {
-        const cartData = data.cart as Cart;
+        const cartData = data.cart;
         setCart(cartData);
         setTotals(computeTotals(cartData));
         setCustomerName(cartData.customerName);

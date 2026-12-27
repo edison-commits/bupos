@@ -65,7 +65,6 @@ SESSION_SECRET=[64-character hex generated]
 
 ### Authentication
 - `POST /api/auth/pin` — Employee PIN login (SHA3-512 + scrypt key derivation)
-- Demo PINs: `1111` (owner), `2222` (manager), `3333` (cashier)
 - JWT session management with role claims
 
 ### Transactions
