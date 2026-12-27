@@ -4,9 +4,10 @@ import { base64urlDecode, base64urlEncode, constantTimeEq, getTokenSecret, hmacS
 /**
  * Lets one password check cover a product file that takes several requests.
  *
- * The grant names the company, person, session and location it was given to,
- * how many rows of the file are still to come, and when it ends. It is only
- * accepted beside that live session, and only for that many rows or fewer.
+ * The grant names the company, person, session, location and action it was
+ * given to, how many rows of the file are still to come, and when it ends. It
+ * is only accepted beside that live session, and only for that many rows or
+ * fewer.
  * Each answer carries a smaller one with the same end time.
  */
 export const IMPORT_GRANT_MS = 10 * 60_000;
@@ -17,10 +18,12 @@ export interface ImportGrantHolder {
   employeeId: string;
   sessionId: string;
   locationId: string;
+  /** What the password was given for, so one job's grant can't start another. */
+  action: "import" | "update";
 }
 
 const sign = (payload: string) => hmacSha256(getTokenSecret(), SCOPE + payload);
-const holderKey = (h: ImportGrantHolder) => [h.orgId, h.employeeId, h.sessionId, h.locationId].join("|");
+const holderKey = (h: ImportGrantHolder) => [h.orgId, h.employeeId, h.sessionId, h.locationId, h.action].join("|");
 
 export async function mintImportGrant(holder: ImportGrantHolder, rowsLeft: number, expiresAt: number): Promise<string> {
   const payload = `${holderKey(holder)}|${rowsLeft}|${expiresAt}`;

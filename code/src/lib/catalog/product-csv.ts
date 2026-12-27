@@ -31,10 +31,10 @@ export interface ProductImportRow {
   is_active?: string;
 }
 
-type Field = Exclude<keyof ProductImportRow, "row_number">;
+export type Field = Exclude<keyof ProductImportRow, "row_number">;
 
 /** Accepted headers per field, best match first. Compared without case, spaces or punctuation. */
-const HEADER_ALIASES: Record<Field, string[]> = {
+export const HEADER_ALIASES: Record<Field, string[]> = {
   name: ["name", "productname", "product", "itemname" /* QB POS */],
   sku: ["sku", "variantsku", "itemnumber" /* QB POS guess */],
   price: ["price", "regularprice" /* QB POS */],
@@ -54,9 +54,9 @@ const HEADER_ALIASES: Record<Field, string[]> = {
 };
 
 const REQUIRED: Field[] = ["name", "sku", "price"];
-const MAX_TEXT = 200;
+export const MAX_TEXT = 200;
 const MAX_DESCRIPTION = 2000;
-const MAX_MONEY = 1_000_000;
+export const MAX_MONEY = 1_000_000;
 export const MAX_IMPORT_STOCK = 100_000;
 /**
  * Most items a store may have on sale, as a safety stop. The import, the
@@ -136,6 +136,27 @@ const pantsSize = (raw: string) => raw.replace(/^([2-8]\d)[ /](28|30|32|34)$/, "
 
 const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Finds each field's column. `columns` holds the file's own header text. */
+export function matchColumns<F extends string>(headers: string[], aliases: Record<F, string[]>) {
+  const normalized = headers.map(normalizeHeader);
+  const index: Partial<Record<F, number>> = {};
+  const columns: Partial<Record<F, string>> = {};
+  for (const field of Object.keys(aliases) as F[]) {
+    for (const alias of aliases[field]) {
+      const i = normalized.indexOf(alias);
+      if (i !== -1) { index[field] = i; columns[field] = headers[i]; break; }
+    }
+  }
+  const used = new Set<unknown>(Object.values(index));
+  return { index, columns, ignoredColumns: headers.filter((h, i) => h !== "" && !used.has(i)) };
+}
+
+/** The app's own CSV export prefixes formula-looking cells with ' (see csv-sanitize). */
+export const cellText = (raw: string | undefined) => (raw ?? "").replace(/^'(?=[=+\-@])/, "");
+
+/** Excel rewrites long barcodes as 8.1E+11, which loses digits for good. */
+export const isShortenedBarcode = (code: string) => /^\d(\.\d+)?E\+?\d+$/i.test(code);
+
 export function parseProductCsv(text: string): ParsedProductCsv {
   const out: ParsedProductCsv = {
     error: null, rows: [], problems: [], warnings: [], columns: {}, ignoredColumns: [], stockUnits: 0,
@@ -153,16 +174,9 @@ export function parseProductCsv(text: string): ParsedProductCsv {
   }
 
   const headers = records[0].cells;
-  const normalized = headers.map(normalizeHeader);
-  const index: Partial<Record<Field, number>> = {};
-  for (const field of Object.keys(HEADER_ALIASES) as Field[]) {
-    for (const alias of HEADER_ALIASES[field]) {
-      const i = normalized.indexOf(alias);
-      if (i !== -1) { index[field] = i; out.columns[field] = headers[i]; break; }
-    }
-  }
-  const used = new Set(Object.values(index));
-  out.ignoredColumns = headers.filter((h, i) => h !== "" && !used.has(i));
+  const { index, columns, ignoredColumns } = matchColumns(headers, HEADER_ALIASES);
+  out.columns = columns;
+  out.ignoredColumns = ignoredColumns;
 
   const missing = REQUIRED.filter((f) => index[f] === undefined);
   if (missing.length > 0) {
@@ -177,8 +191,7 @@ export function parseProductCsv(text: string): ParsedProductCsv {
   let negativeStock = 0;
   let blankStock = 0;
   for (const { line, cells } of records.slice(1)) {
-    // The app's own CSV export prefixes formula-looking cells with ' (see csv-sanitize).
-    const get = (f: Field) => (index[f] === undefined ? "" : (cells[index[f]!] ?? "").replace(/^'(?=[=+\-@])/, ""));
+    const get = (f: Field) => (index[f] === undefined ? "" : cellText(cells[index[f]!]));
     const name = get("name");
     const reject = (message: string) => out.problems.push({ row: line, name: name || "(no name)", message });
 
@@ -205,8 +218,7 @@ export function parseProductCsv(text: string): ParsedProductCsv {
       reject(`Cost "${rawCost}" is not a valid amount`); continue;
     }
 
-    // Excel rewrites long barcodes as 8.1E+11, which loses digits for good.
-    if (/^\d(\.\d+)?E\+?\d+$/i.test(text.barcode!)) {
+    if (isShortenedBarcode(text.barcode!)) {
       reject(`Barcode "${text.barcode}" was shortened by Excel. Format that column as a number with no decimals and save again`);
       continue;
     }
@@ -252,9 +264,9 @@ export function parseProductCsv(text: string): ParsedProductCsv {
  */
 export const MAX_IMPORT_ROWS = 5000;
 const MAX_BATCH_BYTES = 1_500_000;
-export function batchRows(rows: ProductImportRow[]): ProductImportRow[][] {
+export function batchRows<Row>(rows: Row[]): Row[][] {
   const encoder = new TextEncoder();
-  const batches: ProductImportRow[][] = [];
+  const batches: Row[][] = [];
   let bytes = 0;
   for (const row of rows) {
     const size = encoder.encode(JSON.stringify(row)).length + 1;
