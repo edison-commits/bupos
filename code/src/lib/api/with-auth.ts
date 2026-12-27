@@ -4,6 +4,7 @@ import { getAdminSession, getRegisterSession } from "@/lib/auth/session";
 import type { PermissionKey } from "@/lib/domain/types";
 import { hasPermission } from "@/lib/domain/permissions";
 import { safeErr } from "@/lib/logging/safe-err";
+import { PRACTICE_HEADER } from "@/lib/practice/constants";
 
 /**
  * R25-ops-H-1: correlate Worker logs with user reports.
@@ -405,9 +406,14 @@ export function withDualAuth(
       ? !!(jar.get(REGISTER_COOKIE)?.value ?? jar.get(OLD_REGISTER_COOKIE)?.value)
       : true;
 
+    // Practice mode: use the register session and nothing else. The admin
+    // session on the same computer belongs to the REAL company and would win
+    // below. The header can only narrow what a caller reaches.
+    const practiceCall = req.headers.get(PRACTICE_HEADER) === "1";
+
     let adminCtx = null;
     let registerCtx = null;
-    if (hasAdminCookie) {
+    if (hasAdminCookie && !practiceCall) {
       adminCtx = await getAdminSession();
     }
     if (!adminCtx?.session && hasRegisterCookie) {
@@ -415,6 +421,15 @@ export function withDualAuth(
     }
     const ctx = adminCtx?.session && adminCtx?.employee ? adminCtx : null;
     const regCtx = registerCtx?.employee ? registerCtx : null;
+
+    if (practiceCall && regCtx) {
+      const { isPracticeOrganization } = await import("@/lib/practice/practice-company");
+      if (!(await isPracticeOrganization(regCtx.employee.organizationId))) {
+        const r = NextResponse.json({ error: "This register is no longer in practice mode. Reload the page." }, { status: 403 });
+        r.headers.set("x-request-id", reqId);
+        return r;
+      }
+    }
 
     if (!ctx && !regCtx) {
       const r = NextResponse.json({ error: "Unauthorized" }, { status: 401 });

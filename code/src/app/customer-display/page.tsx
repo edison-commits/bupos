@@ -12,6 +12,7 @@ export default function CustomerDisplayPage() {
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [exchangeCredit, setExchangeCredit] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"pending" | "processing" | "complete">("pending");
+  const [practice, setPractice] = useState(false);
 
   useEffect(() => {
     const channel = new BroadcastChannel("basicuniformpos_customer_display");
@@ -28,6 +29,7 @@ export default function CustomerDisplayPage() {
         return;
       }
       const message = parsed.data;
+      setPractice(message.practice === true);
 
       switch (message.type) {
         case "cart_update":
@@ -98,6 +100,7 @@ export default function CustomerDisplayPage() {
       appliedPromo={appliedPromo}
       exchangeCredit={exchangeCredit}
       paymentStatus={paymentStatus}
+      practice={practice}
     />
   );
 }
