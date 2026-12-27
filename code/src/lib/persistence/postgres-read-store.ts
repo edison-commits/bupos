@@ -338,7 +338,7 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
   }));
   const payInOuts = parseArray<Record<string, unknown>>(row.pay_in_outs).map((r) => ({
     id: r.id as string, shiftId: r.shift_id as string, locationId: r.location_id as string,
-    employeeId: r.employee_id as string, direction: r.direction as 'pay_in' | 'pay_out',
+    employeeId: r.employee_id as string, direction: r.direction as 'pay_in' | 'pay_out' | 'drop',
     amount: Number(r.amount), reason: (r.reason as string) ?? '',
     note: (r.note as string) ?? undefined, createdAt: String(r.created_at),
   }));

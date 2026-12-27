@@ -46,6 +46,7 @@ const ROLE_LABEL: Record<string, string> = {
 const DRAWER_ITEMS: { request: DrawerRequest; label: string; needsDrawer: boolean }[] = [
   { request: 'pay_in', label: 'Cash in', needsDrawer: true },
   { request: 'pay_out', label: 'Cash out', needsDrawer: true },
+  { request: 'drop', label: 'Cash drop to safe', needsDrawer: true },
   { request: 'close', label: 'Count and close drawer', needsDrawer: true },
   { request: 'switch', label: 'Switch cashier', needsDrawer: false },
 ];

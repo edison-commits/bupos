@@ -47,6 +47,7 @@ export type AuditEventKind =
   | "shift_closed"
   | "pay_in"
   | "pay_out"
+  | "cash_drop"
   | "register_session_started"
   | "register_session_ended"
   | "transaction_placeholder"
@@ -522,7 +523,8 @@ export interface PayInOutRecord {
   shiftId: EntityId;
   locationId: EntityId;
   employeeId: EntityId;
-  direction: "pay_in" | "pay_out";
+  /** `drop` is cash moved from the drawer to the safe during a shift. */
+  direction: "pay_in" | "pay_out" | "drop";
   amount: number;
   reason: string;
   note?: string;
