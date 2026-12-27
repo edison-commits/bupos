@@ -331,12 +331,7 @@ function ReceiptScreen({ storeName, totals, customerName, customerSignupUrl }: R
           </p>
         </div>
 
-        {customerSignupUrl && (
-          <div className="rounded-3xl border p-4" style={{ borderColor: "var(--cd-glass-line)", background: "var(--cd-glass-bg)" }}>
-            <p className="mb-3 text-lg font-bold">Save your sizes for next time</p>
-            <CustomerSignupQr url={customerSignupUrl} />
-          </div>
-        )}
+        {customerSignupUrl && <CustomerSignupQr url={customerSignupUrl} />}
       </div>
     </div>
   );

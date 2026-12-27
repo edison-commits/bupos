@@ -56,7 +56,7 @@ describe("customer display payment status integration", () => {
     expect(page).toContain('setPaymentStatus("complete")');
     expect(component).toContain('paymentStatus?: "pending" | "processing" | "complete"');
     expect(component).toContain("Receipt sent");
-    expect(component).toContain("Save your sizes for next time");
+    expect(read("src/components/register/customer-signup-qr.tsx")).toContain("Save your sizes for next time");
     expect(component).toContain("CustomerSignupQr");
   });
 
