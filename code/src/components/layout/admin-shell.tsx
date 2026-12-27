@@ -82,6 +82,9 @@ function UserCard({ adminName, adminRole }: { adminName: string; adminRole: stri
     <div className="border-t px-3 py-3" style={{ borderColor: "var(--border-subtle)" }}>
       <p className="truncate text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{adminName}</p>
       <p className="text-xs capitalize" style={{ color: "var(--text-secondary)" }}>{adminRole}</p>
+      <Link href="/admin/account" className="mt-1 inline-block text-xs font-medium underline-offset-2 hover:underline" style={{ color: "var(--text-primary)" }}>
+        Change password
+      </Link>
       <form action={adminLogoutAction} className="mt-2">
         <button
           className="w-full rounded-md px-3 py-1.5 text-xs font-medium transition-colors"

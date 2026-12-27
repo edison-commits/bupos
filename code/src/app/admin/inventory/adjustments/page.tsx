@@ -52,6 +52,7 @@ interface AdjustmentResponse {
 const REASON_OPTIONS = [
   { value: '', label: 'All reasons' },
   { value: 'manual_adjustment', label: 'Manual adjustment' },
+  { value: 'opening_stock', label: 'Opening stock (import)' },
   { value: 'received', label: 'Receiving' },
   { value: 'stocktake_adjustment', label: 'Stocktake' },
   { value: 'transfer_out', label: 'Transfer out' },

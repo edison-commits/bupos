@@ -286,7 +286,9 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
                   type="submit"
                   data-testid="clock-in-name"
                   data-role={e.role}
-                  disabled={submitting}
+                  // Until the device id is read, a tap would post an empty one,
+                  // and the register would not find its own open drawer.
+                  disabled={submitting || !deviceId}
                   className="touch-button w-full rounded-2xl border border-zinc-200 bg-white px-5 py-5 text-left shadow-sm transition hover:border-[var(--surface-accent)] hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="block text-lg font-semibold">{e.name}</span>

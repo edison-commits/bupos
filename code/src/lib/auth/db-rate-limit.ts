@@ -60,3 +60,9 @@ export async function checkDbRateLimit(
     return { allowed: true, attempts: 0, retryAfterMs: 0 };
   }
 }
+
+/** Forget a DB bucket. */
+export async function clearDbRateLimit(bucketKey: string): Promise<void> {
+  const pool = await getPool();
+  await pool.query(`DELETE FROM rate_limit_buckets WHERE bucket_key = $1`, [bucketKey]);
+}
