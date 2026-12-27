@@ -1,5 +1,6 @@
 import { orgQuery, orgTx } from '@/lib/supabase-rest';
 import { NextResponse } from 'next/server';
+import { barcodeForms } from '@/lib/catalog/barcode';
 import { withDualAuth, withAdminAuth } from '@/lib/api/with-auth';
 import { randomUUID } from '@/lib/uuid';
 import { z } from 'zod';
@@ -57,9 +58,9 @@ export const GET = withDualAuth("catalog.manage", async (request, ctx) => {
         AND il.organization_id = $1
        WHERE pv.organization_id = $1
          AND pv.is_active = true
-         AND (pv.sku = $2 OR pv.barcode = $2)
+         AND (pv.sku = $2 OR pv.barcode = ANY($4::text[]))
        LIMIT 1`,
-      [orgId, normalizedCode, locationId]
+      [orgId, normalizedCode, locationId, barcodeForms(normalizedCode)]
     )
 
     if (rows.length === 0) {

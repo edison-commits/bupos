@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatCurrency } from "@/lib/format";
 import { useEscapeClose } from "@/lib/hooks/use-escape-close";
 import {
-  describeOutcome, parseProductCsv,
+  describeOutcome, MAX_CATALOG_ITEMS, parseProductCsv,
   type ImportOutcome, type ImportProblem, type ParsedProductCsv, type ProductImportRow,
 } from "@/lib/catalog/product-csv";
 
@@ -41,6 +41,7 @@ export function ProductImportModal({
   const [dragOver, setDragOver] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedProductCsv | null>(null);
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Covers the password prompt as well as the request, so Escape on the
@@ -55,6 +56,7 @@ export function ProductImportModal({
     if (locked) return;
     setError(null);
     setParsed(null);
+    setInStockOnly(false);
     setOutcome(null);
     setFileName(file.name);
     if (!/\.csv$/i.test(file.name)) {
@@ -92,7 +94,11 @@ export function ProductImportModal({
   };
 
   const summary = outcome && parsed ? describeOutcome(outcome, parsed.problems.length) : null;
-  const pending = outcome ? outcome.remaining : (parsed?.error ? [] : parsed?.rows ?? []);
+  const readable = parsed && !parsed.error ? parsed.rows : [];
+  const inStock = readable.filter((r) => (r.stock ?? 0) > 0);
+  const chosen = inStockOnly ? inStock : readable;
+  const pending = outcome ? outcome.remaining : chosen;
+  const tooMany = !outcome && chosen.length > MAX_CATALOG_ITEMS;
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="csv-import-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -150,8 +156,19 @@ export function ProductImportModal({
           {parsed && !parsed.error && !outcome && (
             <>
               <p className="text-sm font-semibold text-gray-700">
-                {parsed.rows.length.toLocaleString("en-US")} {parsed.rows.length === 1 ? "item" : "items"} ready to import, {parsed.stockUnits.toLocaleString("en-US")} in stock
+                {chosen.length.toLocaleString("en-US")} {chosen.length === 1 ? "item" : "items"} ready to import, {parsed.stockUnits.toLocaleString("en-US")} in stock
               </p>
+              {parsed.columns.stock && inStock.length < readable.length && (
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={inStockOnly} disabled={locked} onChange={(e) => setInStockOnly(e.target.checked)} />
+                  Only items in stock ({inStock.length.toLocaleString("en-US")} of {readable.length.toLocaleString("en-US")})
+                </label>
+              )}
+              {tooMany && (
+                <p role="alert" className={`rounded-xl border px-4 py-3 text-sm ${TONE.error}`}>
+                  The register can handle {MAX_CATALOG_ITEMS.toLocaleString("en-US")} items. Leave out items you no longer sell, then try again.
+                </p>
+              )}
               {parsed.warnings.map((w) => (
                 <p key={w} className={`rounded-xl border px-4 py-3 text-sm ${TONE.warning}`}>{w}</p>
               ))}
@@ -165,10 +182,10 @@ export function ProductImportModal({
                   <p className="mt-1"><span className="font-semibold">Columns not used:</span> {parsed.ignoredColumns.join(", ")}</p>
                 )}
               </div>
-              {parsed.rows.length > 0 && (
+              {chosen.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border border-gray-200">
                   <table className="w-full text-xs">
-                    <caption className="px-3 py-2 text-left font-semibold text-gray-700">First {Math.min(5, parsed.rows.length)} items</caption>
+                    <caption className="px-3 py-2 text-left font-semibold text-gray-700">First {Math.min(5, chosen.length)} items</caption>
                     <thead>
                       <tr className="bg-gray-50 text-left text-gray-600">
                         {["Name", "SKU", "Category", "Size", "Color", "Barcode"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}
@@ -177,7 +194,7 @@ export function ProductImportModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {parsed.rows.slice(0, 5).map((r) => (
+                      {chosen.slice(0, 5).map((r) => (
                         <tr key={r.row_number} className="border-t border-gray-100 text-gray-700">
                           {[r.name, r.sku, r.category, r.size, r.color, r.barcode].map((v, i) => <td key={i} className="px-3 py-2">{v ?? ""}</td>)}
                           <td className="px-3 py-2 text-right">{formatCurrency(r.price)}</td>
@@ -209,7 +226,7 @@ export function ProductImportModal({
           {(!outcome || outcome.remaining.length > 0) && (
             <button
               onClick={() => void submit(pending)}
-              disabled={locked || pending.length === 0}
+              disabled={locked || tooMany || pending.length === 0}
               className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {saving ? "Importing..." : outcome ? `Continue with ${pending.length} left` : "Import Products"}

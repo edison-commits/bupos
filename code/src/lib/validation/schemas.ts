@@ -286,6 +286,9 @@ export const productImportSchema = z.object({
   // step-up attempts allowed per 5 minutes, so a store's catalog has to fit
   // in very few requests. The importer splits larger files (batchRows).
   rows: z.array(csvImportRowSchema).min(1).max(MAX_IMPORT_ROWS),
+  // Rows of the same file still to come after this request, so a file that is
+  // too large is refused before any of it is saved.
+  rows_after: z.number().int().nonnegative().max(1_000_000).optional(),
 });
 
 export const productDeleteSchema = z.object({
