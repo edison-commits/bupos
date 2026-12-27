@@ -129,7 +129,7 @@ function toInventory(r: Record<string, unknown>): InventoryLevel {
   };
 }
 function toCustomer(r: Record<string, unknown>): Customer {
-  return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, email: (r.email as string) ?? undefined, phone: (r.phone as string) ?? undefined, loyaltyPoints: Number(r.loyalty_points ?? 0), totalSpend: Number(r.total_spend ?? 0), visitCount: Number(r.visit_count ?? 0), storeCreditBalance: Number(r.store_credit_balance ?? 0), isActive: r.is_active as boolean, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
+  return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, email: (r.email as string) ?? undefined, phone: (r.phone as string) ?? undefined, loyaltyPoints: Number(r.loyalty_points ?? 0), totalSpend: Number(r.total_spend ?? 0), visitCount: Number(r.visit_count ?? 0), storeCreditBalance: Number(r.store_credit_balance ?? 0), taxExempt: r.tax_exempt === true, isActive: r.is_active as boolean, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 function toCustomerPreference(r: Record<string, unknown>): CustomerPreference {
   return { id: r.id as string, organizationId: r.organization_id as string, customerId: r.customer_id as string, category: r.category as string, sizeLabel: (r.size_label as string) ?? undefined, fitPreference: (r.fit_preference as string) ?? undefined, preferredColors: (r.preferred_colors as string[]) ?? [], preferredBrands: (r.preferred_brands as string[]) ?? [], styleNotes: (r.style_notes as string) ?? undefined, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };

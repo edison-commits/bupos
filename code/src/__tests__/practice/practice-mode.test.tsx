@@ -22,6 +22,7 @@ vi.mock("@/app/register/practice-action", () => ({ leavePracticeAction: async ()
 
 beforeEach(() => {
   vi.stubGlobal("window", { dispatchEvent: () => true });
+  vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.stubGlobal("indexedDB", new IDBFactory());
 });
 afterEach(() => {
@@ -117,19 +118,20 @@ describe("what people see", () => {
   it("receipt is marked in practice and only in practice", async () => {
     const { ReceiptStub } = await import("@/components/register/receipt-stub");
     const props = {
-      receipt: {
-        transactionId: "11111111-1111-4111-8111-111111111111",
-        timestamp: new Date().toISOString(),
-        totals: { subtotal: 1, modifiersTotal: 0, discountTotal: 0, taxTotal: 0, grandTotal: 1, itemCount: 1 },
-        tenders: [{ type: "cash", amount: 1 }],
-        changeDue: 0,
+      receipt: { transactionId: "11111111-1111-4111-8111-111111111111" },
+      printable: {
+        transactionId: "11111111-1111-4111-8111-111111111111", saleNumber: "11111111", kind: "sale", reprint: false,
+        storeName: "Real Store", locationName: "Main", cashierName: "Practice Cashier 1", timestamp: new Date().toISOString(),
+        lines: [], subtotal: 1, discountTotal: 0, taxTotal: 0, grandTotal: 1, tenders: [{ type: "cash", amount: 1 }], changeDue: 0,
       },
-      employeeName: "Practice Cashier 1",
-      locationName: "Main",
+      printer: { settings: {}, busy: false, notice: null },
       onNewSale: () => {},
     } as unknown as React.ComponentProps<typeof ReceiptStub>;
     expect(renderToStaticMarkup(<ReceiptStub {...props} practice />)).toContain(PRACTICE_RECEIPT_MARK);
     expect(renderToStaticMarkup(<ReceiptStub {...props} />)).not.toContain("PRACTICE");
+    // The drawer under a practicing register holds the store's real cash.
+    expect(renderToStaticMarkup(<ReceiptStub {...props} practice />)).not.toContain("receipt-open-drawer");
+    expect(renderToStaticMarkup(<ReceiptStub {...props} />)).toContain("receipt-open-drawer");
   });
 
   it("customer screen accepts the practice mark and shows it without the sign-up code", async () => {

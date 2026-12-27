@@ -43,7 +43,7 @@ export interface ReturnDeskProps {
   /** The current sale cart — the exchange side. */
   cartItems: CartLineItem[];
   cartTotals: CartTotals;
-  /** False when the cart carries discounts/promos (exchange v1 refuses those). */
+  /** False when the cart carries discounts or promos, or the customer is tax-exempt (exchange v1 refuses those). */
   cartExchangeable: boolean;
   onCommitted: (result: Extract<ReturnCommitResult, { ok: true }>, exchanged: boolean) => void;
 }
@@ -451,7 +451,7 @@ export function ReturnDesk({
                   {cartItems.length > 0
                     ? `(${cartItems.length} item${cartItems.length > 1 ? "s" : ""}, ${formatCurrency(exchangeSaleTotal)})`
                     : "(ring the new items on the sale first)"}
-                  {!cartExchangeable && " — clear discounts/promos to exchange"}
+                  {!cartExchangeable && " — clear discounts, promos or a tax-exempt customer to exchange"}
                 </span>
               </label>
             </div>

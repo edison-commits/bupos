@@ -154,7 +154,8 @@ export function RoleLanding({
         )}
       </section>
 
-      {isManagerUp ? (
+      {/* Notes about unbuilt screens: never under a live sale. */}
+      {isManagerUp && !sell ? (
         <section className="bp-landing__extras" data-testid="role-extras">
           <h2 className="bp-landing__extras-title">Manager desk</h2>
           <p className="bp-landing__panel-sub">

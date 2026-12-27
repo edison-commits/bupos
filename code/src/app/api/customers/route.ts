@@ -114,7 +114,7 @@ export const GET = withAdminAuth('employee.manage', async (request, ctx) => {
       const [customerRes, transactionsRes, statsRes, preferencesRes] = await Promise.all([
         orgQuery(
           orgId,
-          `SELECT id, first_name, last_name, email, phone, address, notes, loyalty_points, total_spend, visit_count, store_credit_balance, is_active, created_at, updated_at FROM customers WHERE id = $1 AND organization_id = $2`,
+          `SELECT id, first_name, last_name, email, phone, address, notes, loyalty_points, total_spend, visit_count, store_credit_balance, tax_exempt, is_active, created_at, updated_at FROM customers WHERE id = $1 AND organization_id = $2`,
           [id, orgId]
         ),
         orgQuery(
@@ -195,7 +195,7 @@ export const GET = withAdminAuth('employee.manage', async (request, ctx) => {
       orgId,
       `SELECT c.id, c.first_name, c.last_name, c.email, c.phone, c.address,
         c.loyalty_points, c.total_spend, c.visit_count, c.store_credit_balance,
-        c.is_active, c.created_at, c.updated_at
+        c.tax_exempt, c.is_active, c.created_at, c.updated_at
         FROM customers c
         WHERE c.organization_id = $1${andClause}
         ORDER BY c.updated_at DESC, c.id DESC
@@ -305,7 +305,7 @@ export const PUT = withAdminAuth('employee.manage', async (request, ctx) => {
     const body = await request.json();
     const v = validateBody(customerUpdateSchema, body);
     if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 });
-    const { id, first_name, last_name, email, phone, address, notes, is_active } = v.data;
+    const { id, first_name, last_name, email, phone, address, notes, is_active, tax_exempt } = v.data;
 
     // R37-H1: require step-up ONLY when the update actually CHANGES a
     // sensitive field. Prior R36-M8 shape fired on mere presence of
@@ -317,21 +317,25 @@ export const PUT = withAdminAuth('employee.manage', async (request, ctx) => {
     // Security intent unchanged:
     //   (a) can't flip is_active = false without step-up;
     //   (b) can't change `notes` (fraud flags / ban markers) without
-    //       step-up.
+    //       step-up;
+    //   (c) can't turn sales tax off or on without step-up.
     // Name/email/phone/address remain frictionless.
     const normNotes = (s: string | null | undefined) => (s?.trim() || null);
     let touchesSensitive = false;
-    if (is_active !== undefined || notes !== undefined) {
+    if (is_active !== undefined || notes !== undefined || tax_exempt !== undefined) {
       const { rows: currentRows } = await orgQuery(
         orgId,
-        `SELECT is_active, notes FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+        `SELECT is_active, notes, tax_exempt FROM customers WHERE id = $1 AND organization_id = $2 LIMIT 1`,
         [id, orgId],
       );
       if (currentRows.length === 0) {
         return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
       }
-      const current = currentRows[0] as { is_active: boolean; notes: string | null };
+      const current = currentRows[0] as { is_active: boolean; notes: string | null; tax_exempt: boolean };
       if (is_active !== undefined && Boolean(is_active) !== Boolean(current.is_active)) {
+        touchesSensitive = true;
+      }
+      if (tax_exempt !== undefined && tax_exempt !== current.tax_exempt) {
         touchesSensitive = true;
       }
       if (notes !== undefined && normNotes(notes) !== normNotes(current.notes)) {
@@ -365,6 +369,7 @@ export const PUT = withAdminAuth('employee.manage', async (request, ctx) => {
     if (address !== undefined) { sets.push(`address = $${i++}`); vals.push(address?.trim() || null); }
     if (notes !== undefined) { sets.push(`notes = $${i++}`); vals.push(notes?.trim() || null); }
     if (is_active !== undefined) { sets.push(`is_active = $${i++}`); vals.push(is_active); }
+    if (tax_exempt !== undefined) { sets.push(`tax_exempt = $${i++}`); vals.push(tax_exempt); }
     if (sets.length === 0) {
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
@@ -383,7 +388,7 @@ export const PUT = withAdminAuth('employee.manage', async (request, ctx) => {
       // Explicit column list (see POST) — keeps `notes` server-side.
       const { rows } = await client.query(
         `UPDATE customers SET ${sets.join(', ')} WHERE id = $${i} AND organization_id = $${i + 1}
-         RETURNING id, first_name, last_name, email, phone, address, loyalty_points, total_spend, visit_count, store_credit_balance, is_active, created_at, updated_at`,
+         RETURNING id, first_name, last_name, email, phone, address, loyalty_points, total_spend, visit_count, store_credit_balance, tax_exempt, is_active, created_at, updated_at`,
         vals,
       );
       if (rows.length === 0) {
@@ -400,6 +405,7 @@ export const PUT = withAdminAuth('employee.manage', async (request, ctx) => {
             id,
             first_name: customer.first_name,
             last_name: customer.last_name,
+            ...(tax_exempt !== undefined ? { tax_exempt: customer.tax_exempt } : {}),
           }),
         ],
       );
