@@ -74,6 +74,18 @@ async function mintRegisterPath(
   return body.path;
 }
 
+/** The register asks for the starting cash before the first sale. */
+async function countDrawerIn(page: Page) {
+  const gate = page.getByTestId("start-drawer");
+  await expect(gate.or(page.locator('[data-testid="cashier-chip"]', { hasText: "Shift open" }))).toBeVisible();
+  if (!(await gate.isVisible())) return;
+  await page.getByTestId("starting-cash").getByRole("textbox").click();
+  await page.getByTestId("numpad-key-0").click();
+  await page.getByTestId("numpad-done").click();
+  await page.getByTestId("open-drawer").click();
+  await expect(gate).toBeHidden();
+}
+
 async function cashierSellPage(page: Page, request: import("@playwright/test").APIRequestContext) {
   const origin = test.info().project.use.baseURL ?? "http://localhost:3102";
   const path = await mintRegisterPath(request, new URL(origin).origin);
@@ -85,6 +97,7 @@ async function cashierSellPage(page: Page, request: import("@playwright/test").A
   await cashierTile.click();
   await page.waitForURL(/\/register/);
   await expect(page.getByTestId("register-shell")).toBeVisible();
+  await countDrawerIn(page);
   await settle(page);
 }
 

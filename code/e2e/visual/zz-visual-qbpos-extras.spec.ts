@@ -59,15 +59,9 @@ async function mintRegisterPath(
 }
 
 /**
- * QB-1 shift-carry guard (card t_a2b07c6a): the register binds a shift to the
- * register session ONLY on the auto-open at clock-in; a repeat clock-in (new
- * serial phase, projector retry, second mode) hits the one-open-shift index,
- * skips the auto-open, and the fresh session lands SHIFTLESS — the pad then
- * sits on "open a shift" forever. The visual suite seeds once per RUN, so any
- * second clock-in of the same employee inside one run carries the prior shift.
- * Fix: close the actor's open shift straight in the sandbox DB before each
- * clock-in, making every clock-in a first clock-in. Sandbox-only helper —
- * same DATABASE_URL default as supabase/seed/sandbox-seed.mjs.
+ * Close the actor's open shift straight in the sandbox DB, so every sign-in
+ * starts from the starting-cash screen. Sandbox-only helper, same DATABASE_URL
+ * default as supabase/seed/sandbox-seed.mjs.
  */
 async function resetActorShift(displayName: string) {
   const client = new Pool({
@@ -88,6 +82,18 @@ async function resetActorShift(displayName: string) {
   } finally {
     await client.end();
   }
+}
+
+/** The register asks for the starting cash before the first sale. */
+async function countDrawerIn(page: Page) {
+  const gate = page.getByTestId("start-drawer");
+  await expect(gate.or(page.locator('[data-testid="cashier-chip"]', { hasText: "Shift open" }))).toBeVisible();
+  if (!(await gate.isVisible())) return;
+  await page.getByTestId("starting-cash").getByRole("textbox").click();
+  await page.getByTestId("numpad-key-0").click();
+  await page.getByTestId("numpad-done").click();
+  await page.getByTestId("open-drawer").click();
+  await expect(gate).toBeHidden();
 }
 
 async function qbposSellPage(
@@ -117,7 +123,8 @@ async function qbposSellPage(
   }
   await page.waitForURL(/notice=|register$/, { timeout: 20_000 });
   await page.getByTestId("register-shell").waitFor();
-  // The reset above guarantees THIS clock-in auto-opened a fresh shift bound
+  await countDrawerIn(page);
+  // The reset above guarantees THIS clock-in starts a fresh shift bound
   // to this session, so the terminal owns the screen. Wait for the sell pad
   // directly — the ?notice=... -> /register URL cleanup is app cosmetics, not
   // part of the contract under test (the old URL grep stalled the green path).
@@ -125,7 +132,7 @@ async function qbposSellPage(
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("register-shell")).toBeVisible();
   await expect(page.getByTestId("sell-root")).toBeVisible({ timeout: 30_000 });
-  // WEB-4 lane fact (web9 driver): the session snapshot (with the auto-opened
+  // WEB-4 lane fact (web9 driver): the session snapshot (with the open
   // shift) only fully loads on a reload after clock-in; the first sell-root
   // above proves the terminal, this one proves the hydrated pad state.
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -162,13 +169,10 @@ for (const mode of modes) {
     test(`outbox row (offline queued sale) ${mode} (qbpos)`, async ({ page, request, context }) => {
       test.setTimeout(240_000);
       await setMode(page, mode);
-      // Morgan, not Casey: the register auto-opens the shift on an employee's
-      // FIRST clock-in after the seed only — by the time this file runs, the
-      // baselines own Casey's session ("already clocked in; auto-open
-      // skipped", shiftless), and the pad stays disabled on "open a shift".
-      // A fresh Morgan clock-in opens its shift and enables the pad.
+      // Morgan, not Casey: the baselines own Casey's session by the time this
+      // file runs.
       await qbposSellPage(page, request, "Morgan M", "135790");
-      // ring the sale ONLINE first (the pad enables only once the auto-opened
+      // ring the sale ONLINE first (the pad enables only once the open
       // shift is live AND the cart has a line), then cut the link and take
       // payment offline -> the op queues locally -> the outbox row renders.
       // the variant click can land before hydration attaches the handlers

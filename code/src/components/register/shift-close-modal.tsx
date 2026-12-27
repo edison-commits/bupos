@@ -41,6 +41,8 @@ interface ShiftCloseModalProps {
   // burning audit rows + rate-limit budget. Plumb through so
   // the button disables while the parent's mutation is in flight.
   processing?: boolean;
+  /** Closing without a count records a $0.00 difference; hide it from cashiers. */
+  allowBlindClose?: boolean;
 }
 
 function ShiftCloseBody({
@@ -54,6 +56,7 @@ function ShiftCloseBody({
   onConfirm,
   onCancel,
   processing = false,
+  allowBlindClose = true,
 }: ShiftCloseModalProps) {
   const [mode, setMode] = useState<"summary" | "count" | "confirm">("summary");
   const [denominations, setDenominations] = useState<DenominationRow[]>(
@@ -144,16 +147,18 @@ function ShiftCloseBody({
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBlindClose(true);
-                setMode("confirm");
-              }}
-              className="touch-button flex-1 rounded-xl bg-zinc-700 text-sm font-semibold text-white hover:bg-zinc-800"
-            >
-              Blind close
-            </button>
+            {allowBlindClose && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBlindClose(true);
+                  setMode("confirm");
+                }}
+                className="touch-button flex-1 rounded-xl bg-zinc-700 text-sm font-semibold text-white hover:bg-zinc-800"
+              >
+                Blind close
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMode("count")}
@@ -283,7 +288,7 @@ function ShiftCloseBody({
                   setBlindClose(false);
                   setMode("confirm");
                 }}
-                disabled={countedTotal === 0 && !useManual}
+                disabled={useManual ? manualTotal.trim() === "" : countedTotal === 0}
                 className="touch-button flex-1 rounded-xl bg-amber-600 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Continue
