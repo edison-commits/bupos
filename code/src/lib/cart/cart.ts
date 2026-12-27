@@ -216,14 +216,21 @@ function promoDiscountOn(promo: CartPromo | undefined, itemsTotal: number, after
   return Number(Math.min(raw, Math.max(0, afterLineDiscounts)).toFixed(2));
 }
 
+/** What scheduled discounts take off the sale's lines. */
+export function scheduledDiscountTotal(cart: Pick<Cart, "items">): number {
+  const total = cart.items.reduce((sum, i) => (i.lineDiscount?.scheduledId ? sum + lineDiscountAmount(i) : sum), 0);
+  return Number(total.toFixed(2));
+}
+
 /**
  * Discount the cashier gave by hand: line discounts plus the whole-sale one.
- * This is what a manager approves. A promo code was approved when it was
- * created, so it does not count.
+ * This is what a manager approves. Promo codes and scheduled discounts were
+ * approved when they were created, so they do not count. The server has to
+ * check a scheduled discount (settleScheduledDiscounts) before trusting this.
  */
 export function manualDiscountTotal(cart: Cart): number {
   const totals = computeTotals(cart);
-  return Number((totals.discountTotal - (totals.promoDiscount ?? 0)).toFixed(2));
+  return Number((totals.discountTotal - (totals.promoDiscount ?? 0) - scheduledDiscountTotal(cart)).toFixed(2));
 }
 
 /** Total dollars the changed prices move this sale, up or down, across every unit. */

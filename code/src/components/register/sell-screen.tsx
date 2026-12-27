@@ -1080,7 +1080,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             productName={item.productName}
             variantName={item.variantName}
             lineSubtotal={effectivePrice * item.quantity}
-            currentDiscount={item.lineDiscount}
+            currentDiscount={item.lineDiscount?.scheduledId ? undefined : item.lineDiscount}
             onConfirm={handleLineDiscountConfirm}
             onClear={handleLineDiscountClear}
             onCancel={() => setLineDiscountLineId(null)}

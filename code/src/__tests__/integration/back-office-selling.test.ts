@@ -1,5 +1,6 @@
 /**
- * The back office side of layaways, gift cards, store credit and hours worked.
+ * The back office side of layaways, gift cards, store credit, hours worked and
+ * scheduled discounts, and the register and checkout using what was set up there.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,10 @@ vi.mock("server-only", () => ({}));
 
 import { activateGiftCardAction, disableGiftCardAction, reloadGiftCardAction } from "@/app/admin/gift-card-actions";
 import { cancelLayawayAction, collectLayawayAction, makeLayawayPaymentAction } from "@/app/admin/layaway-actions";
+import {
+  deleteScheduledDiscountAction, saveScheduledDiscountAction, setScheduledDiscountActiveAction, type ScheduledDiscountInput,
+} from "@/app/admin/scheduled-discount-actions";
+import { checkoutAction } from "@/app/register/checkout-action";
 import { sellGiftCardAction } from "@/app/register/gift-card-sale-action";
 import { startLayawayAction } from "@/app/register/layaway-action";
 import { issueStoreCreditAction } from "@/app/admin/store-credit-actions";
@@ -27,7 +32,9 @@ import { clockAction, clockStateAction } from "@/app/register/time-clock-action"
 import { readWorkedTime } from "@/lib/admin/worked-time-ledger";
 import { readGiftCardLedger, readLayawayLedger, readStoreCreditLedger } from "@/lib/admin/customer-ledgers";
 import { hashSecret } from "@/lib/auth/crypto";
-import type { Cart } from "@/lib/cart/types";
+import type { Cart, LineDiscount } from "@/lib/cart/types";
+import { readScheduledDiscounts } from "@/lib/register/scheduled-discount-service";
+import { storeClock } from "@/lib/register/scheduled-discounts";
 import { addItem, cartOf, createRegisterStore, type RegisterStore } from "./helpers/register-store";
 
 const PASSWORD = "Correct-horse-9";
@@ -71,6 +78,18 @@ const withCustomer = (cart: Cart): Cart => ({ ...cart, customerId: store.custome
 const onHand = async (variant: string) => Number((await one(`SELECT on_hand FROM inventory_levels WHERE product_variant_id = $1`, [variant])).on_hand);
 const drawerCash = async () =>
   Number((await one(`SELECT COALESCE(SUM(CASE WHEN direction = 'pay_in' THEN amount ELSE -amount END), 0) AS n FROM pay_in_outs WHERE shift_id = $1`, [store.shift])).n);
+
+/** What the cashier reads when checkout sends the sale back. */
+async function refusal(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+  } catch (e) {
+    const url = String((e as { digest?: string }).digest ?? "").split(";").find((part) => part.startsWith("/register?error="));
+    if (url) return new URL(url, "http://x").searchParams.get("error")!;
+    throw e;
+  }
+  throw new Error("expected a refusal");
+}
 
 describe("the layaways list", () => {
   async function start() {
@@ -213,5 +232,119 @@ describe("the hours worked", () => {
     expect(since < today).toBe(true);
     const other = await createRegisterStore(db);
     expect((await readWorkedTime(other.org, "UTC")).shifts).toEqual([]);
+  });
+});
+
+describe("scheduled discounts", () => {
+  const everyDay = { type: "weekly" as const, days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "23:59" };
+  const input = (over: Partial<ScheduledDiscountInput> = {}): ScheduledDiscountInput => ({
+    name: "Uniform week", mode: "percent", value: 20, scope: "all", categoryId: null, productIds: [], schedule: everyDay, isActive: true, ...over,
+  });
+  const save = async (over: Partial<ScheduledDiscountInput> = {}, replaces: string | null = null) => {
+    expect(await saveScheduledDiscountAction(input(over), replaces, PASSWORD)).toEqual({ ok: true });
+    return (await readScheduledDiscounts(store.org))[0];
+  };
+  /** What a register with a wrong copy could send. */
+  const claimed = (scheduledId: string): LineDiscount => ({ mode: "percent", value: 95, reason: "x", scheduledId });
+  const sale = async (lineDiscount: LineDiscount, over: Partial<Cart> = {}) => {
+    const pant = await addItem(db, store, { price: 100, onHand: 9 });
+    return { ...cartOf(store, [{ ...pant, quantity: 3, lineDiscount }]), ...over };
+  };
+
+  it("keeps what was saved, asks for the password, and explains mistakes", async () => {
+    const saved = await save({ schedule: { type: "weekly", days: [5, 1], from: "09:30", to: "17:00" }, scope: "category", categoryId: store.category });
+    expect(saved).toMatchObject({
+      name: "Uniform week", mode: "percent", value: 20, scope: "category", categoryId: store.category, isActive: true,
+      schedule: { type: "weekly", days: [1, 5], from: "09:30", to: "17:00" },
+    });
+    const dates = { type: "dates" as const, from: "2027-01-02", to: "2027-01-09" };
+    expect(await save({ mode: "fixed", value: 2.5, schedule: dates }, saved.id)).toMatchObject({ mode: "fixed", value: 2.5, schedule: dates });
+    expect(await readScheduledDiscounts(store.org)).toHaveLength(1);
+    expect(await saveScheduledDiscountAction(input(), saved.id, PASSWORD)).toMatchObject({ ok: false, error: expect.stringMatching(/Someone else changed/) });
+
+    const wrong = async (over: Partial<ScheduledDiscountInput>, password = PASSWORD) => {
+      const result = await saveScheduledDiscountAction(input(over), null, password);
+      return result.ok ? null : result.error;
+    };
+    expect(await wrong({ value: 120 })).toBe("A percentage can't be more than 100.");
+    expect(await wrong({ schedule: { ...everyDay, from: "18:00", to: "09:00" } })).toBe("The end time must be after the start time.");
+    expect(await wrong({ schedule: { ...everyDay, days: [] } })).toBe("Choose at least one day.");
+    expect(await wrong({ scope: "products" })).toBe("Choose at least one product.");
+    expect(await wrong({ scope: "category", categoryId: randomUUID() })).toBe("That category was not found.");
+    expect(await wrong({}, "nope")).toBe("Your password is incorrect.");
+    expect(await readScheduledDiscounts(store.org)).toHaveLength(1);
+  });
+
+  it("is only for owners and managers", async () => {
+    await db.query(`UPDATE employees SET role_key = 'inventory_clerk' WHERE id = $1`, [store.manager]);
+    await expect(saveScheduledDiscountAction(input(), null, PASSWORD)).rejects.toMatchObject({ digest: expect.stringContaining("Unauthorized") });
+    expect(await readScheduledDiscounts(store.org)).toEqual([]);
+  });
+
+  it("charges the saved terms, without a manager", async () => {
+    const { id } = await save();
+    // 20% of $300 is over the manager limit for discounts given by hand.
+    const result = await checkoutAction(await sale(claimed(id)), [{ type: "cash", amount: 240 }]);
+    expect(result).toMatchObject({ grandTotal: 240 });
+    const row = await one(`SELECT discount_total, cart_snapshot FROM transactions WHERE id = $1`, [result.transactionId]);
+    expect(Number(row.discount_total)).toBe(60);
+    expect(row.cart_snapshot.items[0].lineDiscount).toEqual({ mode: "percent", value: 20, reason: "Uniform week", scheduledId: id });
+
+    const dollars = await save({ mode: "fixed", value: 7, name: "Seven off" });
+    expect(await checkoutAction(await sale(claimed(dollars.id)), [{ type: "cash", amount: 279 }])).toMatchObject({ grandTotal: 279 });
+  });
+
+  it("goes on a layaway the same way", async () => {
+    const { id } = await save();
+    const started = await startLayawayAction({ cart: withCustomer(await sale(claimed(id))), deposit: 40, tenderType: "cash" });
+    expect(started).toMatchObject({ ok: true, grandTotal: 240, balanceDue: 200 });
+  });
+
+  it("refuses one that is off, over, for other items or from another company", async () => {
+    const pay = (cart: Cart) => refusal(checkoutAction(cart, [{ type: "cash", amount: 300 }]));
+    const paused = await save({ isActive: false });
+    expect(await pay(await sale(claimed(paused.id)))).toMatch(/isn't running now/);
+    const over = await save({ schedule: { type: "dates", from: "2026-01-01", to: "2026-01-02" } });
+    expect(await pay(await sale(claimed(over.id)))).toMatch(/isn't running now/);
+    const other = await addItem(db, store, { price: 5 });
+    const { product_id } = await one(`SELECT product_id FROM product_variants WHERE id = $1`, [other.productVariantId]);
+    const elsewhere = await save({ scope: "products", productIds: [product_id] });
+    expect(await pay(await sale(claimed(elsewhere.id)))).toMatch(/isn't running now/);
+    const mine = store;
+    const theirs = (store = await newStore(), await save());
+    store = mine;
+    jar["bupos_r"] = mine.authSession;
+    expect(await pay(await sale(claimed(theirs.id)))).toMatch(/can't be used/);
+    expect(await pay(await sale(claimed("1 OR 1=1")))).toMatch(/isn't valid/);
+  });
+
+  it("honors a sale rung up before the discount changed, and not one rung up after", async () => {
+    const { id } = await save();
+    const before = await sale(claimed(id), { updatedAt: new Date(Date.now() - 3600_000).toISOString() });
+    const after = await sale(claimed(id));
+    expect(await setScheduledDiscountActiveAction(id, false)).toEqual({ ok: true });
+    await db.query(`UPDATE scheduled_discounts SET retired_at = now() - interval '30 minutes' WHERE id = $1`, [id]);
+    expect(await checkoutAction(before, [{ type: "cash", amount: 240 }])).toMatchObject({ grandTotal: 240 });
+    expect(await refusal(checkoutAction(after, [{ type: "cash", amount: 240 }]))).toMatch(/isn't running now/);
+  });
+
+  it("turns off, on again with a password, and deletes", async () => {
+    const first = await save();
+    await setScheduledDiscountActiveAction(first.id, false);
+    const [off] = await readScheduledDiscounts(store.org);
+    expect(off).toMatchObject({ ...first, id: off.id, isActive: false });
+    expect(await setScheduledDiscountActiveAction(off.id, true)).toMatchObject({ ok: false });
+    expect(await setScheduledDiscountActiveAction(off.id, true, PASSWORD)).toEqual({ ok: true });
+    const [on] = await readScheduledDiscounts(store.org);
+    expect(on.isActive).toBe(true);
+    expect(await deleteScheduledDiscountAction(on.id)).toEqual({ ok: true });
+    expect(await readScheduledDiscounts(store.org)).toEqual([]);
+  });
+
+  it("accepts today by the store's own date", async () => {
+    await db.query(`UPDATE organizations SET timezone = 'Pacific/Kiritimati' WHERE id = $1`, [store.org]);
+    const { date } = storeClock(Date.now(), "Pacific/Kiritimati");
+    const { id } = await save({ schedule: { type: "dates", from: date, to: date } });
+    expect(await checkoutAction(await sale(claimed(id)), [{ type: "cash", amount: 240 }])).toMatchObject({ grandTotal: 240 });
   });
 });

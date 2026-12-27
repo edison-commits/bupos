@@ -282,6 +282,8 @@ export default async function RegisterPage({
                 registerConfig={store.registerConfiguration}
                 giftCards={[]}
                 promoCodes={store.promoCodes}
+                scheduledDiscounts={store.scheduledDiscounts}
+                timeZone={store.organization.timezone}
                 storeName={store.organization.name}
                 receiptHeader={store.organization.receiptHeader}
                 receiptFooter={store.organization.receiptFooter}
