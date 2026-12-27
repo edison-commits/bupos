@@ -271,7 +271,7 @@ export function InventorySummary({ store }: { store: LocalStoreData }) {
     return s + (variant?.cost ? variant.cost * inv.onHand : 0);
   }, 0);
   const lowStockCount = inventory.filter((i) => i.onHand <= i.reorderPoint).length;
-  const outOfStockCount = inventory.filter((i) => i.onHand === 0).length;
+  const outOfStockCount = inventory.filter((i) => i.onHand <= 0).length;
   const adjustments = store.inventoryAdjustments ?? [];
   const adjustmentCount = adjustments.length;
   const netAdjustment = adjustments.reduce((s, a) => s + a.delta, 0);
@@ -297,7 +297,7 @@ export function InventorySummary({ store }: { store: LocalStoreData }) {
             const variant = store.variants.find((v) => v.id === inv.productVariantId);
             const product = variant ? store.products.find((p) => p.id === variant.productId) : null;
             const pct = inv.reorderPoint > 0 ? Math.round((inv.onHand / (inv.reorderPoint * 3)) * 100) : 100;
-            const barColor = inv.onHand === 0 ? "bg-red-500" : inv.onHand <= inv.reorderPoint ? "bg-amber-500" : "bg-emerald-500";
+            const barColor = inv.onHand <= 0 ? "bg-red-500" : inv.onHand <= inv.reorderPoint ? "bg-amber-500" : "bg-emerald-500";
             return (
               <div key={inv.id} className="flex items-center gap-3 rounded-xl bg-zinc-50 px-4 py-2 text-sm">
                 <div className="min-w-0 flex-1">

@@ -56,6 +56,7 @@ export function ReceiptPaper({ receipt: r }: { receipt: PrintableReceipt }) {
         {r.customerName && <div>Customer: {r.customerName}</div>}
         {r.reprint && <strong className="rp-mark">REPRINT</strong>}
         {isReturn && <strong className="rp-mark">RETURN</strong>}
+        {r.noReceipt && <div>Without a receipt</div>}
         {isReturn && r.referenceSaleNumber && <div>Against sale {r.referenceSaleNumber}</div>}
       </div>
 
@@ -88,6 +89,9 @@ export function ReceiptPaper({ receipt: r }: { receipt: PrintableReceipt }) {
           />
         ))}
         {r.changeDue > 0 && <Row label="Change" amount={r.changeDue} />}
+        {r.storeCreditBalance !== undefined && (
+          <Row label="Store credit balance" amount={r.storeCreditBalance} testId="receipt-store-credit" />
+        )}
         {r.exchangeSaleNumber && (
           <Row label={`Exchange sale ${r.exchangeSaleNumber}`} amount={r.exchangeTotal ?? 0} testId="receipt-exchange-row" />
         )}

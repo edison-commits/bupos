@@ -69,7 +69,8 @@ export interface DecrementResult {
 /**
  * Decrement on_hand at the fulfillment location for resolved online-order lines,
  * recording an inventory_adjustments row per variant (reason 'online_sale').
- * Reuses the exact checkout-action.ts batched pattern (GREATEST(0, …) clamp +
+ * An online order stops at zero, or where the count already is when a register
+ * sale took it below zero (one batched update +
  * adjustments). Must be called inside an open orgTx `client`.
  */
 export async function applyOnlineDecrement(
@@ -85,7 +86,7 @@ export async function applyOnlineDecrement(
   const { rows } = await client.query(
     `WITH updated AS (
        UPDATE inventory_levels il
-       SET on_hand = GREATEST(0, il.on_hand + delta.qty), updated_at = now()
+       SET on_hand = GREATEST(LEAST(0, il.on_hand), il.on_hand + delta.qty), updated_at = now()
        FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
        WHERE il.product_variant_id = delta.variant_id
          AND il.location_id = $3
@@ -241,7 +242,7 @@ export async function pushInventory(
   const { rows } = await orgQuery(
     row.organization_id,
     `SELECT m.id AS map_id, m.product_variant_id, m.external_inventory_item_id, m.shopify_location_id,
-            m.last_pushed_on_hand, COALESCE(il.on_hand, 0) AS on_hand
+            m.last_pushed_on_hand, GREATEST(0, COALESCE(il.on_hand, 0)) AS on_hand
        FROM channel_product_map m
        LEFT JOIN inventory_levels il
          ON il.product_variant_id = m.product_variant_id
@@ -301,7 +302,7 @@ export async function getInventoryReconciliation(
   const { rows } = await orgQuery(
     row.organization_id,
     `SELECT m.product_variant_id, m.sku, m.external_inventory_item_id, m.shopify_location_id,
-            p.name AS product_name, pv.name AS variant_name, COALESCE(il.on_hand, 0)::int AS bupos_on_hand
+            p.name AS product_name, pv.name AS variant_name, GREATEST(0, COALESCE(il.on_hand, 0))::int AS bupos_on_hand
        FROM channel_product_map m
        JOIN product_variants pv ON pv.id = m.product_variant_id AND pv.organization_id = $1
        JOIN products p ON p.id = pv.product_id AND p.organization_id = $1
@@ -553,7 +554,7 @@ export async function publishProducts(row: IntegrationRow, creds: ChannelCredent
     const vr = await orgQuery(
       row.organization_id,
       `SELECT pv.id, pv.sku, pv.price::float8 AS price, pv.compare_at_price::float8 AS compare_at_price,
-              pv.name, pv.size_label, pv.color_label, COALESCE(il.on_hand, 0) AS on_hand
+              pv.name, pv.size_label, pv.color_label, GREATEST(0, COALESCE(il.on_hand, 0)) AS on_hand
          FROM product_variants pv
          LEFT JOIN inventory_levels il
            ON il.product_variant_id = pv.id AND il.location_id = $3 AND il.organization_id = $1

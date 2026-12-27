@@ -48,6 +48,7 @@ import { orgTx } from "@/lib/supabase-rest";
 import type { Cart, CartLineItem } from "@/lib/cart/types";
 import { computeTotals } from "@/lib/cart/cart";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
+import { takeSoldStock } from "@/lib/inventory/sold-stock";
 import { formatCurrency } from "@/lib/format";
 import { saleNumberOf } from "./return-shared";
 
@@ -84,6 +85,8 @@ export interface ReturnCommitInput {
     CartLineItem,
     "productVariantId" | "productName" | "variantName" | "sku" | "unitPrice" | "overridePrice" | "quantity" | "modifierIds" | "modifierTotal" | "lineDiscount" | "bundleId" | "bundleComponents" | "promoCodeId"
   >[];
+  /** Who the new sale is for. Left out, it is the customer on the original sale. */
+  exchangeCustomerId?: string;
   /** Difference payment when the exchange sale costs more than the credit. */
   differenceTenders?: ReturnCommitDifferenceTender[];
 }
@@ -282,6 +285,9 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
   const note = String(input.note ?? "").trim().slice(0, 500);
   const exchangeItems = Array.isArray(input.exchangeItems) ? input.exchangeItems : [];
   if (exchangeItems.length > 50) return { ok: false, error: "Too many exchange lines." };
+  if (input.exchangeCustomerId !== undefined && !UUID_RE.test(String(input.exchangeCustomerId))) {
+    return { ok: false, error: "Customer reference is malformed." };
+  }
   const diffTenders = Array.isArray(input.differenceTenders) ? input.differenceTenders : [];
   for (const t of diffTenders) {
     if (t.type !== "cash" && t.type !== "card") {
@@ -308,6 +314,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
   let differenceDue = 0;
   let changeDue = 0;
   let saleTotals: ReturnType<typeof computeTotals> | null = null;
+  let saleCustomerId: string | null = null;
   // The sale leg's APPLIED tender rows (credit + net cash/card) for the result.
   let exchangeSaleTenders: { type: string; amount: number }[] = [];
 
@@ -335,7 +342,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
 
     const [origRes, priorTxRes, priorTableRes] = await Promise.all([
       client.query(
-        `SELECT cart_snapshot, subtotal, discount_total, tax_total, location_id
+        `SELECT cart_snapshot, subtotal, discount_total, tax_total, location_id, customer_id
            FROM transactions
           WHERE id = $1 AND organization_id = $2 AND status = 'completed'`,
         [input.originalTransactionId, organizationId],
@@ -364,6 +371,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       discount_total: string | number;
       tax_total: string | number;
       location_id: string;
+      customer_id: string | null;
     };
     const origLocationId = origRow.location_id as string;
 
@@ -694,6 +702,20 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         } as CartLineItem;
       });
 
+      // The new sale is taxed the way the register showed it: only a customer put
+      // on it by the cashier can make it tax-exempt.
+      saleCustomerId = input.exchangeCustomerId ?? origRow.customer_id;
+      let taxExempt = false;
+      if (saleCustomerId) {
+        const { rows: customerRows } = await client.query(
+          `SELECT tax_exempt FROM customers WHERE id = $1 AND organization_id = $2`,
+          [saleCustomerId, organizationId],
+        );
+        if (customerRows.length === 0) return { ok: false, error: "That customer was not found. Choose the customer again." };
+        taxExempt = input.exchangeCustomerId !== undefined
+          && (customerRows[0] as { tax_exempt: boolean }).tax_exempt === true;
+      }
+
       // Taxes at the register location's rate; no cart discounts on the
       // exchange leg (v1) — the desk refuses discounted carts upstream.
       const syntheticCart = {
@@ -704,7 +726,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         items: saleItems,
         discountAmount: 0,
         discountMode: "fixed" as const,
-        taxRate: context.location.taxRate ?? 0,
+        taxRate: taxExempt ? 0 : context.location.taxRate ?? 0,
         status: "open" as const,
       };
       saleTotals = computeTotals(syntheticCart as Cart);
@@ -1023,8 +1045,8 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       await client.query(
         `INSERT INTO transactions (id, organization_id, location_id, register_session_id, employee_id,
            cart_snapshot, subtotal, discount_total, tax_total, grand_total,
-           tender_type, amount_tendered, change_due, status, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 'completed', $13)`,
+           tender_type, amount_tendered, change_due, status, idempotency_key, customer_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 'completed', $13, $14)`,
         [
           saleTxId,
           organizationId,
@@ -1046,6 +1068,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
               .toFixed(2),
           ),
           `${idempotencyKey}:sale`,
+          saleCustomerId,
         ],
       );
       for (const t of saleTenderRowsFinal) {
@@ -1096,8 +1119,6 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         ],
       );
 
-      // Sale-side inventory decrement — the checkout shape (lock, verify,
-      // UPDATE..RETURNING CTE writing adjustment rows reason 'sale').
       const saleByVariant = new Map<string, number>();
       for (const line of saleItems) {
         if (line.bundleId) {
@@ -1114,38 +1135,12 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           );
         }
       }
-      if (saleByVariant.size > 0) {
-        const ids = Array.from(saleByVariant.keys()).sort();
-        const { rows: locked } = await client.query(
-          `SELECT il.product_variant_id, il.on_hand FROM inventory_levels il
-            WHERE il.product_variant_id = ANY($1::uuid[]) AND il.location_id = $2 AND il.organization_id = $3
-            ORDER BY il.product_variant_id FOR UPDATE`,
-          [ids, context.location.id, organizationId],
-        );
-        const onHand: Record<string, number> = {};
-        for (const row of locked as { product_variant_id: string; on_hand: string | number }[]) {
-          onHand[row.product_variant_id] = Number(row.on_hand);
-        }
-        for (const [variantId, need] of saleByVariant) {
-          if ((onHand[variantId] ?? 0) < need) {
-            return { ok: false, error: "Insufficient inventory for the exchange item." };
-          }
-        }
-        const decrements = ids.map((v) => -(saleByVariant.get(v) ?? 0));
-        await client.query(
-          `WITH updated AS (
-             UPDATE inventory_levels il
-             SET on_hand = GREATEST(0, il.on_hand + delta.qty), updated_at = now()
-             FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
-             WHERE il.product_variant_id = delta.variant_id AND il.location_id = $3 AND il.organization_id = $4
-             RETURNING il.id AS inventory_level_id, il.product_variant_id, il.on_hand, delta.qty AS delta_qty
-           )
-           INSERT INTO inventory_adjustments
-             (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-           SELECT $4, inventory_level_id, product_variant_id, $3, $5, 'sale', delta_qty, on_hand FROM updated`,
-          [ids, decrements, context.location.id, organizationId, context.employee.id],
-        );
-      }
+      await takeSoldStock(client, {
+        organizationId,
+        locationId: context.location.id,
+        employeeId: context.employee.id,
+        quantities: saleByVariant,
+      });
     }
 
     await client.query(

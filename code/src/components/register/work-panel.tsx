@@ -6,8 +6,9 @@ import type { ProductGridItem } from "./product-grid";
 
 /**
  * What the wide left side of the sell screen shows. The current sale stays on
- * the right the whole time, so anything the cashier opens while ringing a sale
- * belongs here, not in a dialog over the sale.
+ * the right, so anything the cashier opens while ringing a sale belongs here, not
+ * in a dialog over the sale. Jobs with their own money side (FULL_WIDTH_VIEWS)
+ * take the whole screen, and the sale is waiting when they close.
  *
  * To add a screen: add a member here (with whatever data it needs) and a branch
  * in the sell screen's work area.
@@ -23,7 +24,10 @@ export type WorkView =
   | { id: "parked" }
   | { id: "layaway" }
   | { id: "layaways" }
-  | { id: "gift-card" };
+  | { id: "gift-card" }
+  | { id: "no-receipt-return" };
+
+export const FULL_WIDTH_VIEWS: ReadonlySet<WorkView["id"]> = new Set(["no-receipt-return"]);
 
 /** Frame for every work view except the item tiles: a way back, a title, the content. */
 export function WorkPanel({

@@ -43,6 +43,10 @@ export interface PrintableReceipt {
   tenders: { type: string; amount: number }[];
   changeDue: number;
   referenceSaleNumber?: string;
+  /** A return with no original sale. */
+  noReceipt?: boolean;
+  /** The customer's balance right after a refund to store credit. Left off a reprint, where it could be old. */
+  storeCreditBalance?: number;
   exchangeSaleNumber?: string;
   exchangeTotal?: number;
 }
@@ -153,6 +157,8 @@ export function printableFromRegister(
     tenders: tendersAsHandedOver(receipt.tenders, totals.grandTotal, receipt.changeDue),
     changeDue: cents(receipt.changeDue),
     referenceSaleNumber: receipt.referenceSaleNumber,
+    noReceipt: receipt.noReceipt,
+    storeCreditBalance: receipt.storeCreditBalance,
     exchangeSaleNumber: receipt.exchangeSaleNumber,
     exchangeTotal: receipt.exchangeTotal,
   };

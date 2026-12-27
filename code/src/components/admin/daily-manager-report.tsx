@@ -301,7 +301,7 @@ function computeDailyStats(store: LocalStoreData, date: Date): DailyStats {
     const variant = variantMap.get(inv.productVariantId);
     const product = variant ? productMap.get(variant.productId) : null;
 
-    if (inv.onHand === 0) {
+    if (inv.onHand <= 0) {
       inventoryAlerts.push({
         productId: product?.id || '',
         productName: product?.name || 'Unknown',

@@ -11,6 +11,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { Cart, CartLineItem, CartTotals } from "@/lib/cart/types";
 import { lineDiscountAmount } from "@/lib/cart/cart";
 import { formatCurrency } from "@/lib/format";
+import { variantLabel } from "@/lib/inventory/variant-label";
 
 import { BpButton } from "./bp-button";
 
@@ -211,9 +212,4 @@ export function SalePanel({
   );
 }
 
-/** Many items repeat the product inside the variant name ("Polo · M · Navy"). */
-function lineVariant(item: CartLineItem): string {
-  const { productName, variantName } = item;
-  if (!variantName.startsWith(productName)) return variantName;
-  return variantName.slice(productName.length).replace(/^[\s·,–—-]+/, "") || item.sku;
-}
+const lineVariant = (item: CartLineItem) => variantLabel(item.productName, item.variantName) || item.sku;

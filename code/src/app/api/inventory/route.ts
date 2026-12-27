@@ -174,7 +174,7 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
           COUNT(DISTINCT p.id) as total_products,
           COUNT(DISTINCT pv.id) as total_variants,
           COUNT(DISTINCT CASE WHEN COALESCE(i.on_hand, 0) <= 5 AND COALESCE(i.on_hand, 0) > 0 THEN pv.id END) as low_stock_count,
-          COUNT(DISTINCT CASE WHEN COALESCE(i.on_hand, 0) = 0 THEN pv.id END) as out_of_stock_count
+          COUNT(DISTINCT CASE WHEN COALESCE(i.on_hand, 0) <= 0 THEN pv.id END) as out_of_stock_count
         FROM products p
         LEFT JOIN product_variants pv ON p.id = pv.product_id AND pv.organization_id = $2
         LEFT JOIN inventory_levels i ON pv.id = i.product_variant_id
@@ -256,7 +256,7 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
       filteredProducts = filteredProducts
         .map((p) => ({
           ...p,
-          variants: p.variants.filter((v) => v.quantity === 0),
+          variants: p.variants.filter((v) => v.quantity <= 0),
         }))
         .filter((p) => p.variants.length > 0);
     }

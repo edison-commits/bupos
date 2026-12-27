@@ -43,8 +43,12 @@ export interface ReturnDeskProps {
   /** The current sale cart — the exchange side. */
   cartItems: CartLineItem[];
   cartTotals: CartTotals;
-  /** False when the cart carries discounts or promos, or the customer is tax-exempt (exchange v1 refuses those). */
+  /** The customer on the current sale, who gets the exchange. */
+  customerId?: string;
+  /** False when the cart carries discounts or promos (exchange v1 refuses those). */
   cartExchangeable: boolean;
+  /** Opens the return for a customer who has no receipt. */
+  onNoReceipt?: () => void;
   onCommitted: (result: Extract<ReturnCommitResult, { ok: true }>, exchanged: boolean) => void;
 }
 
@@ -79,7 +83,9 @@ export function ReturnDesk({
   scopeKey,
   cartItems,
   cartTotals,
+  customerId,
   cartExchangeable,
+  onNoReceipt,
   onCommitted,
 }: ReturnDeskProps) {
   const [phase, setPhase] = useState<"lookup" | "items" | "confirm">("lookup");
@@ -313,6 +319,7 @@ export function ReturnDesk({
                 bundleComponents: i.bundleComponents,
                 promoCodeId: i.promoCodeId,
               })),
+              ...(customerId ? { exchangeCustomerId: customerId } : {}),
             }
           : {}),
         ...(differenceTenders.length > 0 ? { differenceTenders } : {}),
@@ -387,6 +394,11 @@ export function ReturnDesk({
               The 8-character number under the receipt’s barcode, or a full transaction id. The refund goes back on the
               sale’s ORIGINAL tenders — cash to cash, credit to the card, gift to the same gift card.
             </p>
+            {onNoReceipt && (
+              <BpButton label="Return without a receipt" variant="secondary" onClick={onNoReceipt} data-testid="return-no-receipt">
+                The customer has no receipt
+              </BpButton>
+            )}
           </div>
         )}
 
@@ -452,7 +464,7 @@ export function ReturnDesk({
                   {cartItems.length > 0
                     ? `(${cartItems.length} item${cartItems.length > 1 ? "s" : ""}, ${formatCurrency(exchangeSaleTotal)})`
                     : "(ring the new items on the sale first)"}
-                  {!cartExchangeable && " — clear discounts, promos or a tax-exempt customer to exchange"}
+                  {!cartExchangeable && " — clear discounts or promos to exchange"}
                 </span>
               </label>
             </div>

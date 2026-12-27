@@ -509,13 +509,13 @@ export function AdminConsole({
             return (
               <div className="space-y-2">
                 {lowStockRows.map((row) => (
-                  <div key={row.id} className={`flex items-center justify-between rounded-2xl px-4 py-3 ${row.onHand === 0 ? "bg-red-50" : "bg-amber-50"}`}>
+                  <div key={row.id} className={`flex items-center justify-between rounded-2xl px-4 py-3 ${row.onHand <= 0 ? "bg-red-50" : "bg-amber-50"}`}>
                     <div>
                       <p className="font-semibold">{row.variant?.name ?? row.productVariantId}</p>
                       <p className="text-xs text-zinc-500">{row.variant?.sku} · {row.location?.name}</p>
                     </div>
                     <div className="text-right">
-                      <p className={`text-lg font-bold ${row.onHand === 0 ? "text-red-700" : "text-amber-700"}`}>{row.onHand}</p>
+                      <p className={`text-lg font-bold ${row.onHand <= 0 ? "text-red-700" : "text-amber-700"}`}>{row.onHand}</p>
                       <p className="text-xs text-zinc-500">reorder at {row.reorderPoint}</p>
                     </div>
                   </div>

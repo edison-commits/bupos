@@ -16,7 +16,7 @@ const isPg = () => !!process.env.USE_POSTGRES;
 
 export interface ApprovalRequest {
   /** The action that requires approval */
-  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "store_credit_threshold" | "cash_payout" | "tax_exempt";
+  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "return_no_receipt" | "store_credit_threshold" | "cash_payout" | "tax_exempt";
   /** Amount that triggered the threshold */
   triggerAmount: number;
   /** Threshold value that was exceeded */
@@ -52,6 +52,7 @@ const approvalPermissionMap: Record<string, PermissionKey> = {
   store_credit_threshold: "approval.store_credit",
   price_override: "approval.price_override",
   return: "approval.void_transaction", // returns use void_transaction permission
+  return_no_receipt: "approval.void_transaction",
   cash_payout: "approval.cash_payout",
   tax_exempt: TAX_EXEMPT_PERMISSION,
 };
@@ -287,6 +288,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
         request.actionType === "store_credit" ||
         request.actionType === "store_credit_threshold" ||
         request.actionType === "price_override" ||
+        request.actionType === "return_no_receipt" ||
         request.actionType === "cash_payout";
       const approvedAmount = amountScoped ? request.triggerAmount : null;
       await client.query(

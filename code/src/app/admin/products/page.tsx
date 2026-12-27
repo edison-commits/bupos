@@ -734,7 +734,7 @@ function ProductRow({ product, expanded, onToggleExpand, onEdit, onDelete, onAdd
           </div>
           <div className="text-right">
             <div className="text-xs text-emerald-600">Stock</div>
-            <div className={`font-semibold ${product.total_stock === 0 ? 'text-red-600' : 'text-emerald-900'}`}>
+            <div className={`font-semibold ${product.total_stock <= 0 ? 'text-red-600' : 'text-emerald-900'}`}>
               {product.total_stock}
             </div>
           </div>
@@ -780,7 +780,7 @@ function ProductRow({ product, expanded, onToggleExpand, onEdit, onDelete, onAdd
                     </div>
                     <div className="text-right">
                       <div className="text-xs text-emerald-600">Stock</div>
-                      <div className={`font-semibold ${variant.stock === 0 ? 'text-red-600' : 'text-emerald-900'}`}>
+                      <div className={`font-semibold ${variant.stock <= 0 ? 'text-red-600' : 'text-emerald-900'}`}>
                         {variant.stock}
                       </div>
                     </div>

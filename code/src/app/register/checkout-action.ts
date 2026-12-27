@@ -11,6 +11,7 @@ import { computeTotals, checkOutCart, manualDiscountTotal, priceOverrideImpact }
 import { cartPromoFromRow, promoRefusal, promoSaleTime, type PromoRow } from "@/lib/register/promo-rules";
 import { getRegisterConfig, readRegisterConfigWith } from "@/lib/config/register-config";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
+import { takeSoldStock } from "@/lib/inventory/sold-stock";
 import { mintActionReqId, logActionError } from "@/lib/logging/action-log";
 
 const isPg = () => !!process.env.USE_POSTGRES;
@@ -860,14 +861,10 @@ export async function checkoutAction(
         ],
       );
 
-      // 4. Decrement inventory (batched) — with row lock + stock check to prevent oversell
+      // 4. Take the items out of stock. Never refuses: see takeSoldStock.
       if (cart.items.length > 0) {
-        // IMPORTANT: the SAME variant can appear on multiple cart lines
-        // (same SKU with different modifiers → addItem keeps them separate
-        // by modifier signature). PostgreSQL's UPDATE...FROM with two
-        // delta rows matching the same inventory_levels row only applies
-        // ONE of them and silently discards the other → oversell. Aggregate
-        // by variant BEFORE touching the DB.
+        // The SAME variant can appear on multiple cart lines (same SKU with
+        // different modifiers), so add the lines up per variant first.
         //
         // Bundle lines: each bundle is a single cart line whose *components*
         // each consume inventory. We fold those into the same per-variant
@@ -900,71 +897,12 @@ export async function checkoutAction(
             (totalsByVariant.get(line.productVariantId) ?? 0) + Number(line.quantity),
           );
         }
-        const aggVariantIds = Array.from(totalsByVariant.keys());
-        const aggDecrements = aggVariantIds.map((id) => -(totalsByVariant.get(id) ?? 0));
-
-        // Lock rows in product_variant order to avoid deadlocks.
-        // R26-F1: explicit organization_id filter — location_id comes
-        // from ctx but inventory_levels.organization_id is the DB-level
-        // guarantee against cross-tenant inventory manipulation.
-        const { rows: locked } = await client.query(
-          `SELECT il.product_variant_id, il.on_hand
-           FROM inventory_levels il
-           WHERE il.product_variant_id = ANY($1::uuid[])
-             AND il.location_id = $2
-             AND il.organization_id = $3
-           ORDER BY il.product_variant_id
-           FOR UPDATE`,
-          [aggVariantIds, context.location.id, context.employee.organizationId],
-        );
-
-        const onHandByVariant: Record<string, number> = {};
-        for (const row of locked) {
-          onHandByVariant[row.product_variant_id] = Number(row.on_hand);
-        }
-
-        // Check AGGREGATE stock per variant so two lines of qty=1 against
-        // onHand=1 reject correctly.
-        for (const [variantId, aggQty] of totalsByVariant) {
-          const onHand = onHandByVariant[variantId] ?? 0;
-          if (onHand < aggQty) {
-            // R26-F1: variantId came from the client cart; filter by org.
-            const { rows: skuRows } = await client.query(
-              `SELECT sku FROM product_variants WHERE id = $1 AND organization_id = $2`,
-              [variantId, context.employee.organizationId],
-            );
-            const sku = skuRows[0]?.sku ?? variantId;
-            // R36-H2: no pre-redirect ROLLBACK. redirect() throws
-            // NEXT_REDIRECT; the outer catch's guarded ROLLBACK handles
-            // the tx cleanup. A pre-ROLLBACK without `.catch()` would
-            // clobber the NEXT_REDIRECT with a db error and show the
-            // user a generic 500.
-            redirect(`/register?error=Insufficient+inventory+for+SKU+${sku}`);
-          }
-        }
-
-        // Combined UPDATE-and-audit in one round-trip. See offline-sync for
-        // the rationale — saves ~50ms per checkout.
-        // R26-F1: explicit organization_id filter on the inventory
-        // UPDATE. Without it, a crafted cart referencing another org's
-        // variant_id at the same location would decrement that tenant's
-        // inventory.
-        await client.query(
-          `WITH updated AS (
-             UPDATE inventory_levels il
-             SET on_hand = GREATEST(0, il.on_hand + delta.qty), updated_at = now()
-             FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
-             WHERE il.product_variant_id = delta.variant_id
-               AND il.location_id = $3
-               AND il.organization_id = $5
-             RETURNING il.id AS inventory_level_id, il.product_variant_id, il.on_hand, delta.qty AS delta_qty
-           )
-           INSERT INTO inventory_adjustments
-             (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-           SELECT $5, inventory_level_id, product_variant_id, $3, $4, 'sale', delta_qty, on_hand
-           FROM updated`,
-          [aggVariantIds, aggDecrements, context.location.id, context.employee.id, context.employee.organizationId],
-        );
+        await takeSoldStock(client, {
+          organizationId: context.employee.organizationId,
+          locationId: context.location.id,
+          employeeId: context.employee.id,
+          quantities: totalsByVariant,
+        });
       }
 
       // 5. Update register session

@@ -15,7 +15,7 @@
  *    every trigger — online event, visibility restore, interval pulse, the
  *    operator's sync-now — coalesces into the same run).
  *  - Refusals (the action's NEXT_REDIRECT validations: consumed/expired
- *    approvals, stock gone, deactivated employee, …) are terminal for the
+ *    approvals, deactivated employee, …) are terminal for the
  *    auto-retry loop: the entry is HELD with the server's reason, operator
  *    visible, never silently dropped and never auto-re-charged.
  *  - Network-shaped failures bump `attempts`; after POISON_ATTEMPTS
@@ -34,7 +34,7 @@ import {
   savePendingTransaction,
   type PendingTransaction,
 } from "./idb-store";
-import { OP_DEAD_LETTER_REASONS, DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
+import { OP_DEAD_LETTER_REASONS, opTypeOf } from "./op-log";
 import { markZDraftAwaitingReview } from "./z-handoff";
 import { replayTypedOp } from "./typed-replay";
 
@@ -229,17 +229,6 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
       await removeEntry(entry.id);
     } catch (e) {
       const { reason, redirectRefusal } = refusalReasonFromError(e);
-      // OFF-2 (t_c83bcb8d): checkout-action's stock refusal is the route's
-      // `stock_exhausted` dead-letter in server-action clothing (the WEB-9
-      // replay seam — the redirect carries only the operator-facing text).
-      // Hold with the STRUCTURED reason verbatim so the outbox row's
-      // resolution UI — keyed on the exact DEAD_LETTER_REASONS strings —
-      // engages exactly as it does for the typed lanes (ADR-0003 acc. 3).
-      // record-retry != charge-retry: classification only, no re-drive.
-      const structuredReason =
-        redirectRefusal && /^Insufficient inventory for SKU /.test(reason)
-          ? DEAD_LETTER_REASONS.stockExhausted
-          : reason;
       const attempts = entry.attempts + 1;
       const shouldHold = redirectRefusal || attempts >= POISON_ATTEMPTS;
       await savePendingTransaction({
@@ -248,7 +237,7 @@ async function reconcileOnce(includeHeld: boolean): Promise<ReconcileResult> {
         // held entries were skipped above, so entry.held is falsy here — the
         // hold flag is decided solely by this failure's classification.
         held: shouldHold,
-        lastError: structuredReason,
+        lastError: reason,
       });
       if (shouldHold) result.held++;
       else result.failed++;

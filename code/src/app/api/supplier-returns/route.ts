@@ -61,7 +61,7 @@ export const POST = withAdminAuth("inventory.adjust", async (request, ctx) => {
       const level = await client.query(`SELECT id, on_hand FROM inventory_levels WHERE organization_id = $1 AND location_id = $2 AND product_variant_id = $3 FOR UPDATE`, [orgId, locationId, line.product_variant_id]);
       if (level.rows.length === 0) continue;
       const current = Number(level.rows[0].on_hand);
-      const newOnHand = Math.max(0, current - qty);
+      const newOnHand = Math.max(Math.min(0, current), current - qty);
       const delta = newOnHand - current;
       if (delta === 0) continue;
       await client.query(`UPDATE inventory_levels SET on_hand = $1, updated_at = now() WHERE id = $2 AND organization_id = $3`, [newOnHand, level.rows[0].id, orgId]);
