@@ -203,7 +203,7 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     mode: "degraded_readonly",
     basis:
       "OFF-2 ack-time receipt cache (verbatim-receipt discipline) — this device reprints what it issued; other registers' receipts are not on this device",
-    enforcement: "src/components/register/receipt-view.tsx",
+    enforcement: "src/components/register/reprint-panel.tsx",
     degradedNote:
       "Offline reprint serves this register's own cached copy, verbatim as issued. Copies from other registers wait for the link.",
   },
@@ -211,7 +211,7 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     label: "Email the receipt",
     mode: "hard_blocked",
     basis: "Server send — no local mailer, no second outbox; ADR-0003 keeps side channels out of the queue",
-    enforcement: "src/components/register/email-receipt-button.tsx",
+    enforcement: "src/components/register/receipt-email-form.tsx",
     blockedReason: OFFLINE_BLOCK_REASONS.emailReceipt,
   },
   session_open: {
