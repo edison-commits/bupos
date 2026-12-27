@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { registerPaymentTotals, type RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { orgQuery, orgTx } from "@/lib/supabase-rest";
 import { withDualAuth, withAdminAuth } from "@/lib/api/with-auth";
 import { pgCloseShift } from "@/lib/persistence/postgres-store";
@@ -267,6 +268,10 @@ interface ZReportData {
   payOuts: number;
   expectedCash: number;
   openingFloat: number;
+  /** Layaway payments, gift cards sold and deposits. Cash ones are already in payIns / payOuts. */
+  registerPayments: RegisterPaymentTotal[];
+  /** Everything run on the card terminal: sales plus card register payments. */
+  cardTotal: number;
 }
 
 interface ZReportClient {
@@ -290,6 +295,7 @@ export async function buildZReport(
   const ownClient = externalClient ? null : await orgTx(orgId);
   const client: ZReportClient = (externalClient ?? ownClient) as ZReportClient;
   let shiftRes, txnsRes, payRes;
+  let registerPayments: RegisterPaymentTotal[];
   try {
     shiftRes = await client.query(
       `SELECT opening_float, register_session_id, opened_at, closed_at FROM shifts WHERE id = $1 AND organization_id = $2`,
@@ -315,6 +321,7 @@ export async function buildZReport(
        GROUP BY direction`,
       [shiftId],
     );
+    registerPayments = await registerPaymentTotals(client, orgId, shiftId);
     if (ownClient) {
       await ownClient.query("COMMIT");
     }
@@ -401,6 +408,13 @@ export async function buildZReport(
   // Without subtracting change_due, the drawer is always "short" by the total change given.
   const expectedCash = Number((openingFloat + cashSales - cashChangeGiven + payIns - payOuts - drops).toFixed(2));
 
+  const cardTotal = Number(
+    registerPayments
+      .filter((p) => p.tenderType === "card")
+      .reduce((sum, p) => sum + p.amount, tenderBreakdown.find((t) => t.type === "card")?.amount ?? 0)
+      .toFixed(2),
+  );
+
   return {
     salesCount: completed.length,
     salesAmount,
@@ -412,5 +426,7 @@ export async function buildZReport(
     payOuts,
     expectedCash,
     openingFloat,
+    registerPayments,
+    cardTotal,
   };
 }

@@ -19,6 +19,7 @@
  * the caller decides retryability — money movement is never re-driven
  * blindly by the retry loop.
  */
+import { SETTLED_TENDER_SQL } from "@/lib/register/layaway-tender";
 import { randomUUID } from "@/lib/uuid";
 import { safeErr } from "@/lib/logging/safe-err";
 
@@ -217,7 +218,8 @@ export async function commitReturn(
       bundleId?: string; promoCodeId?: string; overridePrice?: number;
     }) => ({
       productVariantId: i.productVariantId ?? (i as { variantId?: string }).variantId ?? '',
-      unitPrice: Number(i.unitPrice) || 0,
+      // What was paid: a changed price replaces the shelf price.
+      unitPrice: Number(i.overridePrice ?? i.unitPrice) || 0,
       quantity: Number(i.quantity) || 0,
       bundleId: i.bundleId,
       isFree: !!i.promoCodeId || Number(i.overridePrice ?? i.unitPrice) === 0,
@@ -431,7 +433,7 @@ export async function commitReturn(
       `SELECT COALESCE(SUM(tt.amount), 0)::numeric AS cash_tendered
        FROM transaction_tenders tt
        JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
-       WHERE tt.transaction_id = $1 AND tt.amount > 0 AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')`,
+       WHERE tt.transaction_id = $1 AND tt.amount > 0 AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')`,
       [transaction_id, orgId],
     );
     const cashTendered = Number(tenderResult.rows[0]?.cash_tendered) || 0;
@@ -670,12 +672,12 @@ export async function commitReturn(
       // JOIN through transactions for explicit org scoping — mirrors
       // the cash-tendered cap query earlier in this file.
       const { rows: origTenderRows } = await client.query(
-        `SELECT tt.tender_type, SUM(tt.amount)::numeric AS total
+        `SELECT ${SETTLED_TENDER_SQL} AS tender_type, SUM(tt.amount)::numeric AS total
            FROM transaction_tenders tt
            JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
           WHERE tt.transaction_id = $1 AND tt.amount > 0
-            AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')
-          GROUP BY tt.tender_type
+            AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')
+          GROUP BY 1
           ORDER BY total DESC
           LIMIT 1`,
         [transaction_id, orgId],

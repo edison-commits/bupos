@@ -78,7 +78,9 @@ function thresholdForAction(
     case "discount_threshold": return thresholds.discountOver;
     case "store_credit":
     case "store_credit_threshold": return thresholds.storeCreditIssuanceOver;
-    case "price_override": return thresholds.manualPriceOverrideOver;
+    // Checkout refuses any changed price without an approval, so a small change
+    // has to be approvable too.
+    case "price_override": return null;
     case "return": return thresholds.returnWithoutManagerOver;
     case "item_void": return thresholds.itemVoidOver;
     case "transaction_void": return thresholds.transactionVoidOver;

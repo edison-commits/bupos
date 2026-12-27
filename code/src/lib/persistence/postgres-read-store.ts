@@ -292,6 +292,7 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
     code: r.code as string, description: (r.description as string) ?? '',
     type: r.type as PromoCode['type'], value: Number(r.value),
     minimumPurchase: Number(r.minimum_purchase ?? 0), maxRedemptions: Number(r.max_redemptions ?? 0),
+    maxRedemptionsPerCustomer: r.max_redemptions_per_customer ? Number(r.max_redemptions_per_customer) : undefined,
     currentRedemptions: Number(r.current_redemptions ?? 0), status: r.status as PromoCodeStatus,
     startsAt: String(r.starts_at), expiresAt: r.expires_at ? String(r.expires_at) : undefined,
     // Present iff type === 'free_item'; enforced by DB CHECK. The store

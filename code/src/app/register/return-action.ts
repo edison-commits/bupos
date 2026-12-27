@@ -1,5 +1,6 @@
 "use server";
 
+import { SETTLED_TENDER_SQL } from "@/lib/register/layaway-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { requireRegisterPermission } from "@/lib/authz";
@@ -193,7 +194,7 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
                  FROM transaction_tenders tt
                  JOIN transactions t ON t.id = tt.transaction_id
                 WHERE tt.transaction_id = $1 AND tt.amount > 0
-                  AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')
+                  AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')
                   AND t.organization_id = $2`,
               [input.originalTransactionId, context.employee.organizationId],
             )
@@ -204,7 +205,7 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
                  FROM transaction_tenders tt
                  JOIN transactions t ON t.id = tt.transaction_id
                 WHERE tt.transaction_id = $1 AND tt.amount < 0
-                  AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')
+                  AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')
                   AND t.organization_id = $2`,
               [input.originalTransactionId, context.employee.organizationId],
             )
@@ -436,7 +437,9 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
           const origModifierTotal = origFromSnapshot
             ? Number((origFromSnapshot as { modifierTotal?: number }).modifierTotal ?? 0) || 0
             : 0;
-          return sum + (item.unitPrice + origModifierTotal) * item.quantity * origDiscountFactor;
+          // A changed price refunds what was paid, not the shelf price.
+          const paidUnit = Number(origFromSnapshot?.overridePrice ?? item.unitPrice);
+          return sum + (paidUnit + origModifierTotal) * item.quantity * origDiscountFactor;
         }, 0).toFixed(2),
       );
       // Refund tax: use the ORIGINAL transaction's effective rate (tax_total/subtotal)

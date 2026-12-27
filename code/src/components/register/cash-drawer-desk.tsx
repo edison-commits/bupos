@@ -252,6 +252,8 @@ export function CashDrawerDesk({
           transactionCount={view.summary.salesCount}
           salesTotal={view.summary.salesTotal}
           tenderBreakdown={view.summary.tenderBreakdown}
+          registerPayments={view.summary.registerPayments}
+          cardTotal={view.summary.cardTotal}
           allowBlindClose={canCloseWithoutCount}
           onConfirm={(declared, note, blind) => void close(view.summary, declared, note, blind)}
           onCancel={dismiss}

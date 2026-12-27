@@ -36,7 +36,7 @@ export type PermissionKey =
   // prevents approval reuse across unrelated flows.
   | "approval.cash_payout";
 
-export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split";
+export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split" | "layaway";
 
 export type AuditEventKind =
   | "pin_login"
@@ -411,6 +411,8 @@ export interface PromoCode extends BaseRecord {
   value: number; // dollar off, percent off, 0 for BOGO, or 0 for free_item (variant's price is the "value")
   minimumPurchase: number;
   maxRedemptions: number;
+  /** Uses allowed for one customer. Absent means no limit. */
+  maxRedemptionsPerCustomer?: number;
   currentRedemptions: number;
   status: PromoCodeStatus;
   startsAt: string;
