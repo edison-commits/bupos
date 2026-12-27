@@ -972,6 +972,7 @@ function AddVariantModal({ onSave, onClose, saving }: ModalProps) {
     barcode: '',
     name: '',
     size_label: '',
+    fit: '',
     color_label: '',
     price: 0,
     compare_at_price: null as number | null,
@@ -994,7 +995,8 @@ function AddVariantModal({ onSave, onClose, saving }: ModalProps) {
           <input type="text" placeholder="SKU" aria-label="Variant SKU" value={formData.sku} onChange={e => setFormData({ ...formData, sku: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
           <input type="text" placeholder="Barcode" aria-label="Variant barcode" value={formData.barcode} onChange={e => setFormData({ ...formData, barcode: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
           <input type="text" placeholder="Variant Name" aria-label="Variant Name" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
-          <input type="text" placeholder="Size" aria-label="Variant size label" value={formData.size_label} onChange={e => setFormData({ ...formData, size_label: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          <input type="text" placeholder="Size, or 32x30 for waist x inseam" aria-label="Variant size label" value={formData.size_label} onChange={e => setFormData({ ...formData, size_label: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          <input type="text" placeholder="Fit, if it has one (Tall, Wide)" aria-label="Variant fit" value={formData.fit} onChange={e => setFormData({ ...formData, fit: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
           <input type="text" placeholder="Color" aria-label="Variant color label" value={formData.color_label} onChange={e => setFormData({ ...formData, color_label: e.target.value })} className="w-full rounded-lg border border-emerald-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
           {/* R60-B6: `parseFloat("")` is NaN → JSON.stringify emits
               `null` → server Number(null)=0, silently setting price
