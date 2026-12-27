@@ -11,19 +11,17 @@
 real equipment, before any customer depends on it. Allow a full day, with one cashier and one manager.
 Keep the current system (QuickBooks POS) as the real till all day. BUPOS runs beside it.
 
-**Status: not yet run.** Written 2026-12-26 from a read of the code. The steps marked **[unproven]**
+**Status: not yet run.** Written 2026-12-26, updated 2026-12-27, from a read of the code. The steps marked **[unproven]**
 have never been tried on store equipment, so finding out is the point of the step.
 
 ## 1.1 What the register cannot do yet
 
-Checked in the code on 2026-12-26. Plan around these rather than discovering them at the counter.
+Checked in the code on 2026-12-27. Plan around these rather than discovering them at the counter.
 
 | Missing on the register screen | What to do during the rehearsal |
 |---|---|
 | Print, email or reprint a receipt | Write down each sale's receipt code. Try step 9 for printing. |
 | Open the cash drawer | Use the drawer key. |
-| Ask for starting cash (every shift opens at $0) | Enter it as a **Pay In**, step 6. |
-| Close the shift, pay in, pay out | Use the back office on the same computer or a phone. |
 | Look up a customer, discount a whole sale, hold a sale, promo codes, layaway | Note each time you needed one. |
 
 If a missing item would stop the store trading, that is a **FIX FIRST** result. Do not work around it silently.
@@ -62,11 +60,11 @@ Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receip
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 1 | Restart the computer and open the register link. | The tap-your-name screen appears with the right store and staff. | |
-| 2 | Cashier taps their name. | The selling screen opens. | |
+| 2 | Count the starting cash. The cashier taps their name and enters it. Try leaving it blank first. | Blank is refused. After a real amount the selling screen opens. | |
 | 3 | Scan 10 items from different shelves, then clear the cart. | Each scan adds the right item, size and price. | |
 | 4 | Search for an item with no barcode. | It is found by name and by SKU. | |
 | 5 | Compare the stock on 5 items with the shelf. | It matches what QuickBooks said. | |
-| 6 | Count the starting cash. Back office → **Cash Drawer** → **Pay In**, reason `starting cash`. Do this as the manager. | The drawer page shows the pay-in. | |
+| 6 | From the cashier menu, record $20 cash in, then $20 cash out. | Both are accepted, with a manager's approval if the amount needs one. | |
 
 ### Trading
 
@@ -82,17 +80,17 @@ Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receip
 | 14 | Unplug the internet and ring 2 cash sales. Plug it back in. | Both queue, then send themselves within a minute. Each appears once. | |
 | 15 | With one item in the cart, close the browser and open it again. | You can carry on selling and no finished sale is lost. | |
 | 16 | At the busiest hour, copy every real QuickBooks sale into BUPOS for 30 minutes. | The cashier keeps up. Note anything slower than QuickBooks. | |
-| 17 | Hand over to a second cashier and sell. | Sales show the right person. Check which shift the cash lands in. | |
+| 17 | Use the cashier menu to switch to a second cashier, then sell. | The drawer stays open, and the new sale shows the second person's name. | |
 
 ### Closing
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 18 | Check the register for unsent sales. | It says nothing is pending. | |
-| 19 | Work out the cash from the paper tape: starting cash, plus cash sales, less change and cash refunds. | Write the figure down before looking at the screen. | |
-| 20 | Open `/admin/shift-close` on the live site. Compare **Expected Cash in Drawer** with step 19. | Same to the cent. | |
-| 21 | Press **Print Z-Report** and choose the receipt printer. **[unproven]** | It prints and can be read. | |
-| 22 | Count the drawer, type the count, and close the shift with the manager's password. | The variance equals the real difference. | |
+| 19 | Work out the cash from the paper tape: starting cash, plus cash sales and cash in, less change, cash refunds and cash out. | Write the figure down before looking at the screen. | |
+| 20 | On the register, open the cashier menu and choose to count and close. Count the drawer and enter the amount, but do not confirm yet. | The expected cash matches step 19 to the cent. | |
+| 21 | **[unproven]** Before closing, open `/admin/shift-close` in the back office, press **Print Z-Report** and choose the receipt printer. | It prints and can be read. | |
+| 22 | Confirm the close on the register. | The over or short amount equals the real difference. | |
 | 23 | Open `/admin/reports/ledger` → **Today** → **Run**. Compare with the paper tape, then **Export CSV**. | Sales, returns and voids all match, and the file opens in Excel. | |
 | 24 | Check the stock of 5 items you sold. | Opening stock, less sales, plus returns. | |
 
