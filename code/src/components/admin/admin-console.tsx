@@ -137,6 +137,7 @@ export function AdminConsole({
       <p className="text-xs text-zinc-400">Signed in as</p>
       <p className="truncate text-sm font-semibold">{adminName}</p>
       <p className="text-xs text-zinc-500">{adminRole}</p>
+      <Link href="/admin/account" className="mt-1 inline-block text-xs font-medium text-zinc-700 underline-offset-2 hover:underline">Change password</Link>
       <form action={adminLogoutAction} className="mt-2">
         <button className="w-full rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-200">Sign out</button>
       </form>

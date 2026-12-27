@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 // AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
 import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 
@@ -87,6 +88,9 @@ export function LoginForm() {
       >
         {isPending ? "Signing in…" : "Sign in"}
       </button>
+      <Link href="/reset-password" className="justify-self-center text-sm font-medium text-[color:var(--color-text-accent,#0f766e)] hover:text-[color:var(--bp-brandhover,#14b8a6)]">
+        Forgot your password?
+      </Link>
       {error && (
         <p className="rounded-xl bg-[var(--bp-tone-error-bg,#fef2f2)] px-4 py-3 text-sm text-[color:var(--bp-tone-error-fg,#b91c1c)]">{error}</p>
       )}
