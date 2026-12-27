@@ -35,7 +35,8 @@ import { ReceiptStub } from "./receipt-stub";
 import { ReturnDesk } from "./return-desk";
 import { RegisterNav } from "./register-nav";
 import { SalePanel } from "./sale-panel";
-import { WorkPanel, type WorkView } from "./work-panel";
+import { SizeGrid } from "./size-grid";
+import type { WorkView } from "./work-panel";
 import type { ProductGridItem } from "./product-grid";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import type { LineDiscount } from "@/lib/cart/types";
@@ -309,6 +310,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
     return m;
   }, [gridItems]);
 
+  const inSaleByVariantId = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const line of cart.items) m.set(line.productVariantId, (m.get(line.productVariantId) ?? 0) + line.quantity);
+    return m;
+  }, [cart.items]);
+
   // UX-1 P2.2: the stock badge reflects KNOWN state only — a tile with no
   // inventory records shows no badge (unknown ≠ zero). Out tiles stay
   // tappable: online the tap explains itself (inline notice, no dead tap);
@@ -348,14 +355,6 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
       setWork({ id: "size", item });
     },
     [handleAddItem, refocusScan, isOnline],
-  );
-
-  const pickVariant = useCallback(
-    (variant: ProductVariant, product: Product) => {
-      handleAddItem(variant, product);
-      showItems();
-    },
-    [handleAddItem, showItems],
   );
 
   // Scan box: exact SKU / barcode match adds straight to the cart (the
@@ -656,30 +655,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
         )}
 
         {!paying && work.id === "size" && (
-          <WorkPanel title={work.item.product.name} onBack={showItems} data-testid="variant-picker">
-            <div className="bp-pickerrows">
-              {work.item.variants.map((v) => {
-                const stock = stockByVariantId.get(v.id) ?? 0;
-                return (
-                  <BpButton
-                    key={v.id}
-                    label={`Add ${v.name}`}
-                    variant="secondary"
-                    isDisabled={stock <= 0}
-                    onClick={() => pickVariant(v, work.item.product)}
-                    className="bp-variantrow"
-                    data-testid={`variant-${v.sku}`}
-                  >
-                    <span className="bp-variantname">{v.name}</span>
-                    <span className="bp-variantmeta">
-                      <span>{stock > 0 ? `${stock} in stock` : "Out"}</span>
-                      <span className="bp-variantprice">{formatCurrency(v.price)}</span>
-                    </span>
-                  </BpButton>
-                );
-              })}
-            </div>
-          </WorkPanel>
+          <SizeGrid
+            product={work.item.product}
+            variants={work.item.variants}
+            stockByVariantId={stockByVariantId}
+            inSaleByVariantId={inSaleByVariantId}
+            isOnline={isOnline}
+            onPick={(variant) => handleAddItem(variant, work.item.product)}
+            onBack={showItems}
+          />
         )}
 
         {/* Sales waiting to sync. Stays mounted because it owns the replay; it

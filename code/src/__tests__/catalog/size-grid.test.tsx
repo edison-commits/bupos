@@ -103,6 +103,11 @@ describe("the picker", () => {
     expect(html).toContain('aria-label="34 x 30, not counted"');
   });
 
+  it("shows a count below zero as 0", () => {
+    const a = v({ sizeLabel: "32x30" });
+    expect(draw([a], [[a.id, -2]])).toContain('aria-label="32 x 30, 0 in stock"');
+  });
+
   it("shows each price when sizes cost different amounts", () => {
     const html = draw([v({ sizeLabel: "L" }), v({ sizeLabel: "3XL", price: 13 })], []);
     expect(html).toContain("$10.00 to $13.00");

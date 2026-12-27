@@ -1,58 +1,26 @@
 /*
- * Register size picker, from the approved "Pick a size" mockup.
- *
- * The four stock colors carry meaning, and some register themes turn the
- * shared brand tokens nearly black or nearly white, which made "in this sale"
- * invisible. So those colors, text included, are set here for every theme.
+ * Register size picker, from the approved "Pick a size" mockup. Uses the sell
+ * screen's --sell-* colors, plus the stock colors below.
  */
 .bp-sizegrid {
   --sg-ok-bg: light-dark(#bfe3dc, #28413c);
   --sg-ok-fg: light-dark(#0b3b37, #d8eee9);
   --sg-ok-line: light-dark(#0f766e, #2dd4bf);
-  --sg-low-bg: light-dark(#ffe3a3, #453a1c);
-  --sg-low-fg: light-dark(#6b2e00, #ffe3a3);
   --sg-low-line: light-dark(#b45309, #fbbf24);
-  --sg-none-bg: light-dark(#ffffff, #262626);
-  --sg-none-fg: light-dark(#b42318, #ffaea7);
+  --sg-none-bg: var(--sell-card);
+  --sg-none-fg: var(--sell-danger);
   --sg-sale-bg: light-dark(#0b4a45, #a9e2d6);
   --sg-sale-fg: light-dark(#ffffff, #071e1a);
-  background: var(--color-background-body);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
-  color: var(--color-text-primary);
-  font-size: 18px;
-  line-height: 1.35;
 }
-.bp-sizegrid button {
+.bp-sizecell,
+.bp-sizechoice {
   font: inherit;
   color: inherit;
   cursor: pointer;
-}
-.bp-sizegrid button:focus-visible {
-  outline: 3px solid var(--bp-focus-onsurface);
-  outline-offset: 2px;
-}
-.bp-sizegrid .bp-sizegrid__plain {
-  min-height: 48px;
-  padding: 0 18px;
-  border: 1px solid var(--color-text-secondary);
-  border-radius: 6px;
-  background: var(--color-background-card);
-}
-.bp-sizegrid__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.bp-sizegrid__name {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1.15;
 }
 .bp-sizegrid__price {
   font-size: 26px;
@@ -68,9 +36,9 @@
   gap: 10px;
   min-height: 52px;
   padding: 0 18px;
-  border: 2px solid light-dark(#c3cdcb, #525252);
+  border: 2px solid var(--sell-line);
   border-radius: 6px;
-  background: var(--color-background-card);
+  background: var(--sell-card);
   font-weight: 600;
 }
 .bp-sizegrid .bp-sizechoice[aria-pressed="true"] {
@@ -81,7 +49,7 @@
 .bp-sizechoice__swatch {
   width: 22px;
   height: 22px;
-  border: 1px solid var(--color-text-secondary);
+  border: 1px solid var(--sell-ink-soft);
   border-radius: 50%;
 }
 
@@ -108,15 +76,15 @@
   width: 104px;
   padding-right: 8px;
   text-align: left;
-  background: var(--color-background-body);
+  background: var(--sell-work);
 }
 .bp-sizegrid__table .bp-sizegrid__corner {
   font-size: 16px;
   font-weight: 400;
-  color: var(--color-text-secondary);
+  color: var(--sell-ink-soft);
 }
 .bp-sizegrid__table td {
-  min-width: 64px;
+  min-width: 72px;
   height: 72px;
   padding: 0;
 }
@@ -124,7 +92,7 @@
   display: block;
   width: 16px;
   margin: 0 auto;
-  border-top: 2px solid var(--color-border-emphasized);
+  border-top: 2px solid var(--sell-line);
 }
 .bp-sizegrid__sr {
   position: absolute;
@@ -154,7 +122,7 @@
   width: 100%;
   height: 100%;
   min-height: 72px;
-  padding: 6px 4px;
+  padding: 6px 2px;
   border-radius: 6px;
 }
 .bp-sizecell__stock,
@@ -171,6 +139,7 @@
   font-size: 18px;
 }
 .bp-sizecell__sub {
+  white-space: nowrap;
   font-size: 15px;
 }
 .bp-sizegrid .bp-sizecell--ok {
@@ -180,8 +149,8 @@
 }
 .bp-sizegrid .bp-sizecell--low {
   border: 1px solid var(--sg-low-line);
-  background: var(--sg-low-bg);
-  color: var(--sg-low-fg);
+  background: var(--sell-low);
+  color: var(--sell-low-ink);
 }
 .bp-sizegrid .bp-sizecell--none {
   border: 2px dashed var(--sg-none-fg);
@@ -228,15 +197,11 @@
   padding: 18px 20px;
   border: 2px solid var(--sg-low-line);
   border-radius: 8px;
-  background: var(--sg-low-bg);
-  color: var(--sg-low-fg);
+  background: var(--sell-low);
+  color: var(--sell-low-ink);
   font-size: 20px;
-}
-.bp-sizegrid .bp-sizegrid__ask button {
-  font-size: 18px;
-  color: var(--color-text-primary);
 }
 .bp-sizegrid__hint {
   margin: 0;
-  color: var(--color-text-secondary);
+  color: var(--sell-ink-soft);
 }

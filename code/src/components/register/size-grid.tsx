@@ -2,8 +2,8 @@
 
 /**
  * Size picker for one product: waist across and inseam down for pants, size
- * and fit for the rest. A panel, not a dialog, so the sell screen decides
- * where it sits.
+ * and fit for the rest. One of the sell screen's work views. It stays open
+ * after a pick, so several sizes can be added in a row.
  *
  * Offline: works. Everything comes from the catalog and stock counts already
  * on the register, and no request is made. The counts are then the last ones
@@ -14,6 +14,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Product, ProductVariant } from "@/lib/domain/types";
 import { buildSizeGrid, sizeChoices, NO_COLOR, NO_FIT } from "@/lib/catalog/size-grid";
 import { formatCurrency } from "@/lib/format";
+
+import { WorkPanel } from "./work-panel";
 
 import "./size-grid.css";
 
@@ -65,8 +67,13 @@ function SizeGridPanel({
   const low = Math.min(...prices);
   const high = Math.max(...prices);
 
+  // A size can be sold past zero. The cashier only needs to know there is none.
+  const stockOf = (v: ProductVariant) => {
+    const stock = stockByVariantId.get(v.id);
+    return stock === undefined ? undefined : Math.max(0, stock);
+  };
   const inSale = (v: ProductVariant) => inSaleByVariantId?.get(v.id) ?? 0;
-  const canAdd = (v: ProductVariant) => (stockByVariantId.get(v.id) ?? 0) > inSale(v);
+  const canAdd = (v: ProductVariant) => (stockOf(v) ?? 0) > inSale(v);
   // Looked up fresh, so the question goes away if stock arrives meanwhile.
   const ask = variants.find((v) => v.id === askId && !canAdd(v));
   const dismiss = () => setAskId(null);
@@ -79,15 +86,18 @@ function SizeGridPanel({
     if (openAskId) askRef.current?.scrollIntoView({ block: "nearest" });
   }, [openAskId]);
 
+  // Escape answers the open question first. Capture keeps it from also
+  // reaching the sell screen, where Escape goes back to the items.
   useEffect(() => {
+    if (!openAskId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (ask) setAskId(null);
-      else onBack();
+      e.stopPropagation();
+      setAskId(null);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [ask, onBack]);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [openAskId]);
 
   const tap = (v: ProductVariant) => {
     if (!canAdd(v)) {
@@ -99,10 +109,10 @@ function SizeGridPanel({
   };
 
   const sizeButton = (v: ProductVariant, sizeText: string, showSize: boolean, showSku = false) => {
-    const stock = stockByVariantId.get(v.id);
+    const stock = stockOf(v);
     const sold = inSale(v);
     const noPrice = !(v.price > 0);
-    const tone = sold > 0 ? "sale" : !stock || stock <= 0 ? "none" : stock <= LOW_STOCK ? "low" : "ok";
+    const tone = sold > 0 ? "sale" : !stock ? "none" : stock <= LOW_STOCK ? "low" : "ok";
     const stockText = stock === undefined ? "not counted" : `${stock} in stock`;
     const label = [
       colors.length > 0 && color, sizeText, showSku && v.sku, fits.length > 0 && fit, noPrice ? "no price" : low !== high && formatCurrency(v.price),
@@ -149,96 +159,95 @@ function SizeGridPanel({
       </div>
     );
 
-  const askCount = ask && stockByVariantId.get(ask.id);
+  const askCount = ask && stockOf(ask);
   const askName = ask && [ask.colorLabel, ask.sizeLabel].filter(Boolean).join(", ");
 
   return (
-    <section className="bp-sizegrid" aria-label={`Sizes for ${product.name}`} data-testid="size-grid">
-      <div>
-        <button type="button" className="bp-sizegrid__plain" onClick={onBack} data-testid="size-grid-back">
-          Back to items
-        </button>
-      </div>
-      <div className="bp-sizegrid__head">
-        <h2 className="bp-sizegrid__name">{product.name}</h2>
+    <WorkPanel
+      title={product.name}
+      aside={
         <span className="bp-sizegrid__price">
           {low === high ? formatCurrency(low) : `${formatCurrency(low)} to ${formatCurrency(high)}`}
         </span>
-      </div>
+      }
+      onBack={onBack}
+      data-testid="size-grid"
+    >
+      <div className="bp-sizegrid">
+        {choiceRow("Color", colors, color, setColor, true)}
+        {choiceRow("Fit", fits, fit, setFit, false)}
 
-      {choiceRow("Color", colors, color, setColor, true)}
-      {choiceRow("Fit", fits, fit, setFit, false)}
-
-      {grid.kind === "sizes" ? (
-        <div className="bp-sizegrid__wrap">
-          {grid.rows[0]?.cells.map((v, i) => v && sizeButton(v, grid.columns[i], true))}
-        </div>
-      ) : (
-        <div className="bp-sizegrid__scroll">
-          <table className="bp-sizegrid__table">
-            <thead>
-              <tr>
-                <th scope="col" className="bp-sizegrid__corner">{grid.kind === "waist-inseam" ? "Waist" : "Size"}</th>
-                {grid.columns.map((c) => <th key={c} scope="col">{c}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {grid.rows.map((row) => (
-                <tr key={row.label}>
-                  <th scope="row">{grid.kind === "waist-inseam" ? `Inseam ${row.label}` : row.label}</th>
-                  {row.cells.map((v, i) => (
-                    <td key={grid.columns[i]}>
-                      {v ? (
-                        sizeButton(v, grid.kind === "waist-inseam" ? `${grid.columns[i]} x ${row.label}` : `${grid.columns[i]} ${row.label}`, false)
-                      ) : (
-                        <span className="bp-sizegrid__gap"><span className="bp-sizegrid__sr">Not made</span></span>
-                      )}
-                    </td>
-                  ))}
+        {grid.kind === "sizes" ? (
+          <div className="bp-sizegrid__wrap">
+            {grid.rows[0]?.cells.map((v, i) => v && sizeButton(v, grid.columns[i], true))}
+          </div>
+        ) : (
+          <div className="bp-sizegrid__scroll">
+            <table className="bp-sizegrid__table">
+              <thead>
+                <tr>
+                  <th scope="col" className="bp-sizegrid__corner">{grid.kind === "waist-inseam" ? "Waist" : "Size"}</th>
+                  {grid.columns.map((c) => <th key={c} scope="col">{c}</th>)}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {grid.others.length > 0 && (
-        <div>
-          <h3 className="bp-sizegrid__othershead">Other sizes</h3>
-          <div className="bp-sizegrid__wrap bp-sizegrid__wrap--others">
-            {grid.others.map((v) => sizeButton(v, v.name, true, true))}
+              </thead>
+              <tbody>
+                {grid.rows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{grid.kind === "waist-inseam" ? `Inseam ${row.label}` : row.label}</th>
+                    {row.cells.map((v, i) => (
+                      <td key={grid.columns[i]}>
+                        {v ? (
+                          sizeButton(v, grid.kind === "waist-inseam" ? `${grid.columns[i]} x ${row.label}` : `${grid.columns[i]} ${row.label}`, false)
+                        ) : (
+                          <span className="bp-sizegrid__gap"><span className="bp-sizegrid__sr">Not made</span></span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-      )}
+        )}
 
-      {ask ? (
-        <div ref={askRef} role="alert" className="bp-sizegrid__ask" data-testid="size-grid-ask">
-          <strong>
-            {askCount === undefined
-              ? `${askName || ask.name} has no stock count`
-              : inSale(ask) > 0
-                ? `All ${askCount} of ${askName || ask.name} are already in this sale`
-                : `${askName || ask.name} shows ${askCount} in stock`}
-          </strong>
-          <div className="bp-sizegrid__choices">
-            {renderZeroStock?.(ask, dismiss)}
-            <button type="button" className="bp-sizegrid__plain" onClick={dismiss}>Pick another size</button>
+        {grid.others.length > 0 && (
+          <div>
+            <h3 className="bp-sizegrid__othershead">Other sizes</h3>
+            <div className="bp-sizegrid__wrap bp-sizegrid__wrap--others">
+              {grid.others.map((v) => sizeButton(v, v.name, true, true))}
+            </div>
           </div>
-        </div>
-      ) : (
-        <p className="bp-sizegrid__hint">
-          {isOnline
-            ? "Numbers show stock in this store. Tap a size to add it to the sale."
-            : "You are offline. Numbers show the last stock counts this register received. Tap a size to add it to the sale."}
-        </p>
-      )}
+        )}
 
-      <div className="bp-sizegrid__legend">
-        <span><i className="bp-sizekey bp-sizecell--ok" aria-hidden="true" />In stock</span>
-        <span><i className="bp-sizekey bp-sizecell--low" aria-hidden="true" />1 or 2 left</span>
-        <span><i className="bp-sizekey bp-sizecell--none" aria-hidden="true" />None left</span>
-        <span><i className="bp-sizekey bp-sizecell--sale" aria-hidden="true" />In this sale</span>
+        {ask ? (
+          <div ref={askRef} role="alert" className="bp-sizegrid__ask" data-testid="size-grid-ask">
+            <strong>
+              {askCount === undefined
+                ? `${askName || ask.name} has no stock count`
+                : askCount > 0
+                  ? `All ${askCount} of ${askName || ask.name} are already in this sale`
+                  : `${askName || ask.name} shows ${askCount} in stock`}
+            </strong>
+            <div className="bp-sizegrid__choices">
+              {renderZeroStock?.(ask, dismiss)}
+              <button type="button" className="bp-btn" onClick={dismiss}>Pick another size</button>
+            </div>
+          </div>
+        ) : (
+          <p className="bp-sizegrid__hint">
+            {isOnline
+              ? "Numbers show stock in this store. Tap a size to add it to the sale."
+              : "You are offline. Numbers show the last stock counts this register received. Tap a size to add it to the sale."}
+          </p>
+        )}
+
+        <div className="bp-sizegrid__legend">
+          <span><i className="bp-sizekey bp-sizecell--ok" aria-hidden="true" />In stock</span>
+          <span><i className="bp-sizekey bp-sizecell--low" aria-hidden="true" />1 or 2 left</span>
+          <span><i className="bp-sizekey bp-sizecell--none" aria-hidden="true" />None left</span>
+          <span><i className="bp-sizekey bp-sizecell--sale" aria-hidden="true" />In this sale</span>
+        </div>
       </div>
-    </section>
+    </WorkPanel>
   );
 }

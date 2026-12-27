@@ -375,32 +375,6 @@ body:has(.bp-register-scope .bp-root) [data-sonner-toaster][data-y-position="bot
   color: var(--sell-low-ink);
 }
 
-.bp-pickerrows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.bp-variantrow {
-  justify-content: space-between;
-  min-height: 56px;
-  text-align: left;
-}
-
-.bp-variantname {
-  font-weight: 600;
-}
-
-.bp-variantmeta {
-  display: inline-flex;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.bp-variantprice {
-  font-weight: 600;
-}
-
 .bp-draftnote {
   display: flex;
   align-items: center;
