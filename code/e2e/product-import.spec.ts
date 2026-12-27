@@ -13,6 +13,7 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
     "Item Number,Item Name,Department Name,Size,Regular Price,Average Unit Cost,Qty 1",
     `IMP-${id}-S,Import Polo ${id},Import Tops,S,14.99,6.25,12`,
     `IMP-${id}-M,Import Polo ${id},Import Tops,M,14.99,6.25,30`,
+    `IMP-${id}-Z,Import Polo ${id},Import Tops,Z,14.99,6.25,0`,
     `IMP-${id}-X,Import Polo ${id},Import Tops,X,not a price,6.25,1`,
   ].join("\r\n");
   const file = { name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(csv) };
@@ -30,6 +31,8 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
   const runImport = async () => {
     await page.getByRole("button", { name: /Import CSV/ }).click();
     await dialog.getByLabel("CSV file").setInputFiles(file);
+    await expect(dialog.getByText("3 items ready to import, 42 in stock")).toBeVisible();
+    await dialog.getByLabel("Only items in stock (2 of 3)").check();
     await expect(dialog.getByText("2 items ready to import, 42 in stock")).toBeVisible();
     await dialog.getByRole("button", { name: "Import Products" }).click();
     const gate = page.getByRole("dialog", { name: /Import 2 items/ });
@@ -39,7 +42,7 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
 
   await runImport();
   await expect(dialog.getByRole("status")).toHaveText("2 items imported with 42 in stock at E2E Main. 1 item skipped.", { timeout: 20_000 });
-  await expect(dialog.getByText(/Row 4, .*not a price/)).toBeVisible();
+  await expect(dialog.getByText(/Row 5, .*not a price/)).toBeVisible();
 
   const pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
   try {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Product, ProductVariant } from "@/lib/domain/types";
+import { barcodeKey } from "@/lib/catalog/barcode";
 import { formatCurrency } from "@/lib/format";
 import { variantLabel } from "@/lib/inventory/variant-label";
 import { BpTouchInput } from "./bp-touch-input";
@@ -32,7 +33,7 @@ export function findItems(items: FindableItem[], text: string): FindableItem[] {
   const query = text.trim().toLowerCase();
   if (!query) return [];
   // A scan is an exact code. It must not also match items that contain it.
-  const scanned = items.filter((i) => i.sku.toLowerCase() === query || i.barcode?.toLowerCase() === query);
+  const scanned = items.filter((i) => i.sku.toLowerCase() === query || (i.barcode && barcodeKey(i.barcode) === barcodeKey(query)));
   if (scanned.length > 0) return scanned;
   const words = query.split(/\s+/);
   return items

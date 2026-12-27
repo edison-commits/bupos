@@ -27,14 +27,15 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/lib/auth/step-up", () => ({ requireStepUp: async () => ({ ok: true }) }));
 
+const { MAX_CATALOG_ITEMS } = await import("@/lib/catalog/product-csv");
 const { PATCH } = await import("@/app/api/products/route");
 let pool: Pool;
 
-async function importRows(rows: object[]) {
+async function importRows(rows: object[], extra: object = {}) {
   const res = await PATCH(new NextRequest("http://localhost/api/products", {
     method: "PATCH",
     headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({ action: "import_csv", rows, actorPassword: "x" }),
+    body: JSON.stringify({ action: "import_csv", rows, actorPassword: "x", ...extra }),
   }));
   return { status: res.status, body: await res.json() };
 }
@@ -134,10 +135,34 @@ describe("product import", () => {
     }
   });
 
-  it("loads a full-size batch", async () => {
-    const rows = Array.from({ length: 5000 }, (_, i) => ({ name: `Bulk ${i % 1000}`, sku: `BULK-${i}`, price: 5, category: `Cat ${i % 40}`, size: String(i), stock: 2 }));
+  it("loads a file close to the catalog limit", async () => {
+    const rows = Array.from({ length: MAX_CATALOG_ITEMS - 100 }, (_, i) => ({ name: `Bulk ${i % 200}`, sku: `BULK-${i}`, price: 5, category: `Cat ${i % 40}`, size: String(i), stock: 2 }));
     const { status, body } = await importRows(rows);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ created: 5000, stock_units: 10000 });
+    expect(body).toMatchObject({ created: rows.length, stock_units: rows.length * 2 });
+  });
+
+  it("saves waist and inseam, and treats a UPC with or without its leading 0 as one barcode", async () => {
+    const { body } = await importRows([
+      { name: "Work Pant", sku: "WP-1", price: 30, size: "34x32", barcode: "0012345678905" },
+      { name: "Work Pant", sku: "WP-2", price: 30, size: "36x32", barcode: "012345678905" },
+    ]);
+    expect(body).toMatchObject({ created: 1, skipped: 1 });
+    expect(body.results[1].message).toMatch(/already used/);
+    const { rows } = await pool.query(`SELECT size_label, waist, inseam FROM product_variants WHERE organization_id = $1 AND sku = 'WP-1'`, [ORG]);
+    expect(rows).toEqual([{ size_label: "34x32", waist: "34", inseam: "32" }]);
+
+    const { GET } = await import("@/app/api/barcode-lookup/route");
+    for (const code of ["0012345678905", "012345678905"]) {
+      const res = await GET(new NextRequest(`http://localhost/api/barcode-lookup?code=${code}`));
+      expect((await res.json()).variant?.sku).toBe("WP-1");
+    }
+  });
+
+  it("refuses a file that would make the catalog too large, before saving any of it", async () => {
+    const { status, body } = await importRows([{ name: "One Too Many", sku: "BIG-1", price: 5 }], { rows_after: MAX_CATALOG_ITEMS });
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/register can handle 1,000/);
+    expect(await stockOf("BIG-1")).toEqual([]);
   });
 });

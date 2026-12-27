@@ -58,6 +58,7 @@ import type { Product, ProductVariant } from "@/lib/domain/types";
 import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
 import { FKEYS_STORAGE_KEY, REGISTER_FKEYS_EVENT } from "./shell-chrome";
+import { barcodeKey } from "@/lib/catalog/barcode";
 import { formatCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/domain/permissions";
 import { TAX_EXEMPT_PERMISSION } from "@/lib/register/tax-exempt";
@@ -66,6 +67,8 @@ import "./sell-screen.css";
 
 /** Under this many, the stock count on a tile is highlighted. */
 const LOW_STOCK = 5;
+/** Drawing thousands of tiles freezes the register, so the rest are reached by search or category. */
+const MAX_TILES = 120;
 
 /**
  * WEB-6 (t_406ef922): the sell screen now owns the money path — TAKE PAYMENT
@@ -410,11 +413,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   // is the keyed entry for the same path).
   const scanEntries = useMemo(() => {
     const m = new Map<string, { variant: ProductVariant; product: Product }>();
+    const productById = new Map(products.map((p) => [p.id, p]));
     for (const v of variants) {
-      const product = products.find((p) => p.id === v.productId);
+      const product = productById.get(v.productId);
       if (!product) continue;
       if (v.sku) m.set(v.sku.toLowerCase(), { variant: v, product });
-      if (v.barcode) m.set(v.barcode.toLowerCase(), { variant: v, product });
+      if (v.barcode) m.set(barcodeKey(v.barcode), { variant: v, product });
     }
     return m;
   }, [variants, products]);
@@ -422,7 +426,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   const handleScanEnter = useCallback(() => {
     const q = scanText.trim().toLowerCase();
     if (!q) return;
-    const match = scanEntries.get(q);
+    const match = scanEntries.get(q) ?? scanEntries.get(barcodeKey(q));
     if (match) {
       // Exact SKU/barcode: the scan contract (UX-1 P1.3) -- add + clear.
       handleAddItem(match.variant, match.product);
@@ -687,7 +691,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
               </div>
             )}
             <div className="bp-tilewrap">
-              {filteredItems.map((item) => {
+              {filteredItems.slice(0, MAX_TILES).map((item) => {
                 const { noPrice, knownStock, stockCount, outOfStock, disabled } = tileFlags(item);
                 const defaultVariant =
                   item.variants.find((v) => v.id === item.product.defaultVariantId) ?? item.variants[0];
@@ -718,6 +722,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                 );
               })}
             </div>
+            {filteredItems.length > MAX_TILES && (
+              <p className="bp-noproducts" data-testid="more-items">
+                Showing {MAX_TILES} of {filteredItems.length.toLocaleString("en-US")} items. Search or pick a category to find the rest.
+              </p>
+            )}
             {filteredItems.length === 0 && (
               <p className="bp-noproducts">No items match. Check the number or clear the search.</p>
             )}

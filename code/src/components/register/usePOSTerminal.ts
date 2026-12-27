@@ -1,5 +1,6 @@
 "use client";
 
+import { barcodeKey } from "@/lib/catalog/barcode";
 import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
@@ -726,8 +727,9 @@ export function usePOSTerminal({
         const scanned = buffer.trim();
         buffer = "";
         const scannedLower = scanned.toLowerCase();
+        const scannedKey = barcodeKey(scanned);
         const matchedVariant = variants.find(
-          (v) => v.barcode?.toLowerCase() === scannedLower || v.sku.toLowerCase() === scannedLower,
+          (v) => (v.barcode && barcodeKey(v.barcode) === scannedKey) || v.sku.toLowerCase() === scannedLower,
         );
         if (matchedVariant) {
           const matchedProduct = products.find((p) => p.id === matchedVariant.productId);
