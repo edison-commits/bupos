@@ -331,6 +331,14 @@ export const POST = withAdminAuth("inventory.adjust", async (request, ctx) => {
            WHERE id = $2 AND organization_id = $3`,
           [newStatus, po_id, orgId]
         );
+        // The customer's items are here, so the register can tell them.
+        if (newStatus === 'received') {
+          await client.query(
+            `UPDATE special_orders SET status = 'received', updated_at = NOW()
+              WHERE purchase_order_id = $1 AND organization_id = $2 AND status IN ('requested', 'ordered')`,
+            [po_id, orgId]
+          );
+        }
       }
 
       // R49: audit INSIDE the receiving tx. Prior shape wrote the audit

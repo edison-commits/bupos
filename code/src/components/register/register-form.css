@@ -42,6 +42,7 @@
 .rf-ways span { font-size: 16px; color: #3f4846; }
 .rf-pin { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 8px; background: #ffe3a3; font-size: 16px; font-weight: 600; }
 .rf-pin input { height: 56px; box-sizing: border-box; padding: 0 16px; font-size: 22px; border: 1px solid #56625f; border-radius: 6px; background: #fff; }
+.rf-done { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid #0f766e; border-radius: 8px; background: #d5ece8; }
 .rf-offline { padding: 14px 16px; border-radius: 8px; background: #ffe3a3; }
 .rf-error { padding: 14px 16px; border-radius: 8px; border: 1px solid #b42318; background: #fdecea; color: #8a1c13; }
 .rf-pay { display: flex; flex-direction: column; gap: 10px; }

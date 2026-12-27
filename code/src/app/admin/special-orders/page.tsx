@@ -54,7 +54,6 @@ export default function SpecialOrdersPage() {
     quantity: '1',
     unit_price: '0',
     deposit_due: '0',
-    deposit_paid: '0',
     needed_by: '',
     request_notes: '',
     line_notes: '',
@@ -106,7 +105,6 @@ export default function SpecialOrdersPage() {
           supplier_id: form.supplier_id || undefined,
           request_notes: form.request_notes || undefined,
           deposit_due: Number(form.deposit_due || 0),
-          deposit_paid: Number(form.deposit_paid || 0),
           needed_by: form.needed_by || undefined,
           lines: [{
             product_variant_id: form.product_variant_id,
@@ -193,7 +191,7 @@ export default function SpecialOrdersPage() {
 
         <form onSubmit={submitOrder} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-950">Customer request intake</h2>
-          <p className="mt-1 text-sm text-slate-500">Enter customer, supplier, and variant IDs from the admin records. The queue keeps the request tied to the customer until it is fulfilled.</p>
+          <p className="mt-1 text-sm text-slate-500">Enter customer, supplier, and variant IDs from the admin records. Deposits are taken at the register. The queue keeps the request tied to the customer until it is fulfilled.</p>
           <div className="mt-4 grid gap-3 md:grid-cols-4">
             <input required value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} placeholder="Customer ID" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <input value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} placeholder="Supplier ID for PO" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
@@ -201,7 +199,6 @@ export default function SpecialOrdersPage() {
             <input type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="Qty" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <input type="number" min="0" step="0.01" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} placeholder="Unit price" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <input type="number" min="0" step="0.01" value={form.deposit_due} onChange={(e) => setForm({ ...form, deposit_due: e.target.value })} placeholder="Deposit due" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            <input type="number" min="0" step="0.01" value={form.deposit_paid} onChange={(e) => setForm({ ...form, deposit_paid: e.target.value })} placeholder="Deposit paid" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <input type="date" value={form.needed_by} onChange={(e) => setForm({ ...form, needed_by: e.target.value })} className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div className="mt-3 grid gap-3 md:grid-cols-2">

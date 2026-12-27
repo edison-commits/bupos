@@ -372,7 +372,6 @@ export const specialOrderCreateSchema = z.object({
   supplier_id: uuid.optional(),
   request_notes: optionalString,
   deposit_due: nonnegativeNumber.optional(),
-  deposit_paid: nonnegativeNumber.optional(),
   needed_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   lines: z.array(specialOrderLineSchema).min(1).max(100),
 });

@@ -44,41 +44,48 @@ function Notice({ printer }: { printer: ReceiptPrinter }) {
 }
 
 /** Mount it once per payment: a direct printer opens the drawer for cash by itself. */
-export function PaymentSlip({ setup, receipt, cash }: { setup: SlipSetup; receipt: PaymentReceipt; cash: boolean }) {
+function CashDrawerButton({ setup, reason }: { setup: SlipSetup; reason: string }) {
   const { printer, practice, info } = setup;
-  const { settings, loaded, openDrawer, printPayment } = printer;
+  const { settings, loaded, openDrawer } = printer;
   const [opened, setOpened] = useState(false);
   const autoOpenedRef = useRef(false);
   const open = async () => {
-    if (await openDrawer({ reason: receipt.title, cashierName: info.cashierName })) setOpened(true);
+    if (await openDrawer({ reason, cashierName: info.cashierName })) setOpened(true);
   };
   useEffect(() => {
     if (!loaded || autoOpenedRef.current) return;
     autoOpenedRef.current = true;
-    if (cash && !practice && settings.connection === "serial" && settings.openDrawerOnCash) void open();
+    if (!practice && settings.connection === "serial" && settings.openDrawerOnCash) void open();
     // Runs once, as soon as the printer settings are known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
+  if (opened || practice) return null;
+  return (
+    <button type="button" className="bp-btn" disabled={printer.busy} onClick={() => void open()} data-testid="payment-open-drawer">
+      Open cash drawer
+    </button>
+  );
+}
+
+/** The receipt for money that isn't a sale, and the drawer when it was cash. */
+export function PaymentSlip({ setup, receipt, cash }: { setup: SlipSetup; receipt: PaymentReceipt; cash: boolean }) {
+  const { printer } = setup;
   return (
     <>
       <div className="sp-actions">
-        <button type="button" className="bp-btn" disabled={printer.busy} onClick={() => void printPayment(receipt)} data-testid="payment-print">
+        <button type="button" className="bp-btn" disabled={printer.busy} onClick={() => void printer.printPayment(receipt)} data-testid="payment-print">
           Print receipt
         </button>
-        {cash && !opened && !practice && (
-          <button type="button" className="bp-btn" disabled={printer.busy} onClick={() => void open()} data-testid="payment-open-drawer">
-            Open cash drawer
-          </button>
-        )}
+        {cash && <CashDrawerButton setup={setup} reason={receipt.title} />}
       </div>
       <Notice printer={printer} />
     </>
   );
 }
 
-/** The sale receipt for a layaway that was just picked up. */
-export function PickupReceipt({ setup, transactionId }: { setup: SlipSetup; transactionId: string }) {
+/** The sale receipt for a layaway or special order that was just picked up. */
+export function PickupReceipt({ setup, transactionId, cash = false }: { setup: SlipSetup; transactionId: string; cash?: boolean }) {
   const { printer } = setup;
   const [error, setError] = useState<string | null>(null);
   const print = async () => {
@@ -97,6 +104,7 @@ export function PickupReceipt({ setup, transactionId }: { setup: SlipSetup; tran
         <button type="button" className="bp-btn" disabled={printer.busy} onClick={() => void print()} data-testid="payment-print">
           Print receipt
         </button>
+        {cash && <CashDrawerButton setup={setup} reason="Balance paid at pickup" />}
       </div>
       {error && <p className="sp-error" role="alert">{error}</p>}
       <Notice printer={printer} />

@@ -38,6 +38,8 @@ import { useReceiptPrinter } from "./use-receipt-printer";
 import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { ReturnDesk } from "./return-desk";
 import { NoReceiptReturn } from "./no-receipt-return";
+import { NewSpecialOrder } from "./new-special-order";
+import { SpecialOrders } from "./special-orders";
 import { toFindableItems } from "./item-finder";
 import { toPanelCustomer, type RenderCustomerPicker } from "./panel-customer";
 import { RegisterNav } from "./register-nav";
@@ -474,6 +476,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   const paying = screen === "tender";
   const fullWidth = !paying && FULL_WIDTH_VIEWS.has(work.id);
   const returnsOpen = returnDeskOpen || work.id === "no-receipt-return";
+  const specialOrdersOpen = work.id === "special-orders" || work.id === "special-order";
   const findableItems = useMemo(() => toFindableItems(products, variants), [products, variants]);
   const approvalContext = { cashierEmployeeId: employee.id, locationId: location.id, organizationId: employee.organizationId };
   const renderCustomerPicker: RenderCustomerPicker = (onPick, onCancel) => (
@@ -505,8 +508,9 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       <RegisterNav
         disabled={paying}
         items={[
-          { id: "sell", label: "Sell", current: !returnsOpen && work.id !== "layaways", onSelect: showItems },
+          { id: "sell", label: "Sell", current: !returnsOpen && !specialOrdersOpen && work.id !== "layaways", onSelect: showItems },
           { id: "layaways", label: "Layaways", current: !returnDeskOpen && work.id === "layaways", onSelect: () => setWork({ id: "layaways" }) },
+          { id: "special-orders", label: "Special orders", current: !returnDeskOpen && specialOrdersOpen, onSelect: () => setWork({ id: "special-orders" }) },
           { id: "returns", label: "Returns", current: returnsOpen, onSelect: openReturnDesk },
         ]}
       />
@@ -730,17 +734,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             onPick={(variant) => handleAddItem(variant, work.item.product)}
             onBack={showItems}
             renderZeroStock={(variant, dismiss) => (
-              <button
-                type="button"
-                className="bp-btn bp-btn--primary"
-                data-testid="sell-anyway"
-                onClick={() => {
-                  handleAddItem(variant, work.item.product);
-                  dismiss();
-                }}
-              >
-                Sell it anyway
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="bp-btn bp-btn--primary"
+                  data-testid="sell-anyway"
+                  onClick={() => {
+                    handleAddItem(variant, work.item.product);
+                    dismiss();
+                  }}
+                >
+                  Sell it anyway
+                </button>
+                <button
+                  type="button"
+                  className="bp-btn"
+                  data-testid="special-order-it"
+                  onClick={() => setWork({ id: "special-order", variantId: variant.id })}
+                >
+                  Special order it
+                </button>
+              </>
             )}
           />
         )}
@@ -758,6 +772,31 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
               showItems();
               handleNoReceiptReturnDone(result, customer, items);
             }}
+          />
+        )}
+
+        {!paying && work.id === "special-orders" && (
+          <SpecialOrders
+            isOnline={isOnline}
+            approval={approvalContext}
+            justDone={work.justDone}
+            slipSetup={slip}
+            onNew={() => setWork({ id: "special-order" })}
+            onClose={showItems}
+          />
+        )}
+
+        {!paying && work.id === "special-order" && (
+          <NewSpecialOrder
+            items={findableItems}
+            firstItem={findableItems.find((i) => i.productVariantId === work.variantId)}
+            initialCustomer={attachedCustomer && toPanelCustomer(attachedCustomer)}
+            renderCustomerPicker={renderCustomerPicker}
+            taxRate={location.taxRate ?? 0}
+            isOnline={isOnline}
+            slipSetup={slip}
+            onClose={showItems}
+            onDone={(justDone) => setWork({ id: "special-orders", justDone })}
           />
         )}
 

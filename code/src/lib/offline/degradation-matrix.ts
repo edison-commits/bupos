@@ -48,6 +48,7 @@ export type SurfaceId =
   | "cart_void_unsent"
   | "return"
   | "return_no_receipt"
+  | "special_orders"
   | "approval_consume"
   | "manager_override"
   | "z_close"
@@ -83,6 +84,8 @@ export const OFFLINE_BLOCK_REASONS = {
     "Emailing a receipt needs the store server. Offer a printed copy now — the sale itself is already safe in the offline queue.",
   backofficeEdits:
     "Prices, catalog and customer edits are server records — this register never keeps its own book. Reconnect to make the change; selling continues on the last synced prices.",
+  specialOrders:
+    "Special orders need the internet, because every register shares the same list and deposits. Reconnect to continue. No money has been recorded.",
   returnNoReceipt:
     "A return without a receipt needs the internet, because it uses today's prices and the customer's store credit. Reconnect to finish it. Nothing has been returned yet.",
   limitedPromo:
@@ -145,6 +148,13 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     mode: "oplog",
     basis: "OFF-2 — cached verbatim receipts in, `return` op out; restock/ledger computed at replay from authority",
     enforcement: "src/components/register/offline-return-modal.tsx",
+  },
+  special_orders: {
+    label: "Special orders and deposits",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only — the order list, the deposit and the balance are server records shared by every register",
+    enforcement: "src/components/register/special-orders.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.specialOrders,
   },
   return_no_receipt: {
     label: "Return without a receipt",
