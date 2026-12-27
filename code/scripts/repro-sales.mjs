@@ -8,7 +8,13 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const B = 'https://basicuniformpos.com';
-const PW = 'Bupos2026!';
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running this script.`);
+  return value;
+}
+const PW = requireEnv('ADMIN_PASSWORD');
+const PIN = requireEnv('MANAGER_PIN');
 const DB = (() => { const m = readFileSync(new URL('../.env.local', import.meta.url), 'utf8').match(/^DATABASE_URL=(.+)$/m); return m[1].trim(); })();
 const MGR = '4dcad700-6335-4e69-b4c3-c15e39e3e583';
 const LOC = 'c57268b3-cb14-4c1a-bda6-55e49ddc6313';
@@ -49,7 +55,7 @@ async function fullVariants() {
 const main = async () => {
   const variants = await fullVariants();
   console.log(`variants: ${variants.length}`);
-  await call('POST', '/api/auth/register-login', { pin: '2222', locationId: LOC, deviceId: 'repro-dev' });
+  await call('POST', '/api/auth/register-login', { pin: PIN, locationId: LOC, deviceId: 'repro-dev' });
   const rsid = db(`SELECT id FROM register_sessions WHERE auth_session_id='${jar.get('bupos_r')}' AND status='active' ORDER BY started_at DESC LIMIT 1`);
   console.log(`register_session=${rsid?.slice(0, 8)}`);
   const open = await call('POST', '/api/cash-drawer', { action: 'open_shift', opening_float: 200, note: 'repro' });

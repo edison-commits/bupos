@@ -19,14 +19,16 @@
  * Usage:
  *   BUPOS_URL=https://basicuniformpos.com \
  *   ADMIN_EMAIL=admin@bupos.com \
- *   ADMIN_PASSWORD=Bupos2026! \
+ *   ADMIN_PASSWORD=... \
+ *   PIN=... \
  *   DAYS=30 \
  *   node scripts/simulate-month-http.mjs
  *
  * Defaults:
  *   BUPOS_URL    = https://basicuniformpos.com
  *   DAYS         = 30
- *   PIN          = 1111  (owner) — fallback to demo PINs
+ *
+ * ADMIN_PASSWORD and PIN have no default and must be set.
  *
  * SAFETY: this script runs against whatever URL you point it at.
  * It WILL create real shifts on the target. Don't run against a
@@ -34,11 +36,17 @@
  * basicuniformpos.com instance.
  */
 
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running this script.`);
+  return value;
+}
+
 const BUPOS_URL = process.env.BUPOS_URL ?? 'https://basicuniformpos.com';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@bupos.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'Bupos2026!';
+const ADMIN_PASSWORD = requireEnv('ADMIN_PASSWORD');
 const DAYS = Number(process.env.DAYS ?? 30);
-const PIN = process.env.PIN ?? '1111';
+const PIN = requireEnv('PIN');
 const DELAY_MS = Number(process.env.DELAY_MS ?? 50);
 
 // TST-AUDIT4-1: prod-host guard. The simulation creates real shifts,
