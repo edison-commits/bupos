@@ -14,6 +14,7 @@ import { ReceiptPaper } from "./receipt-paper";
 import type { ReceiptPrinter } from "./use-receipt-printer";
 import type { ReceiptData } from "./usePOSTerminal";
 import { formatCurrency } from "@/lib/format";
+import { PRACTICE_RECEIPT_MARK } from "@/lib/practice/constants";
 import { touchesCash, type PrintableReceipt } from "@/lib/receipt/printable-receipt";
 
 import "./receipt-stub.css";
@@ -29,10 +30,12 @@ export interface ReceiptStubProps {
   /** WEB-8 G2: void the committed sale (approval-gated; store once-guard). */
   onVoid?: () => void;
   voiding?: boolean;
+  /** Practice mode: the screen says so, and the real drawer stays shut. */
+  practice?: boolean;
 }
 
 export function ReceiptStub({
-  receipt, printable, printer, isOnline, isManager, onNewSale, onVoid, voiding,
+  receipt, printable, printer, isOnline, isManager, onNewSale, onVoid, voiding, practice,
 }: ReceiptStubProps) {
   // WEB-7 (t_77b2cd65): a return is visually distinct from a sale at a glance,
   // and names the sale it refunds (plus the exchange's sale leg, when paired).
@@ -57,7 +60,7 @@ export function ReceiptStub({
   useEffect(() => {
     if (!loaded || autoOpenedRef.current) return;
     autoOpenedRef.current = true;
-    if (usesCash && direct && settings.openDrawerOnCash) void openForSale();
+    if (usesCash && !practice && direct && settings.openDrawerOnCash) void openForSale();
     // Runs once, as soon as the printer settings are known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
@@ -65,6 +68,11 @@ export function ReceiptStub({
   return (
     <div className="rs-backdrop" role="dialog" aria-modal="true" aria-label={isReturn ? "Return receipt" : "Sale receipt"} data-testid="receipt-stub">
       <div className="rs-panel">
+        {practice && (
+          <div className="rs-practice" data-testid="receipt-practice-marker">
+            {PRACTICE_RECEIPT_MARK}
+          </div>
+        )}
         <div className="rs-actions">
           <div className="rs-done">
             <div className="rs-head">
@@ -102,7 +110,7 @@ export function ReceiptStub({
             Print receipt
           </BpButton>
 
-          {usesCash && !drawerOpened && (
+          {usesCash && !drawerOpened && !practice && (
             <BpButton label="Open cash drawer" isDisabled={printer.busy} onClick={() => { void openForSale(); }} data-testid="receipt-open-drawer">
               Open cash drawer
             </BpButton>

@@ -9,6 +9,7 @@
 import { useState, type FormEvent } from "react";
 
 import { evaluateOfflineSurface } from "@/lib/offline/degradation-matrix";
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { BpButton } from "./bp-button";
 import { BpTouchInput } from "./bp-touch-input";
 
@@ -40,7 +41,7 @@ export function ReceiptEmailForm({ transactionId, isOnline, isManager }: Receipt
     setSending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/email-receipt${needsPassword ? "?override=true" : ""}`, {
+      const res = await registerFetch(`/api/email-receipt${needsPassword ? "?override=true" : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to, transactionId, ...(needsPassword ? { actorPassword: password } : {}) }),

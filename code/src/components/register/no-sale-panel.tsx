@@ -7,6 +7,7 @@
 
 import { useState } from "react";
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { BpButton } from "./bp-button";
 import { usePanelKeys } from "./use-panel-keys";
 import type { ReceiptPrinter } from "./use-receipt-printer";
@@ -45,7 +46,7 @@ export function NoSalePanel({ printer, shiftId, isOnline, cashierName, onClose }
     try {
       // Nothing goes on record for a printer that is not set up.
       if (!(await printer.checkReady())) return;
-      const res = await fetch("/api/cash-drawer", {
+      const res = await registerFetch("/api/cash-drawer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "no_sale", shift_id: shiftId, reason }),

@@ -19,7 +19,7 @@
   align-items: start;
   gap: 24px;
   width: min(780px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
+  max-height: 100%;
   overflow-y: auto;
   padding: 20px;
   background: var(--color-background-card, var(--color-card, #ffffff));
@@ -85,6 +85,20 @@
   cursor: pointer;
 }
 .rs-void:disabled { opacity: 0.5; cursor: default; }
+
+/* Practice mode: first line of the receipt, impossible to read past. */
+.rs-practice {
+  grid-column: 1 / -1;
+  padding: 8px;
+  border: 2px solid #b45309;
+  border-radius: 6px;
+  background: #ffe3a3;
+  color: #6b2e00;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
 
 /* ── Reprint and printer settings ─────────────────────────────────────── */
 .rs-heading { margin: 0; font-size: 22px; font-weight: 700; }

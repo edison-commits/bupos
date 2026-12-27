@@ -40,7 +40,7 @@ type PrintJob = { receipt: PrintableReceipt } | { slip: DrawerSlip; at: string }
 const PRINT_WIDTH = { 80: "72mm", 58: "48mm" } as const;
 const PRINTING_CLASS = "rp-printing";
 
-export function useReceiptPrinter() {
+export function useReceiptPrinter({ practice = false }: { practice?: boolean } = {}) {
   const [settings, setSettings] = useState<PrinterSettings>(DEFAULT_PRINTER_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,11 +101,13 @@ export function useReceiptPrinter() {
       : run(() => printInWindows({ receipt }), null)
   ), [settings, run, serial, printInWindows]);
 
-  const openDrawer = useCallback((slip: DrawerSlip) => (
-    settings.connection === "serial"
+  const openDrawer = useCallback((slip: DrawerSlip) => {
+    // The drawer under a practicing register holds the store's real cash.
+    if (practice) return run(() => undefined, "Practice mode does not open the real drawer.");
+    return settings.connection === "serial"
       ? run(() => serial.send(drawerCommand(settings.drawerPin), settings.baudRate), "Open command sent to the drawer.")
-      : run(() => printInWindows({ slip, at: new Date().toISOString() }), null)
-  ), [settings, run, serial, printInWindows]);
+      : run(() => printInWindows({ slip, at: new Date().toISOString() }), null);
+  }, [practice, settings, run, serial, printInWindows]);
 
   const connect = useCallback(async () => {
     let chosen = false;
@@ -115,10 +117,10 @@ export function useReceiptPrinter() {
 
   /** Fails with a notice when a direct printer has not been picked yet. */
   const checkReady = useCallback(() => run(async () => {
-    if (settings.connection === "serial" && !(await serial.isReady())) {
+    if (!practice && settings.connection === "serial" && !(await serial.isReady())) {
       throw new PrinterError("No printer is connected. Open Receipt printer in the register menu and connect it.");
     }
-  }, null), [run, serial, settings.connection]);
+  }, null), [practice, run, serial, settings.connection]);
 
   const clearNotice = useCallback(() => setNotice(null), []);
 

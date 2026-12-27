@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import './register-shell.css';
 
+import { PracticeBanner } from './practice-banner';
+import { PracticeScope } from './practice-scope';
 import { CashierChip, type CashierChipProps } from './cashier-chip';
 import { StorageDegradedBanner, StorageProbeProvider, StorageProbeStateTag } from './storage-probe';
 import { StalenessBanner } from './staleness-banner';
@@ -35,6 +37,7 @@ export default function RegisterShell({
   managerSlot,
   storeName,
   cashier,
+  practice = false,
 }: {
   children: ReactNode;
   /** Register session id — presence arms the storage probe (session-open assertion). */
@@ -50,10 +53,15 @@ export default function RegisterShell({
   storeName?: string;
   /** LAY-2: cashier/shift chip (page passes it for any sessioned surface). */
   cashier?: CashierChipProps;
+  /** Practice mode: permanent banner and frame, separate offline storage. */
+  practice?: boolean;
 }) {
   return (
     <StorageProbeProvider sessionKey={sessionKey} forceUnavailable={probeForce}>
-      <div className="bp-shell" data-testid="register-shell">
+      {/* First in the tree: it picks the offline database for everything below. */}
+      <PracticeScope practice={practice} signedIn={Boolean(sessionKey)} />
+      <div className={practice ? 'bp-shell bp-shell--practice' : 'bp-shell'} data-testid="register-shell">
+        {practice ? <PracticeBanner /> : null}
         <header className="bp-shell__header" data-testid="register-shell-header">
           <div className="bp-shell__identity">
             {/* LAY-2: the brand slot carries the store name when the page knows

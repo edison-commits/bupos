@@ -87,7 +87,7 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
       `SELECT t.id, t.subtotal, t.discount_total, t.tax_total, t.grand_total, t.cart_snapshot, t.created_at,
               t.customer_id, t.status,
               (t.employee_id = $3 AND t.created_at > now() - interval '30 minutes') AS just_sold_by_caller,
-              o.name AS store_name, o.timezone,
+              o.name AS store_name, o.timezone, o.is_practice,
               c.email AS customer_email
        FROM transactions t
        JOIN organizations o ON o.id = t.organization_id
@@ -97,6 +97,10 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
     );
     if (txnRows.length === 0) {
       return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
+    }
+    if (txnRows[0].is_practice === true) {
+      const message = "Practice mode does not send email.";
+      return NextResponse.json({ error: message, message }, { status: 403 });
     }
     if (txnRows[0].status !== "completed" || Number(txnRows[0].grand_total) < 0) {
       return NextResponse.json({ error: "Only completed sales can be emailed." }, { status: 400 });
