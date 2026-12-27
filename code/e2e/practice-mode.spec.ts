@@ -6,6 +6,7 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
+import { submitSignIn } from "./sign-in";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
@@ -55,13 +56,8 @@ test("a manager sets up practice and a cashier rings a sale that changes nothing
   // Cold compiles of /admin, /admin/settings and /register under `next dev`.
   test.setTimeout(180_000);
 
-  await page.goto("/login");
-  await page.getByLabel(/email/i).fill(EMAIL);
-  await page.getByLabel(/password/i).fill(SEED.password);
-  await Promise.all([
-    page.waitForURL("**/admin", { timeout: 60_000 }),
-    page.getByRole("button", { name: /sign in/i }).click(),
-  ]);
+  await submitSignIn(page, EMAIL, SEED.password);
+  await page.waitForURL("**/admin", { timeout: 60_000 });
 
   await page.goto("/admin/settings");
   await page.getByTestId("practice-create").click({ timeout: 60_000 });

@@ -10,6 +10,7 @@ import { test, expect, type Page } from "@playwright/test";
 import crypto from "node:crypto";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
+import { submitSignIn } from "./sign-in";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
@@ -23,10 +24,7 @@ const CHANGED_PASSWORD = "second new passphrase";
 let pool: Pool;
 
 async function signIn(page: Page, password: string) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(EMAIL);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await submitSignIn(page, EMAIL, password);
 }
 
 async function typeNewPassword(page: Page, password: string, again = password) {

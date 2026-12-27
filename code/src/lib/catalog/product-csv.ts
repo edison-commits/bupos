@@ -59,13 +59,11 @@ const MAX_DESCRIPTION = 2000;
 const MAX_MONEY = 1_000_000;
 export const MAX_IMPORT_STOCK = 100_000;
 /**
- * Most items a store may have on sale, as a safety stop. Opening the register
- * loads the whole catalog on the server, at up to about 25 KB an item, and a
- * Cloudflare Worker has 128 MB. In a local test with a 128 MB heap, 4 items
- * opened and 1,500 ran out of memory. The Worker itself was not measured.
- * Raise this once the register no longer loads everything at once.
+ * Most items a store may have on sale, as a safety stop. The import, the
+ * register, practice mode and the back office were measured locally with this
+ * many. A Cloudflare Worker was not measured. Measure again before raising it.
  */
-export const MAX_CATALOG_ITEMS = 1000;
+export const MAX_CATALOG_ITEMS = 40_000;
 
 export interface ImportProblem {
   row: number;
@@ -278,6 +276,8 @@ export interface ImportResponse {
   skipped: number;
   stock_units: number;
   location_name: string;
+  /** Send this with the next request, so one password covers the whole file. */
+  import_grant?: string;
   results: { row: number; status: "created" | "skipped"; name: string; message?: string }[];
 }
 

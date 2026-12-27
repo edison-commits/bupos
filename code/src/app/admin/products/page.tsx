@@ -373,14 +373,16 @@ export default function ProductsPage() {
     if (!pwd) return null;
     setSaving(true);
     try {
+      let grant: string | undefined;
       return await runImport(rows, async (batch, rowsAfter) => {
         const response = await authFetch('/api/products', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'import_csv', rows: batch, rows_after: rowsAfter, actorPassword: pwd }),
+          body: JSON.stringify({ action: 'import_csv', rows: batch, rows_after: rowsAfter, import_grant: grant, actorPassword: pwd }),
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Import failed');
+        grant = (result as ImportResponse).import_grant;
         return result as ImportResponse;
       });
     } finally {

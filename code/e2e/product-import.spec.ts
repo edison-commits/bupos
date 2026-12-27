@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
+import { submitSignIn } from "./sign-in";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
@@ -18,13 +19,8 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
   ].join("\r\n");
   const file = { name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(csv) };
 
-  await page.goto("/login");
-  await page.getByLabel(/email/i).fill(SEED.email);
-  await page.getByLabel(/password/i).fill(SEED.password);
-  await Promise.all([
-    page.waitForURL("**/admin", { timeout: 30_000 }),
-    page.getByRole("button", { name: /sign in/i }).click(),
-  ]);
+  await submitSignIn(page, SEED.email, SEED.password);
+  await page.waitForURL("**/admin", { timeout: 30_000 });
   await page.goto("/admin/products");
 
   const dialog = page.getByRole("dialog", { name: "Import Products from CSV" });
