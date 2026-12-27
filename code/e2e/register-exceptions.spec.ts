@@ -11,12 +11,12 @@ import { SEED } from "./global-setup";
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
 
-const CASHIER = "e2e44444-4444-4444-8444-4444444444e1";
-const MANAGER = "e2e44444-4444-4444-8444-4444444444e2";
+const CASHIER = "e2e44444-4444-4444-8444-4444444449e1";
+const MANAGER = "e2e44444-4444-4444-8444-4444444449e2";
 const MANAGER_EMAIL = `${MANAGER}@bupos.test`;
 const MANAGER_PIN = "531864";
-const PRODUCT = "e2e88888-8888-4888-8888-8888888888e1";
-const VARIANT = "e2e99999-9999-4999-8999-9999999999e1";
+const PRODUCT = "e2e88888-8888-4888-8888-8888888889e1";
+const VARIANT = "e2e99999-9999-4999-8999-9999999998e1";
 
 /** Same format as `hashSecret` in the app. */
 function hash(secret: string): string {

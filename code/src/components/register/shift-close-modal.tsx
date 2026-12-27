@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { NumpadInput } from "./numpad-input";
+import { REGISTER_PAYMENT_LABELS, type RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { formatCurrency } from "@/lib/format";
 import { OfflineSurfaceGate } from "./offline-surface-gate";
 
@@ -32,6 +33,10 @@ interface ShiftCloseModalProps {
   transactionCount: number;
   salesTotal: number;
   tenderBreakdown: { type: string; total: number; count: number }[];
+  /** Layaway payments, gift cards sold and deposits: money taken that is not a sale. */
+  registerPayments?: RegisterPaymentTotal[];
+  /** Sales and other payments run on the card terminal. */
+  cardTotal?: number;
   onConfirm: (declaredCash: number, note: string, blind: boolean) => void;
   onCancel: () => void;
   // R78-FE-H1: processing flag from parent (register-console-client
@@ -53,6 +58,8 @@ function ShiftCloseBody({
   transactionCount,
   salesTotal,
   tenderBreakdown,
+  registerPayments = [],
+  cardTotal,
   onConfirm,
   onCancel,
   processing = false,
@@ -110,7 +117,7 @@ function ShiftCloseBody({
             <p className="mt-1 text-sm text-zinc-500">{cashierName} · opened {new Date(shiftOpenedAt).toLocaleTimeString()} · {shiftDuration}</p>
           </div>
 
-          <div className="px-6 py-5">
+          <div className="max-h-[60vh] overflow-y-auto px-6 py-5">
             {/* Shift stats */}
             <div className="grid grid-cols-3 gap-3">
               <StatCard label="Transactions" value={String(transactionCount)} />
@@ -130,6 +137,27 @@ function ShiftCloseBody({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {registerPayments.length > 0 && (
+              <div className="mt-5" data-testid="shift-register-payments">
+                <h3 className="mb-2 text-sm font-semibold text-zinc-600">Also taken (not sales)</h3>
+                <div className="space-y-1">
+                  {registerPayments.map((p) => (
+                    <div key={`${p.kind}-${p.tenderType}`} className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-2 text-sm">
+                      <span>{REGISTER_PAYMENT_LABELS[p.kind]}, {p.tenderType}</span>
+                      <span className="font-semibold">{p.count} · {formatCurrency(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {cardTotal !== undefined && cardTotal !== 0 && (
+              <div className="mt-5 flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3 text-sm" data-testid="shift-card-total">
+                <span>Card terminal total should be</span>
+                <span className="font-semibold">{formatCurrency(cardTotal)}</span>
               </div>
             )}
 

@@ -66,7 +66,8 @@ const OFFLINE_EXCEPTION_THRESHOLD_FIELD: Record<string, keyof ThresholdsShape | 
   discount_threshold: "discountOver",
   store_credit: "storeCreditIssuanceOver",
   store_credit_threshold: "storeCreditIssuanceOver",
-  price_override: "manualPriceOverrideOver",
+  // Any changed price needs an approval, so there is no lower limit to check.
+  price_override: null,
   return: "returnWithoutManagerOver",
   item_void: "itemVoidOver",
   transaction_void: "transactionVoidOver",

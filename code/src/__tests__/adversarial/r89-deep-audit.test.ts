@@ -20,9 +20,8 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 describe("AUDIT9-1: price_override approval is aggregate, not per-line", () => {
   it("checkout-action accumulates override impact and gates the cart total", () => {
     const src = read("src/app/register/checkout-action.ts");
-    expect(src).toMatch(/let totalOverrideImpact = 0/);
-    expect(src).toMatch(/totalOverrideImpact \+= Math\.abs\(dbPrice - item\.overridePrice\)/);
-    expect(src).toMatch(/totalOverrideImpact > 0 && !amountApprovedFor\("price_override", Number\(totalOverrideImpact/);
+    expect(src).toMatch(/const totalOverrideImpact = priceOverrideImpact\(cart\)/);
+    expect(src).toMatch(/totalOverrideImpact > 0 && !amountApprovedFor\("price_override", totalOverrideImpact\)/);
     // the old per-line check must be gone
     expect(src).not.toMatch(/const overrideDollarImpact = Math\.abs/);
   });

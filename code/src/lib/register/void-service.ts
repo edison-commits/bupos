@@ -221,6 +221,11 @@ export async function voidTransactionCore(
     amount: Number(r.amount),
     metadata: (r.metadata ?? {}) as Record<string, unknown>,
   }));
+  if (tenders.some((t) => t.type === "deposit")) {
+    // The customer paid on earlier days, so there is no money in this drawer to
+    // undo. A return sends it back the way it was paid.
+    return { ok: false, error: "This sale was paid for on earlier days, so it can't be voided. Use a return instead." };
+  }
   const cardRefundPending = tenders.some((t) => t.type === "card");
 
   // ── stock credit 1:1 (reason `return`) from the sale-time cart truth ────────
@@ -321,6 +326,18 @@ export async function voidTransactionCore(
       [giftCardId, t.amount, newBalance, p.actorEmployeeId, p.transactionId],
     );
   }
+
+  // Give the promo code its use back. The redemption row stays as the record of
+  // what happened; per-customer limits skip voided sales.
+  await client.query(
+    `UPDATE promo_codes pc
+        SET current_redemptions = GREATEST(0, pc.current_redemptions - 1),
+            status = CASE WHEN pc.status = 'depleted' THEN 'active' ELSE pc.status END,
+            updated_at = now()
+       FROM promo_redemptions pr
+      WHERE pr.promo_code_id = pc.id AND pr.transaction_id = $1 AND pc.organization_id = $2`,
+    [p.transactionId, p.organizationId],
+  );
 
   // ── the void row (once-guard lives here) + frozen receipt inputs ────────────
   const receiptBody = {

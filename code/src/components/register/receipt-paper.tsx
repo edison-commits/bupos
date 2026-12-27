@@ -4,7 +4,7 @@
  */
 
 import { formatCurrency, formatDateTime } from "@/lib/format";
-import { DEFAULT_RECEIPT_FOOTER, tenderName, type PrintableReceipt } from "@/lib/receipt/printable-receipt";
+import { DEFAULT_RECEIPT_FOOTER, tenderName, type PaymentReceipt, type PrintableReceipt } from "@/lib/receipt/printable-receipt";
 
 import "./receipt-paper.css";
 
@@ -13,6 +13,32 @@ function Row({ label, amount, strong, testId }: { label: string; amount: number;
     <div className={`rp-row${strong ? " rp-row--strong" : ""}`} data-testid={testId}>
       <span>{label}</span>
       <span>{formatCurrency(amount)}</span>
+    </div>
+  );
+}
+
+/** Proof of money taken for a layaway or a gift card. */
+export function PaymentPaper({ receipt: r }: { receipt: PaymentReceipt }) {
+  return (
+    <div className="rp-paper" data-testid="payment-paper">
+      <div className="rp-center">
+        {r.header && <div className="rp-text">{r.header}</div>}
+        <strong className="rp-store">{r.storeName}</strong>
+        {r.locationName !== r.storeName && <div>{r.locationName}</div>}
+        <div>{formatDateTime(r.timestamp)}</div>
+        <div>Cashier: {r.cashierName}</div>
+        {r.customerName && <div>Customer: {r.customerName}</div>}
+        <strong className="rp-mark">{r.title}</strong>
+      </div>
+      <div className="rp-section">
+        {r.details.map((detail, i) => <div key={i}>{detail}</div>)}
+      </div>
+      <div className="rp-section">
+        {r.rows.map((row) => <Row key={row.label} label={row.label} amount={row.amount} strong={row.strong} />)}
+      </div>
+      <div className="rp-center rp-section">
+        <div className="rp-text">{r.footer || DEFAULT_RECEIPT_FOOTER}</div>
+      </div>
     </div>
   );
 }

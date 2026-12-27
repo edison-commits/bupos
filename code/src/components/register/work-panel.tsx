@@ -17,6 +17,14 @@ export type WorkView =
   | { id: "items" }
   | { id: "size"; item: ProductGridItem }
   | { id: "customer" }
+  | { id: "price"; lineId: string }
+  | { id: "promo" }
+  | { id: "discount" }
+  | { id: "bundles" }
+  | { id: "parked" }
+  | { id: "layaway" }
+  | { id: "layaways" }
+  | { id: "gift-card" }
   | { id: "no-receipt-return" };
 
 export const FULL_WIDTH_VIEWS: ReadonlySet<WorkView["id"]> = new Set(["no-receipt-return"]);

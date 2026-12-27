@@ -341,6 +341,7 @@ function formatTenderLabel(type: string): string {
     loyalty: "Loyalty Points",
     gift_card: "Gift Card",
     split: "Split",
+    deposit: "Paid earlier",
   };
   return map[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
 }

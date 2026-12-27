@@ -17,6 +17,7 @@
  * advisory lock — this display is convenience, the DB is truth.
  */
 
+import { settledTenderType } from "@/lib/register/deposit-tender";
 import { requireRegisterPermission } from "@/lib/authz";
 import { orgQuery } from "@/lib/supabase-rest";
 import { RETURN_SALE_NUMBER_ERROR, RETURN_UUID_RE, saleNumberOf } from "./return-shared";
@@ -229,7 +230,7 @@ export async function lookupSaleForReturn(rawQuery: string): Promise<ReturnLooku
   )
     .filter((r) => Number(r.amount) > 0)
     .map((r) => ({
-      type: r.tender_type,
+      type: settledTenderType(r.tender_type, r.metadata),
       amount: Number(r.amount),
       hasGiftCardRef: !!(r.metadata && r.metadata.gift_card_id),
     }));

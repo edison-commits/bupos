@@ -108,7 +108,7 @@ describe("R76 audit fixes — round 20", () => {
   describe("R76-DB-H1 HIGH: /api/returns PUT resolves original_tender + rejects unsupported", () => {
     const src = read("src/app/api/returns/route.ts");
     it("original_tender triggers dominant-tender SELECT", () => {
-      expect(src).toMatch(/if \(refundMethod === 'original_tender'\)[\s\S]{0,1200}SELECT tt\.tender_type, SUM\(tt\.amount\)::numeric AS total/);
+      expect(src).toMatch(/if \(refundMethod === 'original_tender'\)[\s\S]{0,1200}SELECT \$\{SETTLED_TENDER_SQL\} AS tender_type, SUM\(tt\.amount\)::numeric AS total/);
     });
     it("pay_out gate uses effectiveMethod (not refundMethod)", () => {
       expect(src).toMatch(/if \(effectiveMethod === 'cash'\)/);

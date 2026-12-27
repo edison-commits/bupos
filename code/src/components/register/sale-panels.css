@@ -1,0 +1,211 @@
+/* Panels that open in the sell screen's work area: discounts, codes, parked
+   sales, layaway and gift cards. Colors come from sell-screen.css. */
+
+.sp-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 20px;
+  align-items: start;
+}
+
+.sp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sp-label {
+  font-weight: 600;
+}
+
+.sp-hint,
+.sp-note {
+  margin: 0;
+  color: var(--sell-ink-soft);
+}
+
+.sp-hint strong {
+  color: var(--sell-ink);
+  font-size: 20px;
+}
+
+.sp-field[data-active="true"] .bp-amountcontrol {
+  outline: 2px solid var(--sell-action);
+  outline-offset: 1px;
+}
+
+.sp-textrow {
+  display: flex;
+  gap: 8px;
+}
+
+.sp-textrow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-textrow > .bp-btn {
+  min-height: 56px;
+}
+
+.sp-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-choice {
+  min-height: 56px;
+  min-width: 88px;
+}
+
+.sp-choice[aria-pressed="true"] {
+  border-color: var(--sell-action);
+  background: var(--sell-action);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sp-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-key {
+  min-height: 64px;
+  padding: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.sp-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sell-danger);
+  border-radius: 6px;
+  background: var(--sell-card);
+  color: var(--sell-danger);
+  font-weight: 600;
+}
+
+.sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-actions > .bp-btn {
+  min-height: 56px;
+}
+
+.sp-main.bp-btn {
+  min-height: 72px;
+  flex: 1 1 240px;
+  font-size: 20px;
+}
+
+.sp-main.bp-btn:disabled {
+  border-color: var(--sell-action-off);
+  background: var(--sell-action-off);
+  opacity: 1;
+}
+
+.sp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--sell-line);
+  border-radius: 8px;
+  background: var(--sell-card);
+}
+
+.sp-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.sp-card__title {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.sp-card__text {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.sp-soft {
+  color: var(--sell-ink-soft);
+}
+
+.sp-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+
+.sp-figures > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-figures dt {
+  color: var(--sell-ink-soft);
+}
+
+.sp-figures dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-code {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.sp-changes {
+  margin: 0;
+  padding-left: 20px;
+}
+
+@media (max-width: 1100px) {
+  .sp-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sp-key {
+    min-height: 56px;
+  }
+}

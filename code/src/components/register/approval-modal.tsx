@@ -17,7 +17,7 @@ const ACTION_LABELS: Record<string, string> = {
   item_void: "Item void exceeds threshold",
   transaction_void: "Transaction void exceeds threshold",
   store_credit: "Store credit issuance exceeds threshold",
-  price_override: "Price override exceeds threshold",
+  price_override: "Changed price",
   return: "Return exceeds threshold",
   return_no_receipt: "Cash refund with no receipt",
   cash_payout: "Cash in or out at or over the limit",
@@ -165,10 +165,13 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
             <span className="text-zinc-500">Amount</span>
             <span className="font-semibold text-red-700">{formatCurrency(request.triggerAmount)}</span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-zinc-500">Threshold</span>
-            <span className="font-medium">{formatCurrency(request.thresholdAmount)}</span>
-          </div>
+          {/* Some changes need a manager at any amount, so there is no limit to show. */}
+          {request.thresholdAmount > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-zinc-500">Threshold</span>
+              <span className="font-medium">{formatCurrency(request.thresholdAmount)}</span>
+            </div>
+          )}
         </div>
 
         {/* Reason code */}

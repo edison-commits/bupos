@@ -29,6 +29,8 @@ export interface SalePanelProps {
   lineActions?: (item: CartLineItem) => ReactNode;
   /** Top of the panel: who the sale is for. */
   customer: ReactNode;
+  /** The promo code on the sale. `needs` is the minimum it no longer meets. */
+  promo?: { code: string; needs?: number } | null;
   /** Above the totals: undo and other short messages about this sale. */
   notice?: ReactNode;
   /** Buttons that act on the whole sale, three to a row above Take payment. */
@@ -49,12 +51,14 @@ export function SalePanel({
   onRemove,
   lineActions,
   customer,
+  promo,
   notice,
   saleActions,
   locked,
   payHint,
   onPay,
 }: SalePanelProps) {
+  const manualDiscount = Number((totals.discountTotal - (totals.promoDiscount ?? 0)).toFixed(2));
   const openRef = useRef<HTMLLIElement | null>(null);
   useEffect(() => {
     openRef.current?.scrollIntoView({ block: "nearest" });
@@ -98,6 +102,12 @@ export function SalePanel({
                         {lineVariant(item)}
                         {item.quantity > 1 || item.overridePrice !== undefined ? ` · ${formatCurrency(price)} each` : ""}
                       </span>
+                      {item.overridePrice !== undefined && !item.promoCodeId && (
+                        <span className="bp-line__detail" data-testid="row-price">
+                          Price changed from {formatCurrency(item.unitPrice)}{item.overrideReason ? `, ${item.overrideReason.toLowerCase()}` : ""}
+                        </span>
+                      )}
+                      {item.promoCodeId && <span className="bp-line__detail">Free with {promo?.code ?? "a code"}</span>}
                       {discount > 0 && (
                         <span className="bp-line__detail" data-testid="row-disc">
                           Discount −{formatCurrency(discount)}
@@ -158,10 +168,16 @@ export function SalePanel({
           <span>Subtotal</span>
           <span data-testid="subtotal">{formatCurrency(totals.subtotal + totals.modifiersTotal)}</span>
         </div>
-        {totals.discountTotal > 0 && (
+        {promo && (
+          <div className="bp-trow bp-trow--discount" data-testid="promo-row">
+            <span>Code {promo.code}{promo.needs ? ` (needs ${formatCurrency(promo.needs)})` : ""}</span>
+            {totals.promoDiscount !== undefined && <span>−{formatCurrency(totals.promoDiscount)}</span>}
+          </div>
+        )}
+        {manualDiscount > 0 && (
           <div className="bp-trow bp-trow--discount">
-            <span>Discount</span>
-            <span data-testid="discount-total">−{formatCurrency(totals.discountTotal)}</span>
+            <span>Discount{cart.discountAmount > 0 && cart.discountReason ? `: ${cart.discountReason.toLowerCase()}` : ""}</span>
+            <span data-testid="discount-total">−{formatCurrency(manualDiscount)}</span>
           </div>
         )}
         <div className="bp-trow">

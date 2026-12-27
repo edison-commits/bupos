@@ -31,7 +31,7 @@ interface TxnSummary {
   tenderType: string;
 }
 
-type RefundMethod = Exclude<TenderType, "loyalty" | "split" | "gift_card">;
+type RefundMethod = Exclude<TenderType, "loyalty" | "split" | "gift_card" | "deposit">;
 
 interface ReturnModalProps {
   transactionEvents: TransactionEventPlaceholder[];
