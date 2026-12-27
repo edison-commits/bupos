@@ -14,6 +14,8 @@
  * register session itself is untouched — clock-out records the time-clock
  * event, it does not end the session.
  *
+ * The cash drawer items hand over to CashDrawerDesk, which owns the flows.
+ *
  * Menu-only rendering of the dynamic bits keeps hydration trivial: the chip
  * face is plain server-matched text, the popover mounts on click.
  */
@@ -23,10 +25,14 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { clockAction } from '@/app/register/time-clock-action';
 import { formatCurrency } from '@/lib/format';
 
+import { requestDrawer, type DrawerRequest } from './cash-drawer-desk';
+
 export interface CashierChipProps {
   name: string;
   roleKey: string;
   locationName: string;
+  /** Whether this role works a cash drawer (CashDrawerDesk is mounted). */
+  drawer?: boolean;
   /** Present = shift open; the chip suffix and the menu's shift line derive from it. */
   shift: { openedAt: string; openingFloat: number } | null;
 }
@@ -37,7 +43,14 @@ const ROLE_LABEL: Record<string, string> = {
   cashier: 'Cashier',
 };
 
-export function CashierChip({ name, roleKey, locationName, shift }: CashierChipProps) {
+const DRAWER_ITEMS: { request: DrawerRequest; label: string; needsDrawer: boolean }[] = [
+  { request: 'pay_in', label: 'Cash in', needsDrawer: true },
+  { request: 'pay_out', label: 'Cash out', needsDrawer: true },
+  { request: 'close', label: 'Count and close drawer', needsDrawer: true },
+  { request: 'switch', label: 'Switch cashier', needsDrawer: false },
+];
+
+export function CashierChip({ name, roleKey, locationName, drawer = false, shift }: CashierChipProps) {
   const [open, setOpen] = useState(false);
   const [clockMsg, setClockMsg] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -94,6 +107,22 @@ export function CashierChip({ name, roleKey, locationName, shift }: CashierChipP
               ? `Shift open — opened ${new Date(shift.openedAt).toLocaleString()}, float ${formatCurrency(shift.openingFloat)}`
               : 'No shift open.'}
           </p>
+          {drawer &&
+            DRAWER_ITEMS.filter((item) => shift || !item.needsDrawer).map((item) => (
+              <button
+                key={item.request}
+                type="button"
+                role="menuitem"
+                className="bp-cashier__item"
+                data-testid={`cashier-${item.request}`}
+                onClick={() => {
+                  setOpen(false);
+                  requestDrawer(item.request);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
           <button
             type="button"
             role="menuitem"
