@@ -46,6 +46,7 @@ const PayrollSummary = dynamic(() => import("@/components/admin/payroll-summary"
 import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
 import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
+import type { WorkedTime } from "@/lib/admin/worked-time-ledger";
 import type { RoleKey } from "@/lib/domain/types";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
@@ -63,6 +64,7 @@ export function AdminConsole({
   store: rawStore,
   giftCards,
   layaways,
+  workedTime,
   adminName,
   adminRole,
   notice,
@@ -71,6 +73,7 @@ export function AdminConsole({
   store: StoreOverview;
   giftCards: GiftCardLedger;
   layaways: LayawayLedger;
+  workedTime: WorkedTime;
   adminName: string;
   adminRole: RoleKey;
   notice?: string;
@@ -224,20 +227,16 @@ export function AdminConsole({
           </SectionCard>
         </div>
 
-        <SectionCard title="Employee timesheet" description="Today's time clock activity.">
-          <TimesheetView
-            employees={store.employees}
-            timeClockEntries={store.timeClockEntries}
-            locationId={store.locations[0]?.id ?? ""}
-          />
+        <SectionCard title="Employee timesheet" description="Who has worked today, at every store. Hours start when someone signs in on a register and end when they clock out.">
+          <TimesheetView workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Suspicious behavior dashboard" description="Rule-based monitoring of employee activity patterns.">
           <BehaviorDashboard flags={store.behaviorFlags} employees={store.employees} />
         </SectionCard>
 
-        <SectionCard title="Payroll summary" description="Calculate hours worked, overtime, gross pay from time clock data. Export CSV for payroll processing.">
-          <PayrollSummary store={store} />
+        <SectionCard title="Payroll summary" description="Hours worked, overtime and gross pay for a period, with a spreadsheet file for your payroll service.">
+          <PayrollSummary workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Employee scheduling" description="Plan weekly shifts, assign hours, copy schedules, and publish rosters.">
@@ -283,7 +282,7 @@ export function AdminConsole({
             transactions={store.transactionEventPlaceholders}
             tenders={store.transactionTenderPlaceholders}
             shifts={store.shifts}
-            timeClockEntries={store.timeClockEntries}
+            workedShifts={workedTime.shifts}
             exceptions={store.transactionExceptionPlaceholders}
           />
         </SectionCard>
@@ -392,7 +391,7 @@ export function AdminConsole({
       {/* ━━ Daily Report ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="manager_report">
         <SectionCard title="Daily manager report" description="End-of-day operations snapshot with sales, staff performance, cash accountability, and action items.">
-          <DailyManagerReport store={store} />
+          <DailyManagerReport store={store} workedShifts={workedTime.shifts} />
         </SectionCard>
       </SectionPanel>
 

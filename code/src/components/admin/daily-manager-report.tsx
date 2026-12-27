@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import type { StockAlert, StoreOverview } from '@/lib/persistence/types';
+import { hours, type WorkedShift } from '@/lib/admin/worked-time';
 import { formatCurrency } from "@/lib/format";
 
 interface DailyStats {
@@ -99,7 +100,7 @@ function getDateRangeForDay(date: Date): { start: Date; end: Date } {
   return { start, end };
 }
 
-function computeDailyStats(store: StoreOverview, date: Date): DailyStats {
+function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], date: Date): DailyStats {
   const { start, end } = getDateRangeForDay(date);
 
   const dayTransactions = store.transactionEventPlaceholders?.filter((e) => {
@@ -172,53 +173,26 @@ function computeDailyStats(store: StoreOverview, date: Date): DailyStats {
     }
   });
 
-  const dayClocks = store.timeClockEntries?.filter((e) => {
-    const createdAt = new Date(e.createdAt);
-    return createdAt >= start && createdAt <= end;
-  }) || [];
-
-  const employeeClockIn: Record<string, Date> = {};
-  dayClocks.forEach((clock) => {
-    if (clock.eventType === 'clock_in') {
-      employeeClockIn[clock.employeeId] = new Date(clock.createdAt);
-      // Track clock-in time for roster
-      if (employeeMetrics[clock.employeeId]) {
-        if (!employeeMetrics[clock.employeeId].clockIn || new Date(clock.createdAt) < employeeMetrics[clock.employeeId].clockIn!) {
-          employeeMetrics[clock.employeeId].clockIn = new Date(clock.createdAt);
-        }
-      }
-    } else if (clock.eventType === 'clock_out') {
-      if (employeeClockIn[clock.employeeId]) {
-        const hours = (new Date(clock.createdAt).getTime() - employeeClockIn[clock.employeeId].getTime()) / (1000 * 60 * 60);
-        if (employeeMetrics[clock.employeeId]) {
-          employeeMetrics[clock.employeeId].hoursWorked += hours;
-          employeeMetrics[clock.employeeId].clockOut = new Date(clock.createdAt);
-        }
-        delete employeeClockIn[clock.employeeId];
-      }
-    }
-  });
-
-  // Also add employees who clocked in but didn't make sales
-  dayClocks.forEach((clock) => {
-    if (clock.eventType === 'clock_in' && !employeeMetrics[clock.employeeId]) {
-      const employee = store.employees?.find((e) => e.id === clock.employeeId);
-      if (employee) {
-        employeeMetrics[clock.employeeId] = {
-          employeeId: clock.employeeId,
-          displayName: employee.displayName,
-          salesTotal: 0,
-          transactionCount: 0,
-          voidCount: 0,
-          hoursWorked: 0,
-          cashVariance: null,
-          exceptionCount: 0,
-          clockIn: new Date(clock.createdAt),
-          clockOut: null,
-        };
-      }
-    }
-  });
+  for (const worked of workedShifts) {
+    const clockIn = new Date(worked.clockIn);
+    if (clockIn < start || clockIn > end) continue;
+    // Also someone who clocked in but made no sales.
+    const metrics = (employeeMetrics[worked.employeeId] ??= {
+      employeeId: worked.employeeId,
+      displayName: worked.employeeName,
+      salesTotal: 0,
+      transactionCount: 0,
+      voidCount: 0,
+      hoursWorked: 0,
+      cashVariance: null,
+      exceptionCount: 0,
+      clockIn: null,
+      clockOut: null,
+    });
+    metrics.clockIn ??= clockIn; // shifts come oldest first
+    metrics.clockOut = worked.clockOut ? new Date(worked.clockOut) : null;
+    metrics.hoursWorked += hours(worked.workedMs);
+  }
 
   const dayShifts = store.shifts?.filter((s) => {
     if (!s.openedAt) return false;
@@ -352,7 +326,7 @@ function getWeatherInfo(code: number): { condition: string; icon: string; isRain
   return { condition: 'Unknown', icon: '❓', isRaining: false };
 }
 
-export function DailyManagerReport({ store }: { store: StoreOverview }) {
+export function DailyManagerReport({ store, workedShifts }: { store: StoreOverview; workedShifts: WorkedShift[] }) {
   const today = new Date();
   const [selectedDate, setSelectedDate] = useState(today);
   const [notes, setNotes] = useState('');
@@ -371,7 +345,7 @@ export function DailyManagerReport({ store }: { store: StoreOverview }) {
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
 
-  const stats = useMemo(() => computeDailyStats(store, selectedDate), [store, selectedDate]);
+  const stats = useMemo(() => computeDailyStats(store, workedShifts, selectedDate), [store, workedShifts, selectedDate]);
 
   // Fetch weather when date changes
   useEffect(() => {

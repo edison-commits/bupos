@@ -5,114 +5,64 @@ import { revalidatePath } from "next/cache";
 import { mutateStore } from "@/lib/persistence/store";
 import { requireRegisterPermission } from "@/lib/authz";
 import type { TimeClockEventType, TimesheetSummary } from "@/lib/domain/types";
+import { safeErr } from "@/lib/logging/safe-err";
+import { LOOKBACK_HOURS, mayFollow, stateAfter, type ClockEvent, type ClockState } from "@/lib/register/time-clock";
 
 const isPg = () => !!process.env.USE_POSTGRES;
 
-// R13-M-6 + R14-H-1: clock events respect a state machine:
-//   clocked_out  --clock_in-->   clocked_in
-//   clocked_in   --break_start-> on_break | --clock_out-> clocked_out
-//   on_break     --break_end->   clocked_in
-//
-// The "current state" comes from the MOST RECENT clock event within the
-// last 24 hours (rolling window), not a UTC-day partition. The UTC-day
-// bug (R14-H-1): a California employee who clocks in at 3pm PT (23:00 UTC)
-// and clocks out at 9pm PT (05:00 UTC next day) would otherwise see "no
-// entries today" when clocking out, state=clocked_out, and the clock_out
-// gets rejected.
-//
-// We also treat a clock_in older than STALE_CLOCK_IN_HOURS as equivalent
-// to clocked_out (forgotten clock-out from yesterday). Without this, the
-// employee shows up for their next shift and can't clock in — state is
-// still clocked_in with nothing to break_start or clock_out from (their
-// yesterday's shift has no real end time). A synthetic clock_out would
-// be ideal but that's a schema change; for now, just release the lock so
-// they can start a new shift, and rely on admin review of orphan shifts.
-const LOOKBACK_HOURS = 24;
-const STALE_CLOCK_IN_HOURS = 16;
+export type ClockResult = { ok: true } | { ok: false; error: string };
 
-const ALLOWED_TRANSITIONS: Record<string, TimeClockEventType[]> = {
-  // from → allowed next eventType
-  clocked_out: ["clock_in"],
-  clocked_in: ["break_start", "clock_out"],
-  on_break: ["break_end"],
-};
-
-function stateAfter(last: { eventType: TimeClockEventType; createdAt: string } | null): keyof typeof ALLOWED_TRANSITIONS {
-  if (!last) return "clocked_out";
-  // Stale clock_in escape hatch: treat as clocked_out so the employee
-  // can open a new shift.
-  if (last.eventType === "clock_in") {
-    const ageMs = Date.now() - new Date(last.createdAt).getTime();
-    if (ageMs > STALE_CLOCK_IN_HOURS * 3600_000) return "clocked_out";
-    return "clocked_in";
-  }
-  if (last.eventType === "break_end") return "clocked_in";
-  if (last.eventType === "break_start") return "on_break";
-  return "clocked_out"; // clock_out
+/** Whether the cashier on this register is clocked in right now. */
+export async function clockStateAction(): Promise<ClockState> {
+  const { employee } = await requireRegisterPermission("register.open");
+  return stateAfter(await latestEvent(employee.organizationId, employee.id));
 }
 
-export async function clockAction(
-  _employeeId: string,
-  _locationId: string,
-  _organizationId: string,
-  eventType: TimeClockEventType,
-  note?: string,
-): Promise<{ success: true; eventType: TimeClockEventType }> {
-  const authCtx = await requireRegisterPermission("register.open");
-  const employeeId = authCtx.employee.id;
-  const locationId = authCtx.location.id;
-  const organizationId = authCtx.employee.organizationId;
-
-  // Load the last 24h of entries (rolling window, not UTC-day).
-  const sinceIso = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
-  let lastEvent: { eventType: TimeClockEventType; createdAt: string } | null = null;
+async function latestEvent(organizationId: string, employeeId: string): Promise<ClockEvent | null> {
+  const since = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
   if (isPg()) {
     const { pgReadEmployeeTimeClockEntriesSince } = await import("@/lib/persistence/postgres-phase3");
-    const entries = await pgReadEmployeeTimeClockEntriesSince(organizationId, employeeId, sinceIso);
-    if (entries.length > 0) {
-      const last = entries[entries.length - 1];
-      lastEvent = { eventType: last.eventType, createdAt: last.createdAt };
-    }
-  } else {
-    const { readStore } = await import("@/lib/persistence/store");
-    const store = await readStore();
-    const recent = store.timeClockEntries
-      .filter((e) => e.employeeId === employeeId && e.createdAt >= sinceIso)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    if (recent.length > 0) {
-      const last = recent[recent.length - 1];
-      lastEvent = { eventType: last.eventType, createdAt: last.createdAt };
-    }
+    return (await pgReadEmployeeTimeClockEntriesSince(organizationId, employeeId, since)).at(-1) ?? null;
   }
+  const { readStore } = await import("@/lib/persistence/store");
+  return (await readStore()).timeClockEntries
+    .filter((e) => e.employeeId === employeeId && e.createdAt >= since)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1) ?? null;
+}
 
-  const currentState = stateAfter(lastEvent);
-  const allowed = ALLOWED_TRANSITIONS[currentState] ?? [];
-  if (!allowed.includes(eventType)) {
-    throw new Error(
-      `Cannot ${eventType.replace("_", " ")} from ${currentState.replace("_", " ")}`,
-    );
+const REFUSED: Record<TimeClockEventType, string> = {
+  clock_in: "You're already clocked in.",
+  clock_out: "You're not clocked in.",
+  break_start: "Clock in before starting a break.",
+  break_end: "You're not on a break.",
+};
+
+export async function clockAction(eventType: TimeClockEventType, note?: string): Promise<ClockResult> {
+  const { employee, location } = await requireRegisterPermission("register.open");
+  const who = { organizationId: employee.organizationId, employeeId: employee.id, locationId: location.id };
+  try {
+    if (!(await record(who, eventType, note))) return { ok: false, error: REFUSED[eventType] };
+  } catch (error: unknown) {
+    console.error("[clockAction] failed:", safeErr(error));
+    return { ok: false, error: "That was not saved. Try again." };
   }
+  revalidatePath("/register");
+  return { ok: true };
+}
 
+async function record(
+  who: { organizationId: string; employeeId: string; locationId: string }, eventType: TimeClockEventType, note?: string,
+): Promise<boolean> {
   if (isPg()) {
     const { pgInsertTimeClockEntry } = await import("@/lib/persistence/postgres-phase3");
-    await pgInsertTimeClockEntry({ employeeId, locationId, organizationId, eventType, note });
-  } else {
-    await mutateStore((store) => {
-      store.timeClockEntries.unshift({
-        id: randomUUID(),
-        organizationId,
-        employeeId,
-        locationId,
-        eventType,
-        note,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    });
+    return (await pgInsertTimeClockEntry({ ...who, eventType, note })) !== null;
   }
-
-  revalidatePath("/register");
-  return { success: true, eventType };
+  if (!mayFollow(stateAfter(await latestEvent(who.organizationId, who.employeeId)), eventType)) return false;
+  const now = new Date().toISOString();
+  await mutateStore((store) => {
+    store.timeClockEntries.unshift({ id: randomUUID(), ...who, eventType, note, createdAt: now, updatedAt: now });
+  });
+  return true;
 }
 
 /** Build timesheet summaries for a given date (default: today). */

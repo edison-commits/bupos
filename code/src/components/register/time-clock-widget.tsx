@@ -7,16 +7,12 @@ import type { TimeClockEntry, TimeClockEventType } from "@/lib/domain/types";
 interface TimeClockWidgetProps {
   employeeId: string;
   employeeName: string;
-  locationId: string;
-  organizationId: string;
   todayEntries: TimeClockEntry[];
 }
 
 export function TimeClockWidget({
   employeeId,
   employeeName,
-  locationId,
-  organizationId,
   todayEntries,
 }: TimeClockWidgetProps) {
   const [processing, setProcessing] = useState(false);
@@ -69,7 +65,8 @@ export function TimeClockWidget({
   const handleClock = useCallback(async (eventType: TimeClockEventType) => {
     setProcessing(true);
     try {
-      await clockAction(employeeId, locationId, organizationId, eventType);
+      const result = await clockAction(eventType);
+      if (!result.ok) throw new Error(result.error);
       setLastAction(eventType === "clock_in" ? "Clocked in" : eventType === "clock_out" ? "Clocked out" : eventType === "break_start" ? "Break started" : "Break ended");
       setTimeout(() => setLastAction(null), 3000);
     } catch {
@@ -77,7 +74,7 @@ export function TimeClockWidget({
     } finally {
       setProcessing(false);
     }
-  }, [employeeId, locationId, organizationId]);
+  }, []);
 
   const statusColors = {
     not_clocked_in: "bg-zinc-100 text-zinc-600",
