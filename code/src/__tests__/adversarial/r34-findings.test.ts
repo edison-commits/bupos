@@ -38,8 +38,10 @@ describe("R34 findings", () => {
     it("cart.ts uses Number.isFinite", () => {
       expect(read("src/lib/cart/cart.ts")).toMatch(/Number\.isFinite\(rawCartDiscount\)/);
     });
-    it("checkout-action.ts uses Number.isFinite", () => {
-      expect(read("src/app/register/checkout-action.ts")).toMatch(/Number\.isFinite\(rawDiscountAmount\)/);
+    it("checkout-action.ts gates on the guarded discount, not the raw one", () => {
+      const src = read("src/app/register/checkout-action.ts");
+      expect(src).toMatch(/totalDiscountEffective = manualDiscountTotal\(cart\)/);
+      expect(src).not.toMatch(/Number\(cart\.discountAmount\)/);
     });
     it("offline-sync uses Number.isFinite", () => {
       expect(read("src/app/api/offline-sync/route.ts")).toMatch(/Number\.isFinite\(rawDiscountAmount\)/);

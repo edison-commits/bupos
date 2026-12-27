@@ -23,7 +23,7 @@ import type { VoidTarget } from "./void-reason-modal";
 // keyboard shortcuts moved to pos-terminal.tsx component
 import { processReturnAction } from "@/app/register/return-action";
 import type { ReturnCommitResult } from "@/app/register/return-commit-action";
-import { createLayawayAction } from "@/app/register/layaway-action";
+import { startLayawayAction } from "@/app/register/layaway-action";
 import type { ApprovalRequest, ApprovalResult } from "@/app/register/approval-action";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
@@ -1111,9 +1111,12 @@ export function usePOSTerminal({
     setProcessing(true);
     setError(null);
     try {
-      const result = await createLayawayAction(cart, depositAmount, dueDate, notes);
-      const t = computeTotals(cart);
-      setLayawayResult({ id: result.layawayId, deposit: depositAmount, balance: Number((t.grandTotal - depositAmount).toFixed(2)) });
+      const result = await startLayawayAction({ cart, deposit: depositAmount, tenderType: "cash", dueDate, notes });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setLayawayResult({ id: result.layawayId, deposit: depositAmount, balance: result.balanceDue });
       setShowLayawayModal(false);
       setCart(freshCart());
     } catch (e) {

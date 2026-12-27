@@ -19,7 +19,7 @@ describe("R38 findings", () => {
   describe("R38-A-F1: line-level discounts now gated by the manager threshold", () => {
     it("checkout-action sums cart + line discount for the gate", () => {
       const src = read("src/app/register/checkout-action.ts");
-      expect(src).toMatch(/totalDiscountEffective = Number\(\(baseCartDiscountEffective \+ lineDiscountsTotal\)\.toFixed\(2\)\)/);
+      expect(src).toMatch(/totalDiscountEffective = manualDiscountTotal\(cart\)/);
       expect(src).toMatch(/totalDiscountEffective >= thresholds\.discountOver/);
     });
     it("offline-sync gates on the combined discountTotal (line + cart)", () => {
@@ -50,7 +50,7 @@ describe("R38 findings", () => {
       expect(checkout).toMatch(/amountApprovedFor\("store_credit_threshold", baseStoreCreditTendered\)/);
       // AUDIT9: price_override is now gated in AGGREGATE across the cart
       // (totalOverrideImpact), not per-line — see r89-deep-audit.test.ts.
-      expect(checkout).toMatch(/amountApprovedFor\("price_override", Number\(totalOverrideImpact/);
+      expect(checkout).toMatch(/amountApprovedFor\("price_override", totalOverrideImpact\)/);
     });
   });
 
@@ -65,7 +65,8 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
   });
 
   describe("R38-A-F4: layaway store_credit tender actually debits balance", () => {
-    const src = read("src/app/register/layaway-action.ts");
+    // The register takes cash or card only (R75-M); Admin still takes store credit.
+    const src = read("src/app/admin/layaway-actions.ts");
     it("SELECTs FOR UPDATE + UPDATE customers + store_credit_ledger INSERT when tender=store_credit", () => {
       expect(src).toMatch(/tenderType === "store_credit"/);
       expect(src).toMatch(/UPDATE customers SET store_credit_balance/);

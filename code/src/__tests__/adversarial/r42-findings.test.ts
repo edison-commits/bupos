@@ -297,14 +297,16 @@ describe("R42 audit fixes", () => {
   describe("R42-P: admin layaway cash payment records pay_in_outs", () => {
     const src = read("src/app/admin/layaway-actions.ts");
     it("cash tender writes a pay_in row tied to the open shift", () => {
-      expect(src).toMatch(/tenderType === ["']cash["']/);
+      expect(src).toMatch(/tenderType === ["']cash["'] \|\| tenderType === ["']card["'][\s\S]{0,300}recordRegisterPayment\(client/);
       // R43-C2: literal must be `'pay_in'` to satisfy the CHECK
       // constraint. The shorter `'in'` form shipped in R42-P violated
       // SQLSTATE 23514 and bricked every cash layaway payment.
-      expect(src).toMatch(/INSERT INTO pay_in_outs[\s\S]*?'pay_in'/);
+      const shared = read("src/lib/register/register-payments.ts");
+      expect(shared).toMatch(/INSERT INTO pay_in_outs/);
+      expect(shared).toMatch(/direction === "in" \? "pay_in" : "pay_out"/);
     });
     it("refuses cash payment when no open shift exists", () => {
-      expect(src).toMatch(/Cash layaway payment requires an open shift/);
+      expect(src).toMatch(/Open a cash drawer at the store holding this layaway first/);
     });
   });
 

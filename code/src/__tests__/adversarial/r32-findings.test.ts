@@ -312,8 +312,8 @@ describe("R32 findings", () => {
     it("reports employee substitutes 'Former Employee'", () => {
       expect(read("src/app/api/reports/route.ts")).toMatch(/'Former Employee'/);
     });
-    it("checkout threshold uses clamped discountAmount", () => {
-      expect(read("src/app/register/checkout-action.ts")).toMatch(/clampedDiscountAmount/);
+    it("checkout threshold uses the clamped discount that sets the total", () => {
+      expect(read("src/app/register/checkout-action.ts")).toMatch(/totalDiscountEffective = manualDiscountTotal\(cart\)/);
     });
     it("expenses POST writes expense_created audit", () => {
       expect(read("src/app/api/expenses/route.ts")).toMatch(/expense_created/);
