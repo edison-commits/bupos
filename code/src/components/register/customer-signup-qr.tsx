@@ -22,14 +22,14 @@ export function CustomerSignupQr({ url }: { url: string }) {
 
   return (
     <div className="rounded-2xl border p-4 text-center backdrop-blur" style={{ borderColor: "var(--cd-glass-line)", background: "var(--cd-glass-line)" }}>
-      <p className="mb-2 text-sm font-bold">Save your sizes for next time</p>
+      <p className="mb-3 text-lg font-bold" style={{ color: "var(--cd-fg)" }}>Save your sizes for next time</p>
       {qrDataUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- QR data URL generated client-side.
         <img src={qrDataUrl} alt="Customer signup QR code" className="mx-auto h-36 w-36 rounded-xl bg-white p-2" />
       ) : (
         <div className="mx-auto flex h-36 w-36 items-center justify-center rounded-xl text-xs" style={{ background: "var(--cd-glass-bg)", color: "var(--cd-fg)" }}>QR loading</div>
       )}
-      <a href={url} className="mt-2 block break-all text-xs underline" style={{ color: "var(--bp-header-fg-muted)" }}>
+      <a href={url} className="mt-2 block break-all text-xs underline" style={{ color: "var(--cd-fg-muted)" }}>
         Open signup form
       </a>
     </div>
