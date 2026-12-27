@@ -111,7 +111,7 @@ export function RoleLanding({
         <span className="bp-landing__shift" data-testid="shift-state" data-shift={shift ? 'open' : 'none'}>
           {shift
             ? `Shift open — opened ${formatDateTime(shift.openedAt, tz)}, float ${formatCurrency(shift.openingFloat)}`
-            : 'No shift open — the register auto-opens one at login; sell opens onto it in WEB-5.'}
+            : 'No shift open — count the starting cash to open one.'}
         </span>
       </section>
       )}
@@ -143,7 +143,7 @@ export function RoleLanding({
               </div>
               <div>
                 <dt>Shift</dt>
-                <dd>{shift ? 'Open' : 'None (auto-opens at login)'}</dd>
+                <dd>{shift ? 'Open' : 'None (opens with the starting cash count)'}</dd>
               </div>
               <div>
                 <dt>Location</dt>

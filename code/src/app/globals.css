@@ -1,3 +1,7 @@
+/* The register also loads Astryx's stylesheets, whose `reset` layer would
+   otherwise be declared last and strip the Tailwind colours, borders and
+   padding off buttons and inputs there. Naming it first puts it at the bottom. */
+@layer reset;
 @import "tailwindcss";
 
 /* Brand font: Inter, self-hosted via next/font (--font-inter set on <html>).

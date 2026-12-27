@@ -19,6 +19,7 @@ const ACTION_LABELS: Record<string, string> = {
   store_credit: "Store credit issuance exceeds threshold",
   price_override: "Price override exceeds threshold",
   return: "Return exceeds threshold",
+  cash_payout: "Cash in or out at or over the limit",
 };
 
 const REASON_CODES = [
@@ -144,7 +145,7 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Manager approval required" onClick={onDenied}>
-      <div ref={modalRef} className="w-full max-w-sm rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div ref={modalRef} className="max-h-full w-full max-w-sm overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
 
         {/* Header — amber warning style */}
         <div className="rounded-t-2xl bg-amber-600 px-5 py-4 text-white">
