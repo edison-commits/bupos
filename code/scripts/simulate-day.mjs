@@ -9,6 +9,7 @@
  * prints a reconciliation summary.
  *
  * Usage:
+ *   MANAGER_PIN=... CASHIER_PIN=... \
  *   node scripts/simulate-day.mjs [count] [--live]
  *
  *   count — total transactions to attempt (default 60)
@@ -22,12 +23,17 @@ const LIVE = process.argv.includes("--live");
 const BASE = LIVE ? "https://basicuniformpos.com" : "http://localhost:3000";
 const ORIGIN = BASE;
 
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running this script.`);
+  return value;
+}
+
 // Casualwear demo data
 const LOCATION_ID = "c57268b3-cb14-4c1a-bda6-55e49ddc6313";
 const CASHIERS = [
-  { name: "Maya M.",   pin: "2222" },
-  { name: "Chris C.",  pin: "3333" },
-  // Edison / Admin also work (PINs 1111 / 4444) but we'll use 2 cashiers
+  { name: "Maya M.",   pin: requireEnv("MANAGER_PIN") },
+  { name: "Chris C.",  pin: requireEnv("CASHIER_PIN") },
 ];
 const VARIANTS = [
   { id: "3fcfb7b8-856c-4ed7-8cd2-cbb1666f2e18", sku: "DEN-HR-28-BLU", price: 54 },

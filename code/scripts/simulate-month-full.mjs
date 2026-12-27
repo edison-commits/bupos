@@ -30,8 +30,8 @@
  * Usage:
  *   DATABASE_URL=... \   (defaults to the one in .env.local)
  *   BUPOS_URL=https://basicuniformpos.com \
- *   ADMIN_EMAIL=admin@bupos.com ADMIN_PASSWORD=Bupos2026! \
- *   CASHIER_PIN=3333 MANAGER_PIN=2222 \
+ *   ADMIN_EMAIL=admin@bupos.com ADMIN_PASSWORD=... \
+ *   MANAGER_PIN=... \
  *   DAYS=26 SALES_MIN=5 SALES_MAX=11 \
  *   node scripts/simulate-month-full.mjs
  *
@@ -44,11 +44,16 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 // ─── Config ─────────────────────────────────────────────────────────────
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running this script.`);
+  return value;
+}
+
 const BUPOS_URL = process.env.BUPOS_URL ?? 'https://basicuniformpos.com';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@bupos.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'Bupos2026!';
-const _CASHIER_PIN = process.env.CASHIER_PIN ?? '3333';
-const MANAGER_PIN = process.env.MANAGER_PIN ?? '2222';
+const ADMIN_PASSWORD = requireEnv('ADMIN_PASSWORD');
+const MANAGER_PIN = requireEnv('MANAGER_PIN');
 const DAYS = Number(process.env.DAYS ?? 26);
 const SALES_MIN = Number(process.env.SALES_MIN ?? 5);
 const SALES_MAX = Number(process.env.SALES_MAX ?? 11);
@@ -236,10 +241,8 @@ async function main() {
   console.log(`  discovered: ${variants.length} variants, ${suppliers.length} suppliers, ${locations.length} locations`);
   console.log(`  cashier=${cashierId?.slice(0, 8) ?? '?'}@${cashierLoc?.slice(0, 8) ?? '?'}  manager=${managerId?.slice(0, 8) ?? '?'}@${managerLoc?.slice(0, 8) ?? '?'}\n`);
 
-  // Register operator: the cashier PIN (3333, per stale docs) no longer
-  // matches its hash on this instance, so drive register ops as the MANAGER
-  // (2222) — who has register.pin_login + all locations. Operate at the
-  // cashier's big-stock location (c57268b3) so sales never hit a stock wall.
+  // Register operator: drive register ops as the MANAGER, who has
+  // register.pin_login + all locations. Operate at the cashier's big-stock location (c57268b3) so sales never hit a stock wall.
   const regPin = MANAGER_PIN;
   const regEmpId = managerId;
   const regLoc = cashierLoc || managerLoc;
