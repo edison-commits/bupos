@@ -6,9 +6,12 @@ import { RoleLanding } from "@/components/register/role-landing";
 import { SellScreen } from "@/components/register/sell-screen";
 import { ManagerMenu } from "@/components/register/manager-menu";
 import { PracticeClockInNote, PracticeEntry } from "@/components/register/practice-entry";
+import { CashDrawerDesk } from "@/components/register/cash-drawer-desk";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
+import { listAvailableDrawers, type OpenDrawer } from "@/lib/register/shared-drawer";
+import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
 import { readStore } from "@/lib/persistence/store";
 import type { LocalStoreData } from "@/lib/persistence/types";
 import { hasPermission } from "@/lib/domain/permissions";
@@ -142,7 +145,12 @@ export default async function RegisterPage({
   // and only for THAT org. No/invalid token → no roster (StoreClockIn shows
   // a "terminal not set up" notice). This is what closes the cross-tenant
   // exposure on the shared /register domain.
-  const storeToken = typeof params.store === "string" ? params.store : "";
+  // The link's token wins; otherwise use the one this browser last clocked in
+  // with, so the names come back after a cashier signs out.
+  let storeToken = typeof params.store === "string" ? params.store : "";
+  if (!session && !storeToken) {
+    storeToken = (await cookies()).get(REGISTER_STORE_COOKIE)?.value ?? "";
+  }
   let tokenOrgId: string | null = null;
   if (!session && storeToken) {
     try {
@@ -174,6 +182,27 @@ export default async function RegisterPage({
   }
   const practice = session ? store?.organization.isPractice === true : linkCompany?.isPractice === true;
 
+  const usesDrawer = session !== null && hasPermission(session.employee.roleKey, "register.open");
+  let availableDrawers: OpenDrawer[] = [];
+  if (session && usesDrawer && !session.activeShift && process.env.USE_POSTGRES) {
+    try {
+      const { orgQuery } = await import("@/lib/supabase-rest");
+      const orgId = session.employee.organizationId;
+      availableDrawers = await listAvailableDrawers(
+        { query: (sql, args) => orgQuery(orgId, sql, args) },
+        {
+          organizationId: orgId,
+          locationId: session.location.id,
+          registerSessionId: session.registerSession.id,
+          deviceId: session.registerSession.deviceId,
+        },
+      );
+    } catch (e: unknown) {
+      // The starting-cash form still works, and the server checks again.
+      console.error("[register/page] listAvailableDrawers failed:", safeErr(e));
+    }
+  }
+
   // R44-FE2: sanitize URL-param content — see lib/utils/sanitize-notice.
   const notice = sanitizeNotice(params.notice) ?? undefined;
   const error = sanitizeNotice(params.error) ?? undefined;
@@ -194,6 +223,7 @@ export default async function RegisterPage({
               name: `${session.employee.firstName} ${session.employee.lastName}`.trim(),
               roleKey: session.employee.roleKey,
               locationName: session.location.name,
+              drawer: usesDrawer,
               shift: session.activeShift
                 ? { openedAt: session.activeShift.openedAt, openingFloat: session.activeShift.openingFloat }
                 : null,
@@ -210,6 +240,27 @@ export default async function RegisterPage({
         mismatch when the org TZ ≠ America/Los_Angeles.
       */}
       <TimezoneBootstrap timezone={orgTz} />
+      {session && usesDrawer ? (
+        <CashDrawerDesk
+          key={session.session.id}
+          employeeId={session.employee.id}
+          employeeName={session.employee.displayName}
+          organizationId={session.employee.organizationId}
+          locationId={session.location.id}
+          canCloseWithoutCount={hasPermission(session.employee.roleKey, "approval.cash_payout")}
+          activeShift={
+            session.activeShift
+              ? {
+                  id: session.activeShift.id,
+                  openedAt: session.activeShift.openedAt,
+                  openingFloat: session.activeShift.openingFloat,
+                }
+              : null
+          }
+          availableDrawers={availableDrawers}
+          error={error}
+        />
+      ) : null}
       {session ? (
         <RoleLanding
           context={session}

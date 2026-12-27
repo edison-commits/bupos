@@ -97,6 +97,14 @@ async function clockIn(orgId: string, displayName: string, pin?: string) {
   return redirectOf(() => clockInAction(form));
 }
 
+/** Count the starting cash and open the drawer, as the register now asks. */
+async function openDrawer(amount: string) {
+  const { openShiftAction } = await import("@/app/register/actions");
+  const form = new FormData();
+  form.set("openingFloat", amount);
+  return redirectOf(() => openShiftAction(form));
+}
+
 async function cartFor(variantId: string, price: number, over: Partial<CartLineItem> = {}): Promise<Cart> {
   const { getRegisterSession } = await import("@/lib/auth/session");
   const { addItem, createCart } = await import("@/lib/cart/cart");
@@ -234,6 +242,8 @@ describe("a practice sale", () => {
     const before = await realCompanyFingerprint();
 
     expect(await clockIn(practiceOrg, "Practice Cashier 1")).toBe("/register?notice=Clocked in");
+    expect(await openDrawer("150")).not.toContain("error=");
+    expect(await one(`SELECT opening_float::float AS cash FROM shifts WHERE organization_id = $1 AND status = 'open'`, [practiceOrg])).toEqual({ cash: 150 });
     const { readStore } = await import("@/lib/persistence/store");
     expect((await readStore(practiceOrg)).organization.isPractice).toBe(true);
 
@@ -286,8 +296,13 @@ describe("moving between practice and the real store", () => {
 
     // Still signed in to practice from the sale above.
     expect(await clockIn(REAL, "Real Cashier")).toContain("already signed in");
-    await leavePracticeAction();
+    const { signRegisterStoreToken, verifyRegisterStoreToken } = await import("@/lib/auth/device-cookie");
+    const { REGISTER_STORE_COOKIE } = await import("@/lib/register/store-cookie");
+    expect(await verifyRegisterStoreToken(jar[REGISTER_STORE_COOKIE])).toBe(practiceOrg);
+    await leavePracticeAction(await signRegisterStoreToken(REAL));
     expect(await getRegisterSession()).toBeNull();
+    // This browser goes back to the real store's names, not the practice ones.
+    expect(await verifyRegisterStoreToken(jar[REGISTER_STORE_COOKIE])).toBe(REAL);
 
     expect(await clockIn(REAL, "Real Cashier")).toBe("/register?notice=Clocked in");
     expect(await clockIn(practiceOrg, "Practice Cashier 1")).toContain("already signed in");

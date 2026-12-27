@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 // Parity with R84-final admin-side fix + R84-hand checkout/return.
 import { invalidateStoreCache } from "@/lib/persistence/postgres-read-store";
 import { redirect } from "next/navigation";
-import { requireRegisterPermission, hasPermission } from "@/lib/authz";import { getRegisterSession, getAdminSession, signInRegister, signInRegisterByEmployee, signOutRegister } from "@/lib/auth/session";
+import { requireRegisterPermission, hasPermission } from "@/lib/authz";import { getRegisterSession, getAdminSession, signInRegister, signInRegisterByEmployee, signOutRegister, shouldUseSecureCookie } from "@/lib/auth/session";
+import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
 // AUTH-AUDIT6-HIGH1: PIN-login rate-limiting now goes through the shared
 // `enforceRegisterPinRateLimits` gate (imported inline at the call sites),
 // so the bare in-memory `checkRateLimit` is no longer used in this file.
@@ -142,20 +143,21 @@ export async function registerLoginAction(formData: FormData) {
     deviceId,
   );
   if (!loginResult) redirect("/register?error=PIN+login+failed");
-  const { employee, location, registerSession } = loginResult;
-  await finishRegisterClockIn(employee, location, registerSession);
+  const { employee, location, registerSession, authSessionId } = loginResult;
+  await finishRegisterClockIn(employee, location, registerSession, authSessionId);
 }
 
 /**
  * Shared post-authentication clock-in flow, used by BOTH the PIN path
  * (registerLoginAction) and the no-PIN tap-your-name path (clockInAction):
- * write the login audit, auto-open the worker's shift, and redirect into
- * the register.
+ * write the login audit, join the register's open drawer if it has one, and
+ * redirect into the register.
  */
 async function finishRegisterClockIn(
   employee: { id: string; organizationId: string },
   location: { id: string },
-  registerSession: { id: string },
+  registerSession: { id: string; deviceId?: string },
+  authSessionId: string,
 ) {
   if (isPg()) {
     // Login audit — backgrounded (off the critical path; via
@@ -168,40 +170,34 @@ async function finishRegisterClockIn(
       ).catch((err) => console.error("[finishRegisterClockIn] login audit failed:", safeErr(err))),
     );
 
-    // Auto-open the shift ("clock in"). MUST NOT fail the login: an
-    // employee who already has an open shift throws on the
-    // one-open-shift-per-employee index — treat that as "already clocked
-    // in" and proceed. Any other error is logged, never rethrown, so the
-    // worker is never stranded at the login screen.
-    const shiftId = randomUUID();
-    let shiftOpened = false;
+    // Cashiers share the drawer: if this register already has one open, carry
+    // on with it. Otherwise nothing opens here and the register asks for the
+    // starting cash. MUST NOT fail the login, so any error is logged and the
+    // same open drawers are offered on the register screen instead.
     try {
-      await rpcOpenShift({
-        id: shiftId,
-        organizationId: employee.organizationId,
-        locationId: location.id,
-        employeeId: employee.id,
-        registerSessionId: registerSession.id,
-        openingFloat: 0,
-      });
-      shiftOpened = true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const pgCode = (err as { code?: string })?.code;
-      if (/already has an open shift/i.test(msg) || pgCode === "23505") {
-        console.warn("[finishRegisterClockIn] employee already clocked in; auto-open skipped");
-      } else {
-        console.error("[finishRegisterClockIn] auto-open shift failed (login still succeeds):", safeErr(err));
+      const { orgTx } = await import("@/lib/supabase-rest");
+      const { listAvailableDrawers, joinDrawerCore } = await import("@/lib/register/shared-drawer");
+      const client = await orgTx(employee.organizationId);
+      try {
+        const scope = {
+          organizationId: employee.organizationId,
+          locationId: location.id,
+          registerSessionId: registerSession.id,
+          deviceId: registerSession.deviceId,
+        };
+        const drawer = (await listAvailableDrawers(client, scope)).find((d) => d.onThisRegister);
+        const joined = drawer
+          ? await joinDrawerCore(client, { ...scope, employeeId: employee.id, authSessionId, shiftId: drawer.shiftId })
+          : null;
+        await client.query(joined?.ok ? "COMMIT" : "ROLLBACK");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
       }
-    }
-    if (shiftOpened) {
-      await waitUntilOrAwait(
-        rpcInsertAudit(
-          employee.organizationId, location.id, employee.id,
-          "shift", shiftId, "shift_opened",
-          { register_session_id: registerSession.id, opening_float: "0.00" },
-        ).catch((err) => console.error("[finishRegisterClockIn] shift-open audit failed:", safeErr(err))),
-      );
+    } catch (err) {
+      console.error("[finishRegisterClockIn] joining the open drawer failed (login still succeeds):", safeErr(err));
     }
   }
 
@@ -266,22 +262,52 @@ export async function clockInAction(formData: FormData) {
   }
   const loginResult = await signInRegisterByEmployee(employeeId, locationId, tokenOrgId, deviceId, pin || undefined);
   if (!loginResult) redirect("/register?error=Could+not+clock+in.");
-  const { employee, location, registerSession } = loginResult;
-  await finishRegisterClockIn(employee, location, registerSession);
+  // Remember the verified terminal link, so that switching cashiers comes back
+  // to the list of names instead of "This terminal isn't set up yet".
+  const { cookies } = await import("next/headers");
+  (await cookies()).set(REGISTER_STORE_COOKIE, storeToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: shouldUseSecureCookie(),
+    path: "/register",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  const { employee, location, registerSession, authSessionId } = loginResult;
+  await finishRegisterClockIn(employee, location, registerSession, authSessionId);
 }
 
 export async function openShiftAction(formData: FormData) {
   const context = await requireRegisterPermission("register.open");
-  const openingFloat = Number(formData.get("openingFloat") ?? 0);
+  // The count has to be typed in: a blank box must never open a $0 drawer.
+  const countedRaw = String(formData.get("openingFloat") ?? "").trim();
+  const openingFloat = countedRaw === "" ? NaN : Math.round(Number(countedRaw) * 100) / 100;
   const openedNote = String(formData.get("openedNote") ?? "").trim();
 
   if (!Number.isFinite(openingFloat) || openingFloat < 0) {
-    redirect("/register?error=Opening+float+must+be+0+or+greater");
+    redirect("/register?error=Enter+the+starting+cash+you+counted.");
+  }
+  if (openingFloat > 50_000) {
+    redirect("/register?error=Starting+cash+is+too+high.+Please+check+the+amount.");
   }
 
   if (isPg()) {
-    if (context.registerSession.activeShiftId) {
+    // activeShift, not activeShiftId: a drawer closed in the back office can
+    // leave its id behind on the session, and that must not block a new one.
+    if (context.activeShift) {
       redirect("/register?error=Shift+already+open");
+    }
+    const { orgQuery } = await import("@/lib/supabase-rest");
+    const { listAvailableDrawers } = await import("@/lib/register/shared-drawer");
+    const orgId = context.employee.organizationId;
+    const drawers = await listAvailableDrawers(
+      { query: (sql, params) => orgQuery(orgId, sql, params) },
+      {
+        organizationId: orgId, locationId: context.location.id,
+        registerSessionId: context.registerSession.id, deviceId: context.registerSession.deviceId,
+      },
+    );
+    if (drawers.some((d) => d.onThisRegister)) {
+      redirect("/register?error=This+register+already+has+an+open+drawer.+Use+it,+or+count+and+close+it+first.");
     }
     const shiftId = randomUUID();
     try {
@@ -300,7 +326,7 @@ export async function openShiftAction(formData: FormData) {
       // log through safeErr which scrubs PG DETAIL.
       const msg = err instanceof Error ? err.message : String(err);
       if (/already has an open shift/i.test(msg)) {
-        redirect("/register?error=Employee+already+has+an+open+shift");
+        redirect("/register?error=Your+name+is+on+another+open+drawer.+Close+that+one+first,+or+ask+someone+else+to+open+this+one.");
       }
       console.error("[openShiftAction] rpcOpenShift failed:", safeErr(err));
       redirect("/register?error=Failed+to+open+shift.+Please+try+again.");
@@ -673,6 +699,32 @@ export async function registerLogoutAction() {
   invalidateStoreCache(employee.organizationId);
   revalidatePath("/register");
   redirect("/register?notice=Register+session+closed");
+}
+
+/**
+ * Sign the current cashier out and leave the shared drawer open for the next
+ * one. Unlike registerLogoutAction, this never closes a shift.
+ */
+export async function switchCashierAction() {
+  const session = await getRegisterSession();
+  if (!session) redirect("/register");
+  const { employee, location, registerSession, activeShift } = session;
+
+  await signOutRegister({ keepDrawerOpen: true });
+
+  if (isPg()) {
+    await waitUntilOrAwait(
+      rpcInsertAudit(
+        employee.organizationId, location.id, employee.id,
+        "session", session.session.id, "register_logout",
+        { register_session_id: registerSession.id, drawer_left_open: activeShift?.id ?? null },
+      ).catch((err) => console.error("[switchCashierAction] audit failed:", safeErr(err))),
+    );
+  }
+
+  invalidateStoreCache(employee.organizationId);
+  revalidatePath("/register");
+  redirect("/register?notice=Signed+out");
 }
 
 export async function quickSwitchAction(pin: string): Promise<{ success: boolean; error?: string; newEmployeeName?: string }> {

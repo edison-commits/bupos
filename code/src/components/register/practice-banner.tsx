@@ -14,9 +14,10 @@ export function PracticeBanner() {
 
   const leave = () => {
     setError(null);
+    const realPath = realRegisterPath();
     startTransition(async () => {
       try {
-        await leavePracticeAction();
+        await leavePracticeAction(realPath?.split("store=")[1]);
       } catch {
         setError("Could not leave practice. Check the internet connection and try again.");
         return;
@@ -31,7 +32,7 @@ export function PracticeBanner() {
       }
       await deletePracticeDatabase();
       // A full page load, so nothing from practice stays in memory.
-      window.location.assign(realRegisterPath() ?? "/register");
+      window.location.assign(realPath ?? "/register");
     });
   };
 

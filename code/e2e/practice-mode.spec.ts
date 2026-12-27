@@ -59,7 +59,16 @@ test("a manager sets up practice and a cashier rings a sale that changes nothing
   const banner = page.getByTestId("practice-banner");
   await expect(banner).toContainText("PRACTICE MODE");
   await page.getByTestId("clock-in-name").filter({ hasText: "Practice Cashier 1" }).click();
-  await expect(page.getByTestId("sell-root")).toBeVisible({ timeout: 60_000 });
+  // Practice asks for the starting cash, exactly like the real register.
+  await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 60_000 });
+  await expect(banner).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath("practice-starting-cash.png") });
+  await page.getByTestId("starting-cash").getByRole("textbox").click();
+  for (const key of "100") await page.getByTestId(`numpad-key-${key}`).click();
+  await page.getByTestId("numpad-done").click();
+  await page.getByTestId("open-drawer").click();
+  await expect(page.getByTestId("start-drawer")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("sell-root")).toBeVisible();
   await expect(banner).toBeVisible();
 
   await page.getByPlaceholder(/scan|search/i).first().fill("PRACTICE-SHIRT");
@@ -83,9 +92,22 @@ test("a manager sets up practice and a cashier rings a sale that changes nothing
   expect(rows[0].n).toBe(1);
   expect(await realStore()).toEqual(before);
 
+  // The next trainee takes over the practice drawer, still in practice.
+  await page.goto("/register");
+  await page.getByTestId("cashier-chip").click();
+  await page.getByTestId("cashier-switch").click();
+  await expect(banner).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("clock-in-name").filter({ hasText: "Practice Cashier 2" }).click();
+  await expect(page.getByTestId("sell-root")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("start-drawer")).toHaveCount(0);
+
   // Leaving goes back to the real clock-in screen, with the practice queue gone.
   await page.getByTestId("practice-leave").click();
   await expect(page.getByTestId("practice-start")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("practice-banner")).toHaveCount(0);
+  // This register remembers the real store again, not practice.
+  await page.goto("/register");
+  await expect(page.getByTestId("practice-start")).toBeVisible();
   await expect(page.getByTestId("practice-banner")).toHaveCount(0);
   const databases = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(databases).not.toContain("basicuniformpos-practice");
