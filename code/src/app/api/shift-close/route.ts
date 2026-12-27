@@ -266,6 +266,8 @@ interface ZReportData {
   netSales: number;
   payIns: number;
   payOuts: number;
+  /** Cash moved to the safe. */
+  drops: number;
   expectedCash: number;
   openingFloat: number;
   /** Layaway payments, gift cards sold and deposits. Cash ones are already in payIns / payOuts. */
@@ -424,6 +426,7 @@ export async function buildZReport(
     netSales: salesAmount - refundsAmount,
     payIns,
     payOuts,
+    drops,
     expectedCash,
     openingFloat,
     registerPayments,

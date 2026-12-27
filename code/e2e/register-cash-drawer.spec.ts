@@ -1,7 +1,7 @@
 /**
  * The cash drawer from the register, start to finish: count the starting cash,
- * sell, put cash in, take cash out with a manager's approval, hand the drawer
- * to the next cashier, sell again, then count and close it.
+ * sell, put cash in, take cash out with a manager's approval, drop cash to the
+ * safe, hand the drawer to the next cashier, sell again, then count and close it.
  *
  * Cashiers share the drawer, so the closing figure has to include both of them.
  */
@@ -57,7 +57,7 @@ async function typeAmount(page: Page, amount: string) {
   await page.getByTestId("numpad-done").click();
 }
 
-async function drawerMenu(page: Page, item: "pay_in" | "pay_out" | "close" | "switch") {
+async function drawerMenu(page: Page, item: "pay_in" | "pay_out" | "drop" | "close" | "switch") {
   await page.getByTestId("cashier-chip").click();
   await page.getByTestId(`cashier-${item}`).click();
 }
@@ -126,12 +126,19 @@ test("a shared drawer is opened, used by two cashiers and closed at the register
   await approval.getByRole("button", { name: /approve/i }).click();
   await expect(page.getByTestId("drawer-notice")).toContainText("Cash out recorded: $60.00", { timeout: 15_000 }); // 68
 
+  // Extra cash goes to the safe, so the drawer should hold that much less.
+  await drawerMenu(page, "drop");
+  await page.getByRole("dialog", { name: "Cash drop" }).getByRole("button", { name: /^Amount/ }).click();
+  await typeAmount(page, "15");
+  await page.getByTestId("pay-confirm").click();
+  await expect(page.getByTestId("drawer-notice")).toContainText("Cash drop recorded: $15.00"); // 53
+
   // Hand over. Ben lands on the same drawer without counting anything.
   await drawerMenu(page, "switch");
   await page.getByTestId("clock-in-name").filter({ hasText: "Ben Drawer" }).click();
   await expect(page.getByTestId("cashier-chip")).toContainText("Ben", { timeout: 30_000 });
   await expect(page.getByTestId("start-drawer")).toBeHidden();
-  await sellTote(page); // 86
+  await sellTote(page); // 71
 
   // A drawer nobody closed last night asks to be counted.
   await pool.query(
@@ -144,12 +151,12 @@ test("a shared drawer is opened, used by two cashiers and closed at the register
 
   await drawerMenu(page, "close");
   const count = page.getByRole("dialog", { name: "Close shift" });
-  await expect(count).toContainText("$86.00");
+  await expect(count).toContainText("$71.00");
   await expect(count.getByRole("button", { name: "Blind close" })).toHaveCount(0);
   await count.getByRole("button", { name: "Count drawer" }).click();
   await count.getByRole("button", { name: "Manual total" }).click();
   await count.getByRole("textbox").click();
-  await typeAmount(page, "85");
+  await typeAmount(page, "70");
   await count.getByRole("button", { name: "Continue" }).click();
   await count.getByRole("button", { name: "Close shift" }).click();
   await expect(page.getByTestId("drawer-verdict")).toHaveText("$1.00 short", { timeout: 15_000 });
@@ -163,7 +170,7 @@ test("a shared drawer is opened, used by two cashiers and closed at the register
     [SEED.orgId],
   );
   expect(rows[0]).toEqual({
-    status: "closed", opening: 100, expected: 86, counted: 85, variance: -1, sellers: [ANA, BEN],
+    status: "closed", opening: 100, expected: 71, counted: 70, variance: -1, sellers: [ANA, BEN],
   });
 
   // Closed for good: the next sign-in counts a new drawer.

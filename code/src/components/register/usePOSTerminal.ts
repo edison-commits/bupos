@@ -4,6 +4,7 @@ import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
+import type { DisplayMessage } from "@/lib/validation/display-message";
 import { playCheckoutComplete, playVoid, playApprovalNeeded, playError, speakTotal, speakChange } from "@/lib/audio";
 import { createCart, addItem, addBundle, addFreeItem, removeItem, updateQuantity, setDiscount, setDiscountMode, setLineDiscount, setPriceOverride, computeTotals, voidCart, manualDiscountTotal, priceOverrideImpact } from "@/lib/cart/cart";
 import { applyUndo, clearUndo, initialUndoState, liveUndo, removeLineWithUndo, type UndoState } from "@/lib/cart/undo";
@@ -85,7 +86,7 @@ let _customerDisplayChannel: BroadcastChannel | null = null;
 // try happened recently, skip the attempt; otherwise retry.
 let _customerDisplayLastFailureAt = 0;
 const _CUSTOMER_DISPLAY_BACKOFF_MS = 60_000;
-function broadcastCustomerDisplay(data: Record<string, unknown>) {
+function broadcastCustomerDisplay(data: DisplayMessage, practice = isPracticeScope()) {
   if (typeof window === "undefined") return;
   if (_customerDisplayLastFailureAt > 0 &&
       Date.now() - _customerDisplayLastFailureAt < _CUSTOMER_DISPLAY_BACKOFF_MS) {
@@ -95,7 +96,7 @@ function broadcastCustomerDisplay(data: Record<string, unknown>) {
     if (!_customerDisplayChannel) {
       _customerDisplayChannel = new BroadcastChannel("basicuniformpos_customer_display");
     }
-    _customerDisplayChannel.postMessage(isPracticeScope() ? { ...data, practice: true } : data);
+    _customerDisplayChannel.postMessage(practice ? { ...data, practice: true } : data);
     // Success — clear the backoff so the next message tries again.
     _customerDisplayLastFailureAt = 0;
   } catch {
@@ -550,12 +551,15 @@ export function usePOSTerminal({
     return () => clearTimeout(handle);
   }, [products, variants, categories, inventory, customers, customerDisplay]);
 
-  // Broadcast cart state to customer-facing display
+  // Keep the customer-facing display on the same step as the register. It gets
+  // the full cart and works out the totals itself instead of trusting scalars.
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    // The checkout sends the thank-you itself, then empties the cart. Following
+    // that empty cart here would wipe the thank-you off the display.
+    if (screen === "receipt") return;
     if (cart.items.length > 0) {
       broadcastCustomerDisplay({
-        type: "cart_update",
+        type: screen === "tender" ? "payment_started" : "cart_update",
         cart,
         appliedPromo: appliedPromo?.code ?? null,
         exchangeCredit: exchangeCredit?.creditAmount ?? null,
@@ -563,7 +567,12 @@ export function usePOSTerminal({
     } else {
       broadcastCustomerDisplay({ type: "cart_clear" });
     }
-  }, [cart, appliedPromo, exchangeCredit]);
+  }, [cart, appliedPromo, exchangeCredit, screen]);
+
+  // Leaving the sell screen (a cashier switch, signing out) must not leave a
+  // sale up for the next customer. No practice mark: this also runs on the way
+  // out of practice, where the mark would stay behind on the real store.
+  useEffect(() => () => broadcastCustomerDisplay({ type: "cart_clear" }, false), []);
 
   const freshCart = useCallback((): Cart => {
     const c = createCart(registerSession.id, employee.id, location.id);
@@ -1309,17 +1318,9 @@ export function usePOSTerminal({
     }
     if (!ensureSaleApproved(() => handleCheckout())) return;
     logEvent("payment_started", cart.id, { grand_total: totals.grandTotal.toFixed(2) });
-    // Broadcast payment_started to customer display with the full cart so the
-    // display can recompute totals locally instead of trusting scalar totals.
-    broadcastCustomerDisplay({
-      type: "payment_started",
-      cart,
-      appliedPromo: appliedPromo?.code ?? null,
-      exchangeCredit: exchangeCredit?.creditAmount ?? null,
-    });
     setScreen("tender");
     setError(null);
-  }, [cart, totals, promoCodes, ensureSaleApproved, logEvent, commitUndo, appliedPromo, exchangeCredit]);
+  }, [cart, totals, promoCodes, ensureSaleApproved, logEvent, commitUndo, appliedPromo]);
 
   // WEB-8 G2: the void commit — approval pad path resumes here with the
   // exception id; the manager/owner path calls it directly. The store

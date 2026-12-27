@@ -235,8 +235,8 @@ export async function createPracticeCompany(input: {
     );
     // Cost stays behind: it is not needed to practice selling.
     await client.query(
-      `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, created_at)
-       SELECT ${copyId("v.id")}, $2::uuid, ${copyId("v.product_id")}, v.sku, v.barcode, v.name, v.size_label, v.color_label, v.price, v.compare_at_price, v.created_at
+      `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, waist, inseam, fit, color_label, price, compare_at_price, created_at)
+       SELECT ${copyId("v.id")}, $2::uuid, ${copyId("v.product_id")}, v.sku, v.barcode, v.name, v.size_label, v.waist, v.inseam, v.fit, v.color_label, v.price, v.compare_at_price, v.created_at
          FROM product_variants v
          JOIN products np ON np.id = ${copyId("v.product_id")} AND np.organization_id = $2::uuid
         WHERE v.organization_id = $1::uuid AND v.is_active`,

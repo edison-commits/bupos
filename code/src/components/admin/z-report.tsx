@@ -59,6 +59,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
     const todayPayInOuts = (store.payInOuts ?? []).filter((p) => todayShiftIds.has(p.shiftId));
     const totalPayIn = todayPayInOuts.filter((p) => p.direction === "pay_in").reduce((s, p) => s + p.amount, 0);
     const totalPayOut = todayPayInOuts.filter((p) => p.direction === "pay_out").reduce((s, p) => s + p.amount, 0);
+    const totalDrops = todayPayInOuts.filter((p) => p.direction === "drop").reduce((s, p) => s + p.amount, 0);
 
     // Voids today
     const todayVoids = (store.transactionEventPlaceholders ?? []).filter((e) =>
@@ -124,6 +125,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
       totalVariance,
       totalPayIn,
       totalPayOut,
+      totalDrops,
       todayVoids,
       todayExceptions,
       empSales,
@@ -168,6 +170,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
       ["Cash tendered", (report.tenderMap.get("cash")?.total ?? 0).toFixed(2)],
       ["Pay-ins", report.totalPayIn.toFixed(2)],
       ["Pay-outs", report.totalPayOut.toFixed(2)],
+      ["Cash drops", report.totalDrops.toFixed(2)],
       ["Net cash variance", report.totalVariance.toFixed(2)],
       [],
       ["Employee Performance"],
@@ -266,6 +269,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
             <ZRow label="Cash tendered" value={formatCurrency((report.tenderMap.get("cash")?.total ?? 0))} />
             <ZRow label="Pay-ins" value={`+${formatCurrency(report.totalPayIn)}`} />
             <ZRow label="Pay-outs" value={`−${formatCurrency(report.totalPayOut)}`} />
+            <ZRow label="Cash drops" value={`−${formatCurrency(report.totalDrops)}`} />
             <div className="border-t border-zinc-200 pt-2">
               <ZRow
                 label="Net cash variance"

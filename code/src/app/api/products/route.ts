@@ -9,6 +9,7 @@ import { invalidateProductsCache, invalidateVariantsCache } from '@/lib/persiste
 import { withDualAuth, withAdminAuth } from '@/lib/api/with-auth';
 import { randomUUID } from '@/lib/uuid';
 import { validateBody, productCreateSchema, productUpdateSchema, productDeleteSchema, productImportSchema } from '@/lib/validation/schemas';
+import { resolveSizeFields } from '@/lib/catalog/variant-size';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 
 import { safeErr } from "@/lib/logging/safe-err";
@@ -151,6 +152,9 @@ export const GET = withDualAuth("catalog.manage", async (request, ctx) => {
           pv.barcode,
           pv.name as variant_name,
           pv.size_label,
+          pv.waist,
+          pv.inseam,
+          pv.fit,
           pv.color_label,
           pv.price,
           pv.compare_at_price,
@@ -231,6 +235,9 @@ export const GET = withDualAuth("catalog.manage", async (request, ctx) => {
           barcode: row.barcode,
           name: row.variant_name,
           size_label: row.size_label,
+          waist: row.waist,
+          inseam: row.inseam,
+          fit: row.fit,
           color_label: row.color_label,
           price: parseFloat(row.price as string),
           compare_at_price: row.compare_at_price ? parseFloat(row.compare_at_price as string) : null,
@@ -375,7 +382,10 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
 
     // Handle variant creation
     if (body.product_id && body.variant) {
-      const { sku, barcode, name, size_label, color_label, price: rawPrice, compare_at_price, cost: rawCost } = body.variant;
+      const { sku, barcode, name, color_label, price: rawPrice, compare_at_price, cost: rawCost } = body.variant;
+      const size = resolveSizeFields({
+        sizeLabel: body.variant.size_label, waist: body.variant.waist, inseam: body.variant.inseam, fit: body.variant.fit,
+      });
       if (!sku) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'SKU is required for variants' }, { status: 400 });
@@ -498,10 +508,10 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
         return NextResponse.json({ error: 'compare_at_price must be a non-negative number' }, { status: 400 });
       }
       const result = await client.query(
-        `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, NOW(), NOW())
-         RETURNING id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active`,
-        [orgId, body.product_id, sku, barcode, name, size_label, color_label, priceNum, compareAtPriceNum, costNum]
+        `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, waist, inseam, fit, is_active, created_at, updated_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, NOW(), NOW())
+         RETURNING id, sku, barcode, name, size_label, waist, inseam, fit, color_label, price, compare_at_price, cost, is_active`,
+        [orgId, body.product_id, sku, barcode, name, size.sizeLabel, color_label, priceNum, compareAtPriceNum, costNum, size.waist, size.inseam, size.fit]
       );
       // R56-A2: audit the variant creation — prior shape had no
       // audit row, making the variant unattributable post-creation.

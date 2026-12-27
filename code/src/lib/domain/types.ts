@@ -47,6 +47,7 @@ export type AuditEventKind =
   | "shift_closed"
   | "pay_in"
   | "pay_out"
+  | "cash_drop"
   | "register_session_started"
   | "register_session_ended"
   | "transaction_placeholder"
@@ -161,7 +162,11 @@ export interface ProductVariant extends BaseRecord {
   sku: string;
   barcode?: string;
   name: string;
+  /** The full size as people read it: "32x30", "L Tall". See lib/catalog/variant-size. */
   sizeLabel?: string;
+  waist?: string;
+  inseam?: string;
+  fit?: string;
   colorLabel?: string;
   price: number;
   compareAtPrice?: number;
@@ -526,7 +531,8 @@ export interface PayInOutRecord {
   shiftId: EntityId;
   locationId: EntityId;
   employeeId: EntityId;
-  direction: "pay_in" | "pay_out";
+  /** `drop` is cash moved from the drawer to the safe during a shift. */
+  direction: "pay_in" | "pay_out" | "drop";
   amount: number;
   reason: string;
   note?: string;
