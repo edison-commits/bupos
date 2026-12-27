@@ -172,7 +172,9 @@ export function usePasswordGate(): [
       return;
     }
     setSubmitting(true);
-    state.resolve(pwd);
+    // Callers treat an empty answer as "cancelled", so confirm with a placeholder
+    // when no password is needed. The server does not read it in that case.
+    state.resolve(pwd || "not-required");
     setState(null);
   };
 
@@ -200,6 +202,7 @@ export function usePasswordGate(): [
         {state.opts.description && (
           <p className="mt-2 text-sm text-slate-600">{state.opts.description}</p>
         )}
+        {authBypass && <p className="mt-2 text-sm text-slate-600">You can skip the password for now. Just confirm.</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -207,7 +210,7 @@ export function usePasswordGate(): [
           }}
           className="mt-4"
         >
-          <label className="block text-sm font-medium text-slate-700">
+          {!authBypass && <label className="block text-sm font-medium text-slate-700">
             Your password
             <input
               ref={inputRef}
@@ -219,9 +222,9 @@ export function usePasswordGate(): [
               }}
               autoComplete="current-password"
               className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
-              required={!authBypass}
+              required
             />
-          </label>
+          </label>}
           {errorMsg && <p className="mt-2 text-sm text-red-600">{errorMsg}</p>}
           <div className="mt-5 flex items-center justify-end gap-2">
             <button

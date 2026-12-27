@@ -17,7 +17,10 @@ const ADMIN_PASSWORD = process.env.SMOKE_ADMIN_PASSWORD;
 // no-PIN cashier path. The var is kept optional for backward compatibility.
 const EMPLOYEE_PIN = process.env.SMOKE_EMPLOYEE_PIN; // optional, unused
 
-if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+// Set while the site uses one shared access code instead of staff logins.
+const SITE_ACCESS_CODE = (process.env.SITE_ACCESS_CODE || '').trim();
+
+if (!SITE_ACCESS_CODE && (!ADMIN_EMAIL || !ADMIN_PASSWORD)) {
   console.error('Missing required env vars: SMOKE_ADMIN_EMAIL, SMOKE_ADMIN_PASSWORD');
   process.exit(2);
 }
@@ -29,18 +32,50 @@ function log(emoji, msg) {
   console.log(`${emoji} ${msg}`);
 }
 
+// Without the code, nothing but the code page may answer. This is the check
+// that matters most in this mode: staff passwords are off behind it.
+async function testStrangerIsStopped() {
+  log('📋', 'Testing that visitors without the access code are stopped...');
+  for (const path of ['/', '/login', '/admin', '/register']) {
+    const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
+    if (!(res.headers.get('location') || '').includes('/unlock')) {
+      log('❌', `${path} answered ${res.status} without the access code`);
+      failures++;
+    }
+  }
+  for (const path of ['/api/customers', '/api/transactions', '/api/clock-in-data']) {
+    const res = await fetch(`${BASE}${path}`);
+    if (res.status !== 401) {
+      log('❌', `${path} answered ${res.status} without the access code`);
+      failures++;
+    }
+  }
+  if (failures === 0) log('✅', 'Visitors without the access code are stopped');
+}
+
+async function unlock(page) {
+  await page.goto(`${BASE}/unlock`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await page.fill('input[name="code"]', SITE_ACCESS_CODE);
+  await page.click('button[type="submit"]');
+  await page.waitForURL('**/admin', { timeout: 20000 });
+}
+
 async function testAdminLogin(page) {
   log('📋', 'Testing admin login...');
   
   // Go to home/login page
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 15000 });
-  await page.waitForTimeout(1000);
+  if (SITE_ACCESS_CODE) {
+    await unlock(page);
+  } else {
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await page.waitForTimeout(1000);
 
-  // Fill login form
-  await page.fill('input[name="email"]', ADMIN_EMAIL);
-  await page.fill('input[name="password"]', ADMIN_PASSWORD);
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(5000);
+    // Fill login form
+    await page.fill('input[name="email"]', ADMIN_EMAIL);
+    await page.fill('input[name="password"]', ADMIN_PASSWORD);
+    await page.click('button[type="submit"]');
+    await page.waitForTimeout(5000);
+  }
 
   const url = page.url();
   if (!url.includes('/admin')) {
@@ -263,6 +298,7 @@ async function testHealthEndpoint() {
   try {
     // Health check
     await testHealthEndpoint();
+    if (SITE_ACCESS_CODE) await testStrangerIsStopped();
 
     // Admin flow
     const adminContext = await browser.newContext();
@@ -300,6 +336,7 @@ async function testHealthEndpoint() {
     regPage.on('pageerror', err => {
       log('⚠️', `Client error: ${err.message.split('\n')[0]}`);
     });
+    if (SITE_ACCESS_CODE) await unlock(regPage);
     await testRegisterClockIn(regPage, registerPath);
     // SIM-AUDIT8: exercise the register MONEY path on each deploy. The
     // opened_at 500 (and the returns/customer-display drift) shipped because

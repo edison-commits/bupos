@@ -5,6 +5,7 @@ import { isAuthBypass } from "@/lib/auth/bypass";
 import { AuthBypassProvider } from "@/components/auth/auth-bypass-context";
 import Link from "next/link";
 import { getAdminSession } from "@/lib/auth/session";
+import { hasSiteAccess } from "@/lib/auth/site-access-server";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
@@ -20,6 +21,8 @@ export default async function LoginPage() {
   if (session) {
     redirect("/admin");
   }
+  // This device already entered the shared access code, so there is no form to fill in.
+  if (await hasSiteAccess()) redirect("/unlock");
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4" style={{ background: "var(--color-background-body, var(--surface-app))" }}>

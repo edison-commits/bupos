@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { verifySecret } from "@/lib/auth/crypto";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see ./bypass.ts).
 import { isAuthBypass } from "@/lib/auth/bypass";
+import { hasSiteAccess, skipsStaffSecrets } from "@/lib/auth/site-access-server";
+import { SITE_ACCESS_COOKIE } from "@/lib/auth/site-access";
 import { hasPermission } from "@/lib/domain/permissions";
 // AUTH-AUDIT6-HIGH1: register PIN-login rate-limiting moved to the shared
 // `enforceRegisterPinRateLimits` gate; signInRegister no longer rate-limits
@@ -597,6 +599,46 @@ export async function getRegisterSession(deviceId?: string) {
   return resolveSession("register", REGISTER_COOKIE, effectiveDeviceId) as Promise<RegisterSessionContext | null>;
 }
 
+/**
+ * Start a back-office session for a device that has entered the shared access
+ * code, as the store's longest-standing active owner. Throws if it can't.
+ *
+ * Unlike signInAdmin this keeps the owner's other sessions: several devices use
+ * the one code at once, and each would otherwise sign the others out.
+ */
+export async function signInWithSiteAccess(): Promise<void> {
+  if (!(await hasSiteAccess())) throw new Error("This device has not entered the access code");
+  if (await getAdminSession()) return;
+  const organizationId = process.env.BUPOS_ORG_ID?.trim();
+  if (!isPg() || !organizationId) throw new Error("Shared access needs Postgres and BUPOS_ORG_ID");
+
+  const pool = await pgGetPool();
+  const { rows } = await pool.query(
+    `SELECT id FROM employees
+      WHERE organization_id = $1::uuid AND role_key = 'owner' AND is_active = true
+      ORDER BY created_at, id LIMIT 1`,
+    [organizationId],
+  );
+  const employeeId = (rows[0] as { id: string } | undefined)?.id;
+  if (!employeeId) throw new Error("No active owner in the configured store");
+
+  const session = buildSession("admin", employeeId, organizationId);
+  await pool.query(
+    `INSERT INTO sessions (id, employee_id, organization_id, scope, location_id, created_at, last_seen_at, expires_at)
+     VALUES ($1, $2, $3, 'admin', NULL, $4, $4, $5)`,
+    [session.id, employeeId, organizationId, session.createdAt, session.expiresAt],
+  );
+  const jar = await cookieStore();
+  jar.set(ADMIN_COOKIE, session.id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: shouldUseSecureCookie(),
+    path: "/",
+    expires: new Date(session.expiresAt),
+  });
+  deleteLegacyCookie(jar, ADMIN_COOKIE);
+}
+
 export async function signInAdmin(email: string, password: string) {
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -868,7 +910,7 @@ export async function signInRegisterByEmployee(
       // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
       // Only the SECRET gate (PIN presence + PBKDF2 verify) is skipped — the row resolution,
       // org bind (SEC-AUDIT7-CRIT1), and register permission checks above are unchanged.
-      if (!isAuthBypass()) {
+      if (!(await skipsStaffSecrets())) {
         const cleanPin = (pin ?? "").trim();
         if (!cleanPin) {
           redirect("/register?error=Enter+the+manager+PIN+to+clock+in.");
@@ -1311,6 +1353,9 @@ export async function signOutAdmin() {
   };
   jar.set(ADMIN_COOKIE, "", adminClearOpts);
   jar.set(OLD_ADMIN_COOKIE, "", adminClearOpts);
+  // With the shared access code on, signing out locks this device again.
+  // Otherwise the next page would sign straight back in.
+  if (jar.get(SITE_ACCESS_COOKIE)) jar.set(SITE_ACCESS_COOKIE, "", adminClearOpts);
 }
 
 /**
