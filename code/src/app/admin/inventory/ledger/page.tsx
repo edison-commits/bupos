@@ -26,7 +26,7 @@ interface LedgerResponse {
   pagination: PaginationInfo;
 }
 
-const REASONS = ['', 'manual_adjustment', 'received', 'stocktake_adjustment', 'transfer_in', 'transfer_out', 'online_sale', 'online_refund'];
+const REASONS = ['', 'manual_adjustment', 'opening_stock', 'received', 'stocktake_adjustment', 'transfer_in', 'transfer_out', 'online_sale', 'online_refund'];
 
 export default function InventoryLedgerPage() {
   const [data, setData] = useState<LedgerResponse | null>(null);
