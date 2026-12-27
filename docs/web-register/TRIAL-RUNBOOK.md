@@ -1,4 +1,127 @@
-# BUPOS web-register — cash-trial runbook (WEB-11, card t_43dd7c3b)
+# BUPOS register rehearsal runbook
+
+- **Part 1: full-day rehearsal in the store.** On the store's own computer, printer and cash drawer. Start here.
+- **Part 2: 20-minute sandbox trial.** The older scripted check on a developer machine. Run it first if the register code has changed.
+
+---
+
+# Part 1: Full-day rehearsal in the store
+
+**Goal:** run one complete trading day, open to close, with the store's real products on the store's
+real equipment, before any customer depends on it. Allow a full day, with one cashier and one manager.
+Keep the current system (QuickBooks POS) as the real till all day. BUPOS runs beside it.
+
+**Status: not yet run.** Written 2026-12-26, updated 2026-12-27, from a read of the code. The steps marked **[unproven]**
+have never been tried on store equipment, so finding out is the point of the step.
+
+## 1.1 What the register cannot do yet
+
+Checked in the code on 2026-12-27. Plan around these rather than discovering them at the counter.
+
+| Missing on the register screen | What to do during the rehearsal |
+|---|---|
+| Print, email or reprint a receipt | Write down each sale's receipt code. Try step 9 for printing. |
+| Open the cash drawer | Use the drawer key. |
+| Look up a customer, discount a whole sale, hold a sale, promo codes, layaway | Note each time you needed one. |
+
+If a missing item would stop the store trading, that is a **FIX FIRST** result. Do not work around it silently.
+
+## 1.2 Before the day
+
+**There is no practice mode.** Every sale rung on the live site is recorded for good. Use a store account
+that holds no real sales, and never the account whose sales history matters.
+
+1. **Confirm the import fix is live.** Back office → **Products** → **Import CSV**. The dialog must say "Adds new items with their prices and stock counts." If it does not, stop.
+2. **Export from QuickBooks POS.** Item List → **I Want To** → **Export to Excel**, all inventory items. Include item number, item name, department, attribute, size, cost, regular price, UPC and on-hand quantity.
+   Before saving, format the UPC column as a number with no decimals, or Excel shortens the barcodes. Then **Save As → CSV UTF-8**. Keep the original file.
+3. **Try 10 rows first.** Make a copy with only 10 items and import it. Before pressing Import, read **Columns matched** and **Columns not used**. The QuickBooks column names were matched from public descriptions, not from this store's file, so this is the check that they are right.
+   Compare price, size, color, barcode and stock with QuickBooks for all 10.
+4. **Import the full file.** Items already loaded are skipped, so the first 10 are safe to include. Write down:
+
+   | | QuickBooks | BUPOS |
+   |---|---|---|
+   | Number of items | | |
+   | Total units in stock | | |
+   | Rows skipped, and why | | |
+
+   - Stock below zero comes in as 0. Count those items by hand.
+   - Stock goes to the location you are working in. The result message names it.
+   - Items that already exist are never changed, so a second import does not correct prices or stock.
+   - The site allows three password checks in five minutes. If it says there were too many, wait five minutes, then press **Continue**.
+5. **Set up the register computer.** Back office → **Settings** → copy the register terminal link, and open it in Chrome or Edge in a normal window, not a private one. Go through [KIOSK.md](KIOSK.md) checks 1 to 7. Set the computer to sleep **never**.
+6. **Test the equipment outside BUPOS.** Print a Windows test page on the receipt printer. Open the drawer with its key. Scan a barcode into Notepad: the digits must match the label, and the cursor should drop to a new line.
+
+## 1.3 The day
+
+Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receipt code, total, cash or card.
+
+### Opening
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 1 | Restart the computer and open the register link. | The tap-your-name screen appears with the right store and staff. | |
+| 2 | Count the starting cash. The cashier taps their name and enters it. Try leaving it blank first. | Blank is refused. After a real amount the selling screen opens. | |
+| 3 | Scan 10 items from different shelves, then clear the cart. | Each scan adds the right item, size and price. | |
+| 4 | Search for an item with no barcode. | It is found by name and by SKU. | |
+| 5 | Compare the stock on 5 items with the shelf. | It matches what QuickBooks said. | |
+| 6 | From the cashier menu, record $20 cash in, then $20 cash out. | Both are accepted, with a manager's approval if the amount needs one. | |
+
+### Trading
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 7 | Ring a cash sale with change due. Take the cash, open the drawer with the key, give change. | Change on screen matches the change you count out. | |
+| 8 | Ring a card sale. Charge the card on the store's own terminal, then record it as **CREDIT (external terminal)**. | Both show the same amount. BUPOS does not charge the card itself. | |
+| 9 | **[unproven]** On a finished receipt press **Ctrl+P** and choose the receipt printer. | Write down what comes out, including nothing useful. This decides whether receipt printing must be built before opening. | |
+| 10 | Pay one sale part cash, part card. | One receipt with two payment lines. | |
+| 11 | Return one item from sale 7. | The refund is right, and stock on that item goes up by one. | |
+| 12 | Void a sale. The manager approves it with their PIN. | The sale shows as voided. | |
+| 13 | Compare the tax on 3 sales with QuickBooks. Include an item taxed differently, if the store has one. | Same tax to the cent. | |
+| 14 | Unplug the internet and ring 2 cash sales. Plug it back in. | Both queue, then send themselves within a minute. Each appears once. | |
+| 15 | With one item in the cart, close the browser and open it again. | You can carry on selling and no finished sale is lost. | |
+| 16 | At the busiest hour, copy every real QuickBooks sale into BUPOS for 30 minutes. | The cashier keeps up. Note anything slower than QuickBooks. | |
+| 17 | Use the cashier menu to switch to a second cashier, then sell. | The drawer stays open, and the new sale shows the second person's name. | |
+
+### Closing
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 18 | Check the register for unsent sales. | It says nothing is pending. | |
+| 19 | Work out the cash from the paper tape: starting cash, plus cash sales and cash in, less change, cash refunds and cash out. | Write the figure down before looking at the screen. | |
+| 20 | On the register, open the cashier menu and choose to count and close. Count the drawer and enter the amount, but do not confirm yet. | The expected cash matches step 19 to the cent. | |
+| 21 | **[unproven]** Before closing, open `/admin/shift-close` in the back office, press **Print Z-Report** and choose the receipt printer. | It prints and can be read. | |
+| 22 | Confirm the close on the register. | The over or short amount equals the real difference. | |
+| 23 | Open `/admin/reports/ledger` → **Today** → **Run**. Compare with the paper tape, then **Export CSV**. | Sales, returns and voids all match, and the file opens in Excel. | |
+| 24 | Check the stock of 5 items you sold. | Opening stock, less sales, plus returns. | |
+
+## 1.4 Result
+
+| | |
+|---|---|
+| Date, store, cashier, manager | |
+| Computer, browser, printer and drawer models | |
+| Steps passed, out of 24 | |
+| Cash variance | |
+| Did the ledger match the tape? | |
+| Did receipts print? Did anything open the drawer? | |
+| Features missed, and how often | |
+| **Verdict: OPEN / FIX FIRST** | |
+
+Any wrong total, lost or doubled sale, wrong tax, or stock that does not add up means **FIX FIRST**,
+whatever the other steps say.
+
+## 1.5 Afterwards
+
+- Practice sales have moved the stock counts, and importing again will not reset them. Before real
+  trading, do a stocktake or start from a clean store account with a fresh export.
+- Export from QuickBooks again as close to opening day as possible, because its counts keep changing.
+- To stop at any time, close the browser. QuickBooks is still the real till.
+
+---
+
+# Part 2: 20-minute sandbox trial
+
+**Cash-trial runbook (WEB-11, card t_43dd7c3b)**
 
 **Read this top to bottom. No prior knowledge assumed. Total trial time: ~20 minutes.**
 Everything below runs on the **local sandbox only** — see *Rollback / blast radius* at the end.

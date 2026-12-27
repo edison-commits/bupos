@@ -9,8 +9,10 @@ export type PayDirection = "pay_in" | "pay_out";
 
 interface PayInOutModalProps {
   direction: PayDirection;
-  onConfirm: (amount: number, reason: string, note: string) => void;
+  onConfirm: (amount: number, reason: string, note: string) => void | Promise<void>;
   onCancel: () => void;
+  /** Why the last attempt was refused. */
+  error?: string;
 }
 
 const REASONS: Record<PayDirection, { value: string; label: string }[]> = {
@@ -29,7 +31,7 @@ const REASONS: Record<PayDirection, { value: string; label: string }[]> = {
   ],
 };
 
-export function PayInOutModal({ direction, onConfirm, onCancel }: PayInOutModalProps) {
+export function PayInOutModal({ direction, onConfirm, onCancel, error }: PayInOutModalProps) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState(REASONS[direction][0].value);
   const [note, setNote] = useState("");
@@ -44,7 +46,7 @@ export function PayInOutModal({ direction, onConfirm, onCancel }: PayInOutModalP
 
   const parsedAmount = Number(amount) || 0;
   const isValid = parsedAmount > 0 && reason.length > 0;
-  const title = direction === "pay_in" ? "Pay in" : "Pay out";
+  const title = direction === "pay_in" ? "Cash in" : "Cash out";
   const description = direction === "pay_in"
     ? "Add cash to the drawer (e.g. change replenishment)."
     : "Remove cash from the drawer (e.g. bank deposit).";
@@ -104,6 +106,12 @@ export function PayInOutModal({ direction, onConfirm, onCancel }: PayInOutModalP
           </label>
         </div>
 
+        {error && (
+          <p role="alert" className="mx-6 mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            {error}
+          </p>
+        )}
+
         <div className="flex gap-3 border-t border-zinc-100 px-6 py-4">
           <button
             type="button"
@@ -115,10 +123,15 @@ export function PayInOutModal({ direction, onConfirm, onCancel }: PayInOutModalP
           <button
             type="button"
             disabled={!isValid || submitting}
-            onClick={() => {
+            data-testid="pay-confirm"
+            onClick={async () => {
               if (submitting) return;
               setSubmitting(true);
-              onConfirm(parsedAmount, reason, note.trim());
+              try {
+                await onConfirm(parsedAmount, reason, note.trim());
+              } finally {
+                setSubmitting(false);
+              }
             }}
             className={`touch-button flex-1 rounded-xl text-sm font-semibold text-white ${
               direction === "pay_in"

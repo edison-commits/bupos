@@ -1313,7 +1313,12 @@ export async function signOutAdmin() {
   jar.set(OLD_ADMIN_COOKIE, "", adminClearOpts);
 }
 
-export async function signOutRegister() {
+/**
+ * `keepDrawerOpen` is the cashier-switch path: the sign-in ends but the shared
+ * drawer (its shift, and the register session's link to it) stays as it is for
+ * the next cashier. Without it, an open shift is closed unreconciled.
+ */
+export async function signOutRegister({ keepDrawerOpen = false }: { keepDrawerOpen?: boolean } = {}) {
   const jar = await cookieStore();
   const sessionId = getCookieValue(jar, REGISTER_COOKIE, OLD_REGISTER_COOKIE);
 
@@ -1371,7 +1376,7 @@ export async function signOutRegister() {
             | { id: string; employee_id: string; organization_id: string; location_id: string; active_shift_id: string | null }
             | undefined;
 
-          if (registerSession?.active_shift_id) {
+          if (registerSession?.active_shift_id && !keepDrawerOpen) {
             // R45-M3: org filter defense-in-depth on the shift UPDATE.
             // R45-H1: set closing_* to NULL (not faked opening_float)
             // so unreconciled closes surface clearly in reports.
@@ -1457,7 +1462,7 @@ export async function signOutRegister() {
         );
 
         if (registerSession) {
-          if (registerSession.activeShiftId) {
+          if (registerSession.activeShiftId && !keepDrawerOpen) {
             const shift = store.shifts.find((entry) => entry.id === registerSession.activeShiftId && entry.status === "open");
             if (shift) {
               shift.status = "closed";
@@ -1481,7 +1486,7 @@ export async function signOutRegister() {
 
           registerSession.status = "ended";
           registerSession.endedAt = timestamp;
-          registerSession.activeShiftId = undefined;
+          if (!keepDrawerOpen) registerSession.activeShiftId = undefined;
           store.transactionEventPlaceholders.unshift({
             id: randomUUID(),
             transactionId: "txn_register_session_placeholder",

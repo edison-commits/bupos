@@ -398,7 +398,16 @@ html.bp-fkeys-on .bp-shell__keycaps {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 
+.bp-cashier__who,
+.bp-cashier__shiftline,
+.bp-cashier__msg {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
 .bp-cashier__row,
+.bp-cashier__item,
 .bp-cashier__act {
   min-height: 44px;
   display: flex;
@@ -420,12 +429,14 @@ html.bp-fkeys-on .bp-shell__keycaps {
   gap: 2px;
 }
 
+.bp-cashier__item,
 .bp-cashier__act {
   cursor: pointer;
   font-weight: 600;
 }
 
 .bp-cashier__row:hover,
+.bp-cashier__item:hover,
 .bp-cashier__act:hover {
   background: var(--color-muted, #edebe9);
 }

@@ -1,0 +1,174 @@
+/**
+ * The cash drawer from the register, start to finish: count the starting cash,
+ * sell, put cash in, take cash out with a manager's approval, hand the drawer
+ * to the next cashier, sell again, then count and close it.
+ *
+ * Cashiers share the drawer, so the closing figure has to include both of them.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import crypto from "node:crypto";
+import { Pool } from "pg";
+import { SEED } from "./global-setup";
+
+const DATABASE_URL =
+  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
+
+const ANA = "e2e44444-4444-4444-8444-4444444444a1";
+const BEN = "e2e44444-4444-4444-8444-4444444444b1";
+const MANAGER = "e2e44444-4444-4444-8444-4444444444c1";
+const MANAGER_PIN = "864209";
+
+let pool: Pool;
+
+test.beforeAll(async () => {
+  pool = new Pool({ connectionString: DATABASE_URL, max: 2 });
+  for (const [id, role, name] of [
+    [ANA, "cashier", "Ana Drawer"],
+    [BEN, "cashier", "Ben Drawer"],
+    [MANAGER, "manager", "Mo Drawer"],
+  ]) {
+    await pool.query(
+      `INSERT INTO employees (id, organization_id, role_key, first_name, last_name, display_name, email, pin_hint, is_active, location_ids)
+       VALUES ($1, $2, $3, $4, 'Drawer', $5, $6, '', true, ARRAY[$7]::uuid[])
+       ON CONFLICT (id) DO NOTHING`,
+      [id, SEED.orgId, role, name.split(" ")[0], name, `${id}@bupos.test`, SEED.locationId],
+    );
+  }
+  const salt = crypto.randomBytes(16);
+  const pinHash = `${salt.toString("hex")}:${crypto.pbkdf2Sync(MANAGER_PIN, salt, 100_000, 64, "sha256").toString("hex")}`;
+  await pool.query(
+    `INSERT INTO auth_credentials (employee_id, email, pin_hash) VALUES ($1, $2, $3)
+     ON CONFLICT (employee_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash`,
+    [MANAGER, `${MANAGER}@bupos.test`, pinHash],
+  );
+  // A failed earlier run may have left a drawer open.
+  await pool.query(
+    `UPDATE shifts SET status = 'closed', closed_at = now() WHERE organization_id = $1 AND status = 'open'`,
+    [SEED.orgId],
+  );
+});
+
+test.afterAll(async () => {
+  await pool.end();
+});
+
+async function typeAmount(page: Page, amount: string) {
+  for (const ch of amount) await page.getByTestId(`numpad-key-${ch}`).click();
+  await page.getByTestId("numpad-done").click();
+}
+
+async function drawerMenu(page: Page, item: "pay_in" | "pay_out" | "close" | "switch") {
+  await page.getByTestId("cashier-chip").click();
+  await page.getByTestId(`cashier-${item}`).click();
+}
+
+/** Rings up one $18 tote for cash and returns to an empty sale. */
+async function sellTote(page: Page) {
+  await expect(async () => {
+    if (await page.getByTestId("cart-row").count()) return;
+    await page.getByTestId("tile-canvas-tote").click({ timeout: 2_000 });
+    const variant = page.getByTestId("variant-TOTE-NATURAL");
+    if (await variant.isVisible()) await variant.click({ timeout: 2_000 });
+    await expect(page.getByTestId("cart-row")).toHaveCount(1, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await page.getByTestId("take-payment").click();
+  await expect(page.getByTestId("pad-due")).toHaveText("$18.00");
+  await page.getByTestId("pad-clear").click();
+  for (const key of ["2", "0"]) await page.getByTestId(`pad-key-${key}`).click();
+  await page.getByTestId("pad-confirm").click();
+  await page.getByTestId("receipt-stub").getByRole("button", { name: /new sale|next sale|done|close/i }).first().click();
+  await expect(page.getByTestId("cart-row")).toHaveCount(0);
+}
+
+test("a shared drawer is opened, used by two cashiers and closed at the register", async ({ page, request, baseURL }) => {
+  test.setTimeout(180_000);
+  const headers = { Origin: new URL(baseURL!).origin };
+  const login = await request.post("/api/auth/login", {
+    headers,
+    data: { email: SEED.email, password: SEED.password },
+  });
+  expect(login.ok(), await login.text()).toBe(true);
+  const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
+
+  // A name can't be tapped until the page knows which register it is on. A tap
+  // before that would look like a different register and miss the open drawer.
+  await page.route("**/*.js*", (route) => route.abort());
+  await page.goto(link.path);
+  await expect(page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" })).toBeDisabled();
+  await page.unroute("**/*.js*");
+
+  // Signing in opens nothing: the starting cash has to be counted first.
+  await page.goto(link.path);
+  await page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();
+  await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("open-drawer")).toBeDisabled();
+  await page.getByTestId("starting-cash").getByRole("textbox").click();
+  await typeAmount(page, "100");
+  await page.getByTestId("open-drawer").click();
+  await expect(page.getByTestId("start-drawer")).toBeHidden({ timeout: 15_000 });
+
+  await sellTote(page); // 118
+
+  await drawerMenu(page, "pay_in");
+  await page.getByRole("dialog", { name: "Cash in" }).getByRole("button", { name: /^Amount/ }).click();
+  await typeAmount(page, "10");
+  await page.getByTestId("pay-confirm").click();
+  await expect(page.getByTestId("drawer-notice")).toContainText("Cash in recorded: $10.00"); // 128
+
+  // Over the cash limit, so a cashier needs a manager.
+  await drawerMenu(page, "pay_out");
+  await page.getByRole("dialog", { name: "Cash out" }).getByRole("button", { name: /^Amount/ }).click();
+  await typeAmount(page, "60");
+  await page.getByTestId("pay-confirm").click();
+  const approval = page.getByRole("dialog", { name: "Manager approval required" });
+  await expect(approval).toBeVisible();
+  for (const digit of MANAGER_PIN) await approval.getByRole("button", { name: digit, exact: true }).click();
+  await approval.getByRole("button", { name: /approve/i }).click();
+  await expect(page.getByTestId("drawer-notice")).toContainText("Cash out recorded: $60.00", { timeout: 15_000 }); // 68
+
+  // Hand over. Ben lands on the same drawer without counting anything.
+  await drawerMenu(page, "switch");
+  await page.getByTestId("clock-in-name").filter({ hasText: "Ben Drawer" }).click();
+  await expect(page.getByTestId("cashier-chip")).toContainText("Ben", { timeout: 30_000 });
+  await expect(page.getByTestId("start-drawer")).toBeHidden();
+  await sellTote(page); // 86
+
+  // A drawer nobody closed last night asks to be counted.
+  await pool.query(
+    `UPDATE shifts SET opened_at = now() - interval '20 hours' WHERE organization_id = $1 AND status = 'open'`,
+    [SEED.orgId],
+  );
+  await page.reload();
+  await expect(page.getByTestId("forgotten-drawer")).toBeVisible();
+  await page.getByRole("button", { name: "Keep using it" }).click();
+
+  await drawerMenu(page, "close");
+  const count = page.getByRole("dialog", { name: "Close shift" });
+  await expect(count).toContainText("$86.00");
+  await expect(count.getByRole("button", { name: "Blind close" })).toHaveCount(0);
+  await count.getByRole("button", { name: "Count drawer" }).click();
+  await count.getByRole("button", { name: "Manual total" }).click();
+  await count.getByRole("textbox").click();
+  await typeAmount(page, "85");
+  await count.getByRole("button", { name: "Continue" }).click();
+  await count.getByRole("button", { name: "Close shift" }).click();
+  await expect(page.getByTestId("drawer-verdict")).toHaveText("$1.00 short", { timeout: 15_000 });
+
+  const { rows } = await pool.query(
+    `SELECT s.status, s.opening_float::float AS opening, s.closing_expected_cash::float AS expected,
+            s.closing_declared_cash::float AS counted, s.closing_variance::float AS variance,
+            (SELECT array_agg(t.employee_id::text ORDER BY t.created_at)
+               FROM transactions t WHERE t.register_session_id = s.register_session_id) AS sellers
+       FROM shifts s WHERE s.organization_id = $1 ORDER BY s.closed_at DESC LIMIT 1`,
+    [SEED.orgId],
+  );
+  expect(rows[0]).toEqual({
+    status: "closed", opening: 100, expected: 86, counted: 85, variance: -1, sellers: [ANA, BEN],
+  });
+
+  // Closed for good: the next sign-in counts a new drawer.
+  await page.getByTestId("closed-sign-out").click();
+  await page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();
+  await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("join-drawer")).toHaveCount(0);
+});

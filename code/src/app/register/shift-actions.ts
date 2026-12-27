@@ -24,13 +24,27 @@ export interface PayInOutInput {
   amount: number;
   reason: string;
   note: string;
+  /** A `cash_payout` manager approval, needed by cashiers at or over the limit. */
+  approvalId?: string;
 }
 
-export async function payInOutAction(input: PayInOutInput): Promise<{ success: boolean; error?: string }> {
+export interface PayInOutResult {
+  success: boolean;
+  error?: string;
+  /** Set when a manager has to approve: the limit that was reached. */
+  approvalThreshold?: number;
+}
+
+export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutResult> {
+  const input = { ...rawInput, amount: Math.round(Number(rawInput.amount) * 100) / 100 };
   const context = await requireRegisterPermission("register.open");
 
   if (!context.activeShift) {
     return { success: false, error: "No active shift" };
+  }
+
+  if (input.direction !== "pay_in" && input.direction !== "pay_out") {
+    return { success: false, error: "Choose cash in or cash out" };
   }
 
   // Bound + sanitize amount. Mirrors the /api/cash-drawer REST guards; without
@@ -46,20 +60,30 @@ export async function payInOutAction(input: PayInOutInput): Promise<{ success: b
     return { success: false, error: "Reason is required" };
   }
 
-  // Rate-limit per employee
-  const rl = checkRateLimit(`pay-in-out:${context.employee.id}`);
-  if (!rl.allowed) {
-    return { success: false, error: "Too many requests" };
+  // Manager approval at or over the limit, in both directions, with the same
+  // rule and approval type as /api/cash-drawer: a made-up cash-in paired with a
+  // cash-out would otherwise hide a shortage.
+  const isManager = hasPermission(context.employee.roleKey, "approval.cash_payout");
+  const config = await getRegisterConfig(context.employee.organizationId);
+  const threshold = config.approvalThresholds.transactionVoidOver ?? 50;
+  const needsApproval = !isManager && input.amount >= threshold;
+  if (needsApproval && !input.approvalId) {
+    return {
+      success: false,
+      error: `Amounts of ${formatCurrency(threshold)} or more need a manager's approval.`,
+      approvalThreshold: threshold,
+    };
   }
 
-  // Enforce manager-approval threshold on pay_outs above configured limit.
-  if (input.direction === "pay_out") {
-    const isManager = hasPermission(context.employee.roleKey, "approval.void_transaction");
-    const config = await getRegisterConfig(context.employee.organizationId);
-    const threshold = config.approvalThresholds.transactionVoidOver ?? 50;
-    if (!isManager && input.amount > threshold) {
-      return { success: false, error: `Pay-out exceeds $${threshold}; manager approval required.` };
-    }
+  // Rate-limit per employee. After the approval check, so that asking for a
+  // manager and then recording the same amount counts once.
+  const rl = checkRateLimit(`pay-in-out:${context.employee.id}`);
+  if (!rl.allowed) {
+    const minutes = Math.ceil(rl.retryAfterMs / 60_000);
+    return {
+      success: false,
+      error: `Too many cash movements in a row. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+    };
   }
 
   if (isPg()) {
@@ -80,6 +104,24 @@ export async function payInOutAction(input: PayInOutInput): Promise<{ success: b
       if (shiftLock.length === 0) {
         await client.query("ROLLBACK");
         return { success: false, error: "Shift is closed or not found" };
+      }
+
+      if (needsApproval) {
+        // check-pool-org-filter: scoped-by-register-session-cookie
+        const { rows: burned } = await client.query(
+          `UPDATE register_session_exceptions
+              SET status = 'consumed'
+            WHERE id::text = $1 AND register_session_id = $2 AND status = 'pending'
+              AND exception_code = 'cash_payout'
+              AND (expires_at IS NULL OR expires_at > now())
+              AND (approved_amount IS NULL OR $3::numeric <= approved_amount)
+            RETURNING id`,
+          [String(input.approvalId), context.registerSession.id, input.amount],
+        );
+        if (burned.length === 0) {
+          await client.query("ROLLBACK");
+          return { success: false, error: "That approval has expired or was for a smaller amount.", approvalThreshold: threshold };
+        }
       }
 
       // 1. Insert pay-in/out record
@@ -105,6 +147,8 @@ export async function payInOutAction(input: PayInOutInput): Promise<{ success: b
             direction: input.direction,
             amount: input.amount.toFixed(2),
             reason: input.reason,
+            note: input.note || null,
+            approval_id: needsApproval ? input.approvalId : null,
           }),
         ],
       );
@@ -167,16 +211,34 @@ export interface CloseShiftInput {
   blindClose: boolean;
 }
 
+export interface CloseShiftResult {
+  success: boolean;
+  error?: string;
+  expectedCash?: number;
+  declaredCash?: number;
+  variance?: number;
+}
+
 export async function closeShiftEnhancedAction(
   input: CloseShiftInput,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<CloseShiftResult> {
   const context = await requireRegisterPermission("register.open");
 
   if (!context.activeShift) {
     return { success: false, error: "No active shift" };
   }
+  // Closing without a count records a $0.00 difference, so it could hide a
+  // shortage. Managers and owners only.
+  if (input.blindClose && !hasPermission(context.employee.roleKey, "approval.cash_payout")) {
+    return { success: false, error: "Only a manager can close the drawer without counting it." };
+  }
+  const countedCash = Math.round(Number(input.declaredCash) * 100) / 100;
+  if (!input.blindClose && (!Number.isFinite(countedCash) || countedCash < 0)) {
+    return { success: false, error: "Enter the cash you counted." };
+  }
 
   if (isPg()) {
+    let closed: CloseShiftResult;
     const client = await orgTx(context.employee.organizationId);
     try {
       // 1. Recompute expected cash SERVER-SIDE. Never trust client input here —
@@ -254,7 +316,10 @@ export async function closeShiftEnhancedAction(
       const netFlow = Number(pioRows[0]?.net_flow) || 0;
 
       const expectedCash = Number((openingFloat + netCash - cashChange + netFlow).toFixed(2));
-      const variance = Number((input.declaredCash - expectedCash).toFixed(2));
+      // Without a count, record the server's own figure, never the client's.
+      const declaredCash = input.blindClose ? expectedCash : countedCash;
+      const variance = Number((declaredCash - expectedCash).toFixed(2));
+      closed = { success: true, expectedCash, declaredCash, variance };
 
       // 2. Close the shift with blind_close flag (expected cash is SERVER-computed)
       const { rows } = await client.query(
@@ -263,7 +328,7 @@ export async function closeShiftEnhancedAction(
          closing_variance = $3, closed_note = $4, blind_close = $5
          WHERE id = $6 AND status = 'open' AND organization_id = $7 RETURNING id`,
         [
-          expectedCash, input.declaredCash, variance,
+          expectedCash, declaredCash, variance,
           input.note || null, input.blindClose,
           context.activeShift!.id, orgId,
         ],
@@ -296,7 +361,7 @@ export async function closeShiftEnhancedAction(
             // value, but logging the client value here would leave the audit
             // trail pointing at the wrong number.
             expected_cash: expectedCash.toFixed(2),
-            declared_cash: input.declaredCash.toFixed(2),
+            declared_cash: declaredCash.toFixed(2),
             variance: variance.toFixed(2),
             blind_close: String(input.blindClose),
           }),
@@ -313,7 +378,7 @@ export async function closeShiftEnhancedAction(
 
     invalidateStoreCache(context.employee.organizationId);
   revalidatePath("/register");
-    return { success: true };
+    return closed;
   }
 
   await mutateStore((store) => {
@@ -358,6 +423,68 @@ export async function closeShiftEnhancedAction(
     generateAndPersistFlags(store);
   });
 
+  invalidateStoreCache(context.employee.organizationId);
+  revalidatePath("/register");
+  return { success: true };
+}
+
+// ── Shared drawer ─────────────────────────────────────────
+
+export interface DrawerSummary {
+  expectedCash: number;
+  openingFloat: number;
+  salesCount: number;
+  salesTotal: number;
+  tenderBreakdown: { type: string; total: number; count: number }[];
+}
+
+/** What the open drawer should hold right now, from every cashier who used it. */
+export async function getDrawerSummaryAction(): Promise<{ summary?: DrawerSummary; error?: string }> {
+  const context = await requireRegisterPermission("register.open");
+  if (!context.activeShift) return { error: "No drawer is open." };
+  if (!isPg()) {
+    const { openingFloat } = context.activeShift;
+    return { summary: { expectedCash: openingFloat, openingFloat, salesCount: 0, salesTotal: 0, tenderBreakdown: [] } };
+  }
+  const { buildZReport } = await import("@/app/api/shift-close/route");
+  const report = await buildZReport(context.employee.organizationId, context.activeShift.id);
+  return {
+    summary: {
+      expectedCash: report.expectedCash,
+      openingFloat: report.openingFloat,
+      salesCount: report.salesCount,
+      salesTotal: report.salesAmount,
+      tenderBreakdown: report.tenderBreakdown.map((t) => ({ type: t.type, total: t.amount, count: t.count })),
+    },
+  };
+}
+
+/** Take over a drawer that was left open at this store. */
+export async function joinDrawerAction(shiftId: string): Promise<{ success: boolean; error?: string }> {
+  const context = await requireRegisterPermission("register.open");
+  if (!isPg()) return { success: false, error: "Not available in this mode." };
+  if (!/^[0-9a-f-]{36}$/i.test(shiftId)) return { success: false, error: "That drawer could not be found." };
+
+  const { joinDrawerCore } = await import("@/lib/register/shared-drawer");
+  const client = await orgTx(context.employee.organizationId);
+  try {
+    const joined = await joinDrawerCore(client, {
+      organizationId: context.employee.organizationId,
+      locationId: context.location.id,
+      employeeId: context.employee.id,
+      authSessionId: context.session.id,
+      registerSessionId: context.registerSession.id,
+      deviceId: context.registerSession.deviceId,
+      shiftId,
+    });
+    await client.query(joined.ok ? "COMMIT" : "ROLLBACK");
+    if (!joined.ok) return { success: false, error: joined.error };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
   invalidateStoreCache(context.employee.organizationId);
   revalidatePath("/register");
   return { success: true };
