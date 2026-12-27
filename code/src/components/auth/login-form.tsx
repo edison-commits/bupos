@@ -58,7 +58,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-5 grid gap-4">
+    <form method="post" onSubmit={handleSubmit} className="mt-5 grid gap-4">
       <label className="grid gap-1.5 text-sm font-medium text-[color:var(--color-text-primary,#3f3f46)]">
         <span>Email</span>
         <input

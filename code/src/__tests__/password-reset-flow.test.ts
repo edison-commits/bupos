@@ -47,6 +47,14 @@ describe("password reset flow", () => {
   });
 });
 
+describe("auth forms", () => {
+  it.each(["login-form", "change-password-form", "reset-password-form"])("%s always submits by POST", (name) => {
+    const forms = read(`src/components/auth/${name}.tsx`).match(/<form\b[^>]*/g) ?? [];
+    expect(forms.length).toBeGreaterThan(0);
+    for (const form of forms) expect(form).toContain('method="post"');
+  });
+});
+
 describe("clearLoginAttempts", () => {
   beforeEach(() => {
     kvDelete.mockReset().mockResolvedValue(undefined);

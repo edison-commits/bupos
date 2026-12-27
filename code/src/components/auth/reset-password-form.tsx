@@ -107,7 +107,7 @@ export function ResetPasswordForm() {
       {view === "request" && (
         <>
           <p className="mt-1 text-sm" style={muted}>Enter the email you sign in with. We&apos;ll send you a link to choose a new password.</p>
-          <form onSubmit={requestLink} className="mt-5 grid gap-4">
+          <form method="post" onSubmit={requestLink} className="mt-5 grid gap-4">
             <label className={LABEL_CLASS}>
               <span>Email</span>
               <input name="email" type="email" required maxLength={320} autoComplete="email" placeholder="you@yourstore.com" className={FIELD_CLASS} />
@@ -129,7 +129,7 @@ export function ResetPasswordForm() {
       {view === "choose" && (
         <>
           <p className="mt-1 text-sm" style={muted}>This signs you out everywhere, including at the register.</p>
-          <form onSubmit={choosePassword} className="mt-5 grid gap-4">
+          <form method="post" onSubmit={choosePassword} className="mt-5 grid gap-4">
             <NewPasswordFields />
             <button type="submit" disabled={pending} className={SUBMIT_CLASS}>{pending ? "Saving…" : "Save new password"}</button>
             {error && <FormError>{error}</FormError>}

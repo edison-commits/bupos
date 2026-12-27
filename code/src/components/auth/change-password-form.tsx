@@ -58,7 +58,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="grid max-w-md gap-4">
+    <form method="post" onSubmit={submit} className="grid max-w-md gap-4">
       {/* Lets password managers update the right entry. */}
       <input type="text" name="username" value={email} readOnly hidden autoComplete="username" />
       <label className={LABEL_CLASS}>
