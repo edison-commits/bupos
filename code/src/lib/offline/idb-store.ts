@@ -6,6 +6,7 @@
  *  - pendingTransactions: checkout payloads queued while offline
  */
 
+import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { captureOpPreconditions, type OpType, type OpPreconditions } from "./op-log";
 
 /**
@@ -15,6 +16,17 @@ import { captureOpPreconditions, type OpType, type OpPreconditions } from "./op-
  * mirror existed only because that card's touch set excluded this file).
  */
 export const DB_NAME = "basicuniformpos";
+/**
+ * Practice mode keeps its queue, catalog, drafts and day totals in a database
+ * of its own. The replay engines send whatever is in the queue under the
+ * CURRENT register session, so one shared queue would push real sales waiting
+ * to sync at the practice company, and practice sales at the real one.
+ */
+export const PRACTICE_DB_NAME = "basicuniformpos-practice";
+
+export function currentDbName(): string {
+  return isPracticeScope() ? PRACTICE_DB_NAME : DB_NAME;
+}
 /**
  * OFF-1 (t_876665e6): v3 — the outbox entry becomes a typed op (ADR-0003
  * §Op-log). One-way migration only (ADR-0002: versioned one-way schema, a
@@ -151,11 +163,17 @@ export interface CachedCatalog {
 
 // Cache the DB instance to prevent connection leak over long POS sessions.
 let _dbInstance: IDBDatabase | null = null;
+let _dbInstanceName = DB_NAME;
 
 function openDB(): Promise<IDBDatabase> {
+  const dbName = currentDbName();
+  if (_dbInstance && _dbInstanceName !== dbName) {
+    _dbInstance.close();
+    _dbInstance = null;
+  }
   if (_dbInstance) return Promise.resolve(_dbInstance);
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(dbName, DB_VERSION);
 
     request.onupgradeneeded = (event) => {
       const db = request.result;
@@ -208,6 +226,7 @@ function openDB(): Promise<IDBDatabase> {
 
     request.onsuccess = () => {
       _dbInstance = request.result;
+      _dbInstanceName = dbName;
       // Reset cached instance if the connection is closed externally
       _dbInstance.onclose = () => { _dbInstance = null; };
       // R76-FE-M: if another tab opens with a bumped DB_VERSION, this
@@ -230,6 +249,30 @@ function openDB(): Promise<IDBDatabase> {
     request.onblocked = () =>
       reject(new Error("IndexedDB upgrade blocked by another open tab — close other POS tabs and retry."));
     request.onerror = () => reject(request.error);
+  });
+}
+
+/** Leaving practice throws away its local queue. Best effort: never rejects. */
+export function deletePracticeDatabase(): Promise<void> {
+  if (_dbInstance && _dbInstanceName === PRACTICE_DB_NAME) {
+    _dbInstance.close();
+    _dbInstance = null;
+  }
+  return new Promise((resolve) => {
+    // Another open practice tab can hold the delete up; don't wait on it.
+    const timer = setTimeout(resolve, 1000);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    try {
+      const request = indexedDB.deleteDatabase(PRACTICE_DB_NAME);
+      request.onsuccess = done;
+      request.onerror = done;
+      request.onblocked = done;
+    } catch {
+      done();
+    }
   });
 }
 

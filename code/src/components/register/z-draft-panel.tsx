@@ -21,6 +21,7 @@
  * Plain elements + utility classes per the register-chrome house rule.
  */
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { NumpadInput } from "./numpad-input";
 import { formatCurrency } from "@/lib/format";
@@ -133,7 +134,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/shift-close", { cache: "no-store" });
+        const res = await registerFetch("/api/shift-close", { cache: "no-store" });
         if (!res.ok) throw new Error(`shift-close ${res.status}`);
         const body = (await res.json()) as { report?: Parameters<typeof serverZFromReport>[0] };
         if (!body.report) throw new Error("no Z report in response");

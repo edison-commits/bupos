@@ -62,6 +62,19 @@
   text-transform: uppercase;
 }
 
+/* Practice mode: first line of the receipt, impossible to read past. */
+.rs-practice {
+  padding: 8px;
+  border: 2px solid #b45309;
+  border-radius: 6px;
+  background: #ffe3a3;
+  color: #6b2e00;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
 /* WEB-9: queued-offline marker — loud, amber, unmissable (the sale is NOT
    in the books yet; it commits when the reconciler reaches it). */
 .rs-queued {

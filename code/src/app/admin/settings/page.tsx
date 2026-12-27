@@ -13,6 +13,7 @@ import { formatCurrency } from "@/lib/format";
 // cookie-only. Prior UI didn't thread actorPassword so every
 // tax-rate edit threw.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { PracticeCompanyCard } from "@/components/admin/practice-company-card";
 
 interface StoreSettings {
   store: {
@@ -1340,6 +1341,8 @@ export default function SettingsPage() {
               <p className="mt-3 text-sm text-gray-400">Loading…</p>
             )}
           </div>
+
+          <PracticeCompanyCard />
 
           <StoreSection
             data={settings.store}

@@ -81,25 +81,31 @@ const cartSchema = z.object({
   updatedAt: z.string(),
 }).strict();
 
+// Present only while the register is in practice mode.
+const practice = z.literal(true).optional();
+
 export const displayMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("cart_update"),
+    practice,
     cart: cartSchema.optional(),
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
   }).strict(),
   z.object({
     type: z.literal("payment_started"),
+    practice,
     cart: cartSchema,
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
   }).strict(),
   z.object({
     type: z.literal("receipt"),
+    practice,
     cart: cartSchema,
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
     receiptSent: z.boolean().optional(),
   }).strict(),
-  z.object({ type: z.literal("cart_clear") }).strict(),
+  z.object({ type: z.literal("cart_clear"), practice }).strict(),
 ]);
