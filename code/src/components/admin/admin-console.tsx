@@ -24,7 +24,6 @@ import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 // don't ship on first load. SSR disabled to avoid duplicate render work.
 const BarcodeLabelPrinter = dynamic(() => import("@/components/admin/barcode-label-printer").then(m => ({ default: m.BarcodeLabelPrinter })));
 const BehaviorDashboard = dynamic(() => import("@/components/admin/behavior-dashboard").then(m => ({ default: m.BehaviorDashboard })));
-const BulkProductImport = dynamic(() => import("@/components/admin/bulk-product-import").then(m => ({ default: m.BulkProductImport })));
 const BundleManager = dynamic(() => import("@/components/admin/bundle-manager").then(m => ({ default: m.BundleManager })));
 const EmployeeScheduler = dynamic(() => import("@/components/admin/employee-scheduler").then(m => ({ default: m.EmployeeScheduler })));
 const InventoryBrowser = dynamic(() => import("@/components/admin/inventory-browser").then(m => ({ default: m.InventoryBrowser })));
@@ -397,10 +396,10 @@ export function AdminConsole({
           />
         </SectionCard>
 
-        <SectionCard title="Bulk product import" description="Upload a CSV file to mass-create products with variants and opening stock.">
-          <BulkProductImport
-            categories={store.categories.map((c) => ({ id: c.id, name: c.name }))}
-          />
+        <SectionCard title="Bulk product import" description="Load products, prices and stock counts from a spreadsheet file.">
+          <Link href="/admin/products" className="touch-button inline-flex items-center rounded-2xl bg-zinc-900 px-5 text-sm font-semibold text-white">
+            Go to Products, then Import CSV
+          </Link>
         </SectionCard>
 
         <SectionCard title="Barcode label printing" description="Generate and print barcode labels for products. Uses Code128 barcodes from variant barcodes or SKUs.">
