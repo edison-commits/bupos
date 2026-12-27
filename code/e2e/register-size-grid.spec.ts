@@ -10,6 +10,10 @@ const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
 
 const CASHIER = "e2e44444-4444-4444-8444-4444444444d1";
+const MANAGER = "e2e44444-4444-4444-8444-4444444444d2";
+// Its own account, with a fresh address per run: sign-in attempts are rate
+// limited per email, and the other specs share the SEED admin's allowance.
+const EMAIL = `e2e-size-grid-${Date.now()}@bupos.test`;
 const PANTS = "e2e88888-8888-4888-8888-8888888888d1";
 /** SKU, size, color, stock. No inventory row at all when stock is null. */
 const SIZES: [string, string, string, number | null][] = [
@@ -31,6 +35,19 @@ test.beforeAll(async () => {
     `INSERT INTO employees (id, organization_id, role_key, first_name, last_name, display_name, email, pin_hint, is_active, location_ids)
      VALUES ($1, $2, 'cashier', 'Gia', 'Grid', 'Gia Grid', $3, '', true, ARRAY[$4]::uuid[]) ON CONFLICT (id) DO NOTHING`,
     [CASHIER, SEED.orgId, `${CASHIER}@bupos.test`, SEED.locationId],
+  );
+  await pool.query(
+    `INSERT INTO employees (id, organization_id, role_key, first_name, last_name, display_name, email, pin_hint, is_active, location_ids)
+     VALUES ($1, $2, 'owner', 'Grid', 'Owner', 'Grid Owner', $3, '', true, ARRAY[$4]::uuid[])
+     ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
+    [MANAGER, SEED.orgId, EMAIL, SEED.locationId],
+  );
+  // Same password as the SEED admin.
+  await pool.query(
+    `INSERT INTO auth_credentials (employee_id, email, password_hash)
+     SELECT $1, $2, password_hash FROM auth_credentials WHERE employee_id = $3
+     ON CONFLICT (employee_id) DO UPDATE SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash`,
+    [MANAGER, EMAIL, SEED.employeeId],
   );
   await pool.query(
     `INSERT INTO products (id, organization_id, category_id, name, slug, is_active, is_touch_favorite)
@@ -63,7 +80,7 @@ test.afterAll(async () => {
 test("pants are picked by waist and inseam", async ({ page, request, context, baseURL }) => {
   test.setTimeout(120_000);
   const headers = { Origin: new URL(baseURL!).origin };
-  const login = await request.post("/api/auth/login", { headers, data: { email: SEED.email, password: SEED.password } });
+  const login = await request.post("/api/auth/login", { headers, data: { email: EMAIL, password: SEED.password } });
   expect(login.ok(), await login.text()).toBe(true);
   const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
   await page.goto(link.path);
