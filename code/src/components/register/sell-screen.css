@@ -77,7 +77,7 @@
   line-height: 1.35;
 }
 
-/* Returns without a receipt need the room. The sale is kept and
+/* Returns without a receipt and special orders need the room. The sale is kept and
    comes back when they close. */
 .bp-root--full {
   grid-template-columns: minmax(0, 1fr);

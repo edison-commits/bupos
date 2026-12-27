@@ -35,6 +35,7 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "cart_void_unsent",
   "return",
   "return_no_receipt",
+  "special_orders",
   "approval_consume",
   "manager_override",
   "z_close",

@@ -1,7 +1,7 @@
 /**
  * The register's exceptions, start to finish: sell an item the count says is
- * out of stock, and take items back without a receipt for store credit and for
- * cash.
+ * out of stock, take items back without a receipt for store credit and for
+ * cash, and run a special order from its deposit to pickup.
  */
 import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
@@ -89,7 +89,7 @@ async function findLabCoat(page: Page) {
 
 const nextSale = (page: Page) => page.getByTestId("receipt-new-sale").click();
 
-test("out-of-stock sales and returns without a receipt work at the register", async ({ page, request, baseURL }) => {
+test("out-of-stock sales, returns without a receipt and special orders work at the register", async ({ page, request, baseURL }) => {
   test.setTimeout(180_000);
   const headers = { Origin: new URL(baseURL!).origin };
   const login = await request.post("/api/auth/login", { headers, data: { email: MANAGER_EMAIL, password: SEED.password } });
@@ -152,9 +152,32 @@ test("out-of-stock sales and returns without a receipt work at the register", as
     expect(await onHand()).toBe(0);
   });
 
+  await test.step("special order, from deposit to pickup", async () => {
+    await page.getByTestId("nav-special-orders").click();
+    await page.getByRole("button", { name: "New special order" }).click();
+    await findLabCoat(page);
+    await chooseCustomer(page);
+    await page.getByTestId("so-deposit").fill("10");
+    await page.getByTestId("so-save").click();
+    const row = page.getByTestId("special-order-row").filter({ hasText: lastName });
+    await expect(row).toContainText("$20.00", { timeout: 15_000 });
+    await expect(page.getByTestId("so-note")).toContainText("Special order saved for Rosa");
+    await expect(page.getByTestId("payment-print")).toBeVisible();
+    await expect(page.getByTestId("payment-open-drawer")).toBeVisible();
+    await row.click();
+    await page.getByTestId("so-arrived").click();
+    await expect(row).toContainText("Arrived, tell the customer", { timeout: 15_000 });
+    await page.getByTestId("so-told").click();
+    await expect(row).toContainText("Ready for pickup", { timeout: 15_000 });
+    await expect(page.getByTestId("so-owed")).toHaveText("$20.00");
+    await page.getByTestId("so-pickup").click();
+    await expect(page.getByTestId("so-note")).toContainText("Picked up by Rosa", { timeout: 15_000 });
+    await expect(row).toHaveCount(0);
+  });
+
   const { rows } = await pool.query(
     `SELECT tender_type, grand_total::float AS total FROM transactions WHERE organization_id = $1 AND customer_id = $2 ORDER BY created_at`,
     [SEED.orgId, customerId],
   );
-  expect(rows).toEqual([{ tender_type: "store_credit", total: -30 }, { tender_type: "cash", total: -30 }]);
+  expect(rows).toEqual([{ tender_type: "store_credit", total: -30 }, { tender_type: "cash", total: -30 }, { tender_type: "split", total: 30 }]);
 });

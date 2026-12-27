@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import type { SpecialOrderDone } from "./special-orders";
 import type { ProductGridItem } from "./product-grid";
 
 /**
@@ -25,9 +26,11 @@ export type WorkView =
   | { id: "layaway" }
   | { id: "layaways" }
   | { id: "gift-card" }
-  | { id: "no-receipt-return" };
+  | { id: "no-receipt-return" }
+  | { id: "special-orders"; justDone?: SpecialOrderDone }
+  | { id: "special-order"; variantId?: string };
 
-export const FULL_WIDTH_VIEWS: ReadonlySet<WorkView["id"]> = new Set(["no-receipt-return"]);
+export const FULL_WIDTH_VIEWS: ReadonlySet<WorkView["id"]> = new Set(["no-receipt-return", "special-orders", "special-order"]);
 
 /** Frame for every work view except the item tiles: a way back, a title, the content. */
 export function WorkPanel({
