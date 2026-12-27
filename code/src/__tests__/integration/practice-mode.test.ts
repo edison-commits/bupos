@@ -159,6 +159,7 @@ beforeAll(async () => {
     `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, price, cost)
      VALUES ($1, $4, $5, 'POLO-M', '111', 'M', 34, 12), ($2, $4, $5, 'POLO-L', '222', 'L', 36, 12), ($3, $4, $6, 'OLD', '333', 'Old', 9, 1)`,
     [VARIANT, PART, RETIRED_VARIANT, REAL, product, oldProduct]);
+  await db.query(`UPDATE product_variants SET size_label = '32x30 Slim', waist = '32', inseam = '30', fit = 'Slim' WHERE id = $1`, [PART]);
   await db.query(`UPDATE products SET default_variant_id = $1 WHERE id = $2`, [VARIANT, product]);
   await db.query(
     `INSERT INTO inventory_levels (organization_id, location_id, product_variant_id, on_hand) VALUES ($1, $2, $3, 40), ($1, $2, $4, 0)`,
@@ -201,6 +202,9 @@ describe("the practice company", () => {
     const { rows: stock } = await db.query(
       `SELECT v.sku, v.price::float AS price, v.cost, i.on_hand FROM product_variants v
          JOIN inventory_levels i ON i.product_variant_id = v.id WHERE v.organization_id = $1 ORDER BY v.sku`, [practiceOrg]);
+    const { rows: [sized] } = await db.query(
+      `SELECT size_label, waist, inseam, fit FROM product_variants WHERE organization_id = $1 AND sku = 'POLO-L'`, [practiceOrg]);
+    expect(sized).toEqual({ size_label: "32x30 Slim", waist: "32", inseam: "30", fit: "Slim" });
     expect(stock).toEqual([
       { sku: "POLO-L", price: 36, cost: null, on_hand: 25 },
       { sku: "POLO-M", price: 34, cost: null, on_hand: 40 },
