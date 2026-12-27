@@ -46,7 +46,9 @@ const PayrollSummary = dynamic(() => import("@/components/admin/payroll-summary"
 
 import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
+import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
 import type { RoleKey } from "@/lib/domain/types";
+import type { ScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
 import {
@@ -61,12 +63,18 @@ import {
 
 export function AdminConsole({
   store: rawStore,
+  giftCards,
+  layaways,
+  scheduledDiscounts,
   adminName,
   adminRole,
   notice,
   error,
 }: {
   store: StoreOverview;
+  giftCards: GiftCardLedger;
+  layaways: LayawayLedger;
+  scheduledDiscounts: ScheduledDiscountList;
   adminName: string;
   adminRole: RoleKey;
   notice?: string;
@@ -80,8 +88,8 @@ export function AdminConsole({
     payInOuts: [], promoCodes: [], roles: [],
     inventoryAdjustments: [], transactionEventPlaceholders: [],
     transactionTenderPlaceholders: [], transactionExceptionPlaceholders: [],
-    giftCards: [], giftCardTransactions: [], storeCreditLedger: [],
-    behaviorFlags: [], layaways: [], layawayPayments: [],
+    storeCreditLedger: [],
+    behaviorFlags: [],
     stock: [], stockAlerts: [],
     timeClockEntries: [], promoRedemptions: [], bundles: [],
     suppliers: [], purchaseOrders: [], registers: [], recountSchedules: [],
@@ -113,7 +121,7 @@ export function AdminConsole({
       {/* ━━ Dashboard ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="dashboard">
         <SectionCard title="Dashboard" description="Real-time key performance indicators for today.">
-          <DashboardKPIs store={store} locationId={store.locations[0]?.id ?? ""} />
+          <DashboardKPIs store={store} giftCards={giftCards.totals} layaways={layaways.totals} locationId={store.locations[0]?.id ?? ""} />
         </SectionCard>
 
         <SectionCard title="Sales summary" description="Transaction activity and tender breakdown.">
@@ -284,8 +292,10 @@ export function AdminConsole({
           />
         </SectionCard>
 
-        <SectionCard title="Discount scheduling" description="Set up time-based promotions that auto-activate — happy hour, weekend sales, clearance events.">
+        <SectionCard title="Discount scheduling" description="Sales that start and stop by themselves, by weekday and time or between two dates.">
           <DiscountScheduler
+            list={scheduledDiscounts}
+            timeZone={store.organization?.timezone || "UTC"}
             categories={store.categories.map((c) => ({ id: c.id, name: c.name }))}
           />
         </SectionCard>
@@ -354,12 +364,7 @@ export function AdminConsole({
 
         <div className="grid gap-6 xl:grid-cols-2">
           <SectionCard title="Gift cards" description="Activate, reload, and manage gift card balances.">
-            <GiftCardManager
-              giftCards={store.giftCards}
-              transactions={store.giftCardTransactions}
-              employees={store.employees}
-              customers={store.customers}
-            />
+            <GiftCardManager ledger={giftCards} customers={store.customers} />
           </SectionCard>
 
           <SectionCard title="Store credit" description="Issue and track store credit balances.">
@@ -372,12 +377,7 @@ export function AdminConsole({
         </div>
 
         <SectionCard title="Layaway orders" description="Deposit-now-pay-later workflows.">
-          <LayawayManager
-            layaways={store.layaways}
-            payments={store.layawayPayments}
-            customers={store.customers}
-            employees={store.employees}
-          />
+          <LayawayManager ledger={layaways} />
         </SectionCard>
 
         <SectionCard title="Loyalty tiers" description="Configure bronze/silver/gold/platinum tiers with escalating earn rates, redemption bonuses, and perks.">

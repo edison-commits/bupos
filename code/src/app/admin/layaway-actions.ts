@@ -2,6 +2,7 @@
 
 import { mutateStore } from "@/lib/persistence/store";
 import { requireAdminPermission } from "@/lib/authz";
+import { ActionError, answer, type ActionResult } from "@/lib/admin/action-result";
 import type { LayawayPayment } from "@/lib/domain/types";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "@/lib/uuid";
@@ -38,12 +39,16 @@ async function newestOpenDrawer(client: DbClient, orgId: string, locationId: str
     [orgId, locationId],
   );
   if (rows.length === 0) {
-    throw new Error("Open a cash drawer at the store holding this layaway first.");
+    throw new ActionError("Open a cash drawer at the store holding this layaway first.");
   }
   return { shiftId: rows[0].id as string, registerSessionId: rows[0].register_session_id as string };
 }
 
-export async function makeLayawayPaymentAction(formData: FormData) {
+export async function makeLayawayPaymentAction(formData: FormData): Promise<ActionResult> {
+  return answer("makeLayawayPaymentAction", () => recordPayment(formData));
+}
+
+async function recordPayment(formData: FormData) {
   const layawayId = formData.get("layawayId") as string;
   const amount = Number(formData.get("amount"));
   const rawTender = String(formData.get("tenderType") ?? "");
@@ -51,10 +56,10 @@ export async function makeLayawayPaymentAction(formData: FormData) {
   const actorPassword = String(formData.get("actorPassword") ?? "");
 
   if (!layawayId || !Number.isFinite(amount) || amount <= 0 || !tenderType) {
-    throw new Error("Layaway ID, positive amount, and tender type are required");
+    throw new ActionError("Layaway ID, positive amount, and tender type are required");
   }
   if (!ALLOWED_TENDERS.has(tenderType)) {
-    throw new Error("Invalid tender type");
+    throw new ActionError("Invalid tender type");
   }
   // INT-AUDIT5-MED2: sanity-cap the payment amount. balanceDue is the
   // primary bound (checked downstream against the layaway row), but
@@ -72,7 +77,7 @@ export async function makeLayawayPaymentAction(formData: FormData) {
     // currency` lint rule (and to keep currency formatting consistent
     // across the app's locale).
     const { formatCurrency } = await import("@/lib/format");
-    throw new Error(`Layaway payment exceeds the ${formatCurrency(LAYAWAY_PAYMENT_CAP)} per-payment cap`);
+    throw new ActionError(`Layaway payment exceeds the ${formatCurrency(LAYAWAY_PAYMENT_CAP)} per-payment cap`);
   }
 
   // R36-H1 (authz): `catalog.manage` is ALSO held by `inventory_clerk`
@@ -85,7 +90,7 @@ export async function makeLayawayPaymentAction(formData: FormData) {
   // `closeShiftAction` and refund endpoints.
   const ctx = await requireAdminPermission("catalog.manage");
   if (ctx.employee.roleKey !== "owner" && ctx.employee.roleKey !== "manager") {
-    throw new Error("Layaway payment processing requires manager authority");
+    throw new ActionError("Layaway payment processing requires manager authority");
   }
 
   // R45-LOW: step-up re-auth. Cash-tender branch writes a pay_in
@@ -100,7 +105,7 @@ export async function makeLayawayPaymentAction(formData: FormData) {
     actorPassword,
     bucketKey: "layaway-payment-stepup",
   });
-  if (!stepUp.ok) throw new Error(stepUp.error);
+  if (!stepUp.ok) throw new ActionError(stepUp.error);
 
   if (isPg()) {
     const orgId = ctx.employee.organizationId;
@@ -120,17 +125,17 @@ export async function makeLayawayPaymentAction(formData: FormData) {
       );
       if (lay.length === 0) {
         await client.query("ROLLBACK");
-        throw new Error("Layaway not found");
+        throw new ActionError("Layaway not found");
       }
       const layaway = lay[0];
       if (layaway.status !== "active" && layaway.status !== "partially_paid") {
         await client.query("ROLLBACK");
-        throw new Error(`Cannot make payment on ${layaway.status} layaway`);
+        throw new ActionError(`Cannot make payment on ${layaway.status} layaway`);
       }
       const balanceDue = Number(layaway.balance_due);
       if (amount > balanceDue + 0.005) {
         await client.query("ROLLBACK");
-        throw new Error("Payment exceeds balance due");
+        throw new ActionError("Payment exceeds balance due");
       }
 
       // R74-B: store_credit tender must debit the customer's balance
@@ -141,7 +146,7 @@ export async function makeLayawayPaymentAction(formData: FormData) {
       if (tenderType === "store_credit") {
         if (!layaway.customer_id) {
           await client.query("ROLLBACK");
-          throw new Error("Store-credit layaway payment requires a customer attached to the layaway");
+          throw new ActionError("Store-credit layaway payment requires a customer attached to the layaway");
         }
         const { rows: balRows } = await client.query(
           `SELECT store_credit_balance FROM customers
@@ -150,12 +155,12 @@ export async function makeLayawayPaymentAction(formData: FormData) {
         );
         if (balRows.length === 0) {
           await client.query("ROLLBACK");
-          throw new Error("Customer not found or inactive");
+          throw new ActionError("Customer not found or inactive");
         }
         const currentBalance = Number(balRows[0].store_credit_balance ?? 0);
         if (currentBalance < amount - 0.005) {
           await client.query("ROLLBACK");
-          throw new Error(`Insufficient store credit balance (have ${currentBalance.toFixed(2)}, need ${amount.toFixed(2)})`);
+          throw new ActionError(`Insufficient store credit balance (have ${currentBalance.toFixed(2)}, need ${amount.toFixed(2)})`);
         }
         const newBalance = Number((currentBalance - amount).toFixed(2));
         await client.query(
@@ -249,12 +254,12 @@ export async function makeLayawayPaymentAction(formData: FormData) {
   } else {
     await mutateStore((store) => {
       const layaway = store.layaways.find((l) => l.id === layawayId);
-      if (!layaway) throw new Error("Layaway not found");
+      if (!layaway) throw new ActionError("Layaway not found");
       if (layaway.status !== "active" && layaway.status !== "partially_paid") {
-        throw new Error(`Cannot make payment on ${layaway.status} layaway`);
+        throw new ActionError(`Cannot make payment on ${layaway.status} layaway`);
       }
       if (amount > layaway.balanceDue) {
-        throw new Error("Payment exceeds balance due");
+        throw new ActionError("Payment exceeds balance due");
       }
 
       const now = new Date().toISOString();
@@ -295,15 +300,24 @@ export async function cancelLayawayAction(
   reason: string,
   disposition: LayawayCancelDisposition,
   actorPassword?: string,
+): Promise<ActionResult> {
+  return answer("cancelLayawayAction", () => cancelLayaway(layawayId, reason, disposition, actorPassword));
+}
+
+async function cancelLayaway(
+  layawayId: string,
+  reason: string,
+  disposition: LayawayCancelDisposition,
+  actorPassword?: string,
 ) {
   const ctx = await requireAdminPermission("catalog.manage");
-  if (!ctx) throw new Error("Not authenticated");
+  if (!ctx) throw new ActionError("Not authenticated");
 
   // `forfeit_with_approval` mints no refund — the shop keeps the
   // customer's deposit. Restrict to owner so a compromised manager
   // session can't quietly pocket deposits without approval trail.
   if (disposition === "forfeit_with_approval" && ctx.employee.roleKey !== "owner") {
-    throw new Error("Forfeiting a layaway deposit requires owner role");
+    throw new ActionError("Forfeiting a layaway deposit requires owner role");
   }
 
   // R45-M: step-up re-auth on the two refund branches. A stolen
@@ -322,7 +336,7 @@ export async function cancelLayawayAction(
       actorPassword: actorPassword ?? "",
       bucketKey: "layaway-cancel-stepup",
     });
-    if (!stepUp.ok) throw new Error(stepUp.error);
+    if (!stepUp.ok) throw new ActionError(stepUp.error);
   }
 
   if (isPg()) {
@@ -349,12 +363,12 @@ export async function cancelLayawayAction(
       );
       if (lay.length === 0) {
         await client.query("ROLLBACK");
-        throw new Error("Layaway not found");
+        throw new ActionError("Layaway not found");
       }
       const layaway = lay[0];
       if (layaway.status !== "active" && layaway.status !== "partially_paid") {
         await client.query("ROLLBACK");
-        throw new Error(`Cannot cancel ${layaway.status} layaway`);
+        throw new ActionError(`Cannot cancel ${layaway.status} layaway`);
       }
 
       const depositPaid = Number(layaway.deposit_paid ?? 0);
@@ -377,7 +391,7 @@ export async function cancelLayawayAction(
         );
         if (shiftRows.length === 0) {
           await client.query("ROLLBACK");
-          throw new Error("Cannot refund cash: no open shift at the layaway's location");
+          throw new ActionError("Cannot refund cash: no open shift at the layaway's location");
         }
         const shiftId = shiftRows[0].id;
         await client.query(
@@ -389,7 +403,7 @@ export async function cancelLayawayAction(
       } else if (disposition === "refund_store_credit" && depositPaid > 0) {
         if (!layaway.customer_id) {
           await client.query("ROLLBACK");
-          throw new Error("Cannot refund to store credit: layaway has no customer attached");
+          throw new ActionError("Cannot refund to store credit: layaway has no customer attached");
         }
         // R21-M-1: previously the `SELECT ... FROM customers` could
         // return zero rows (if the customer row was deleted between
@@ -417,7 +431,7 @@ export async function cancelLayawayAction(
         );
         if (balRows.length === 0) {
           await client.query("ROLLBACK");
-          throw new Error(
+          throw new ActionError(
             "Cannot refund to store credit: the layaway's customer has been removed or deactivated. Use refund_cash instead, or restore the customer record first.",
           );
         }
@@ -446,7 +460,7 @@ export async function cancelLayawayAction(
         // on a non-locked connection would otherwise leave this silent.
         if ((upd.rowCount ?? 0) === 0) {
           await client.query("ROLLBACK");
-          throw new Error(
+          throw new ActionError(
             "Customer row disappeared mid-transaction; refund aborted. Retry the cancel with disposition=refund_cash.",
           );
         }
@@ -532,9 +546,9 @@ export async function cancelLayawayAction(
   } else {
     await mutateStore((store) => {
       const layaway = store.layaways.find((l) => l.id === layawayId);
-      if (!layaway) throw new Error("Layaway not found");
+      if (!layaway) throw new ActionError("Layaway not found");
       if (layaway.status !== "active" && layaway.status !== "partially_paid") {
-        throw new Error(`Cannot cancel ${layaway.status} layaway`);
+        throw new ActionError(`Cannot cancel ${layaway.status} layaway`);
       }
 
       const now = new Date().toISOString();
@@ -568,7 +582,11 @@ export async function cancelLayawayAction(
   revalidatePath("/admin/layaways");
 }
 
-export async function collectLayawayAction(layawayId: string, actorPassword?: string) {
+export async function collectLayawayAction(layawayId: string, actorPassword?: string): Promise<ActionResult> {
+  return answer("collectLayawayAction", () => markCollected(layawayId, actorPassword));
+}
+
+async function markCollected(layawayId: string, actorPassword?: string) {
   const ctx = await requireAdminPermission("catalog.manage");
   // R46-M4: tighten to owner/manager — `catalog.manage` is also held
   // by inventory_clerk, who shouldn't be marking layaways as
@@ -576,7 +594,7 @@ export async function collectLayawayAction(layawayId: string, actorPassword?: st
   // customer's liability exposure). Matches makeLayawayPaymentAction's
   // role gate.
   if (ctx.employee.roleKey !== "owner" && ctx.employee.roleKey !== "manager") {
-    throw new Error("Layaway collection requires manager authority");
+    throw new ActionError("Layaway collection requires manager authority");
   }
   // INT-AUDIT5-MED5: step-up re-auth. `paid_in_full → collected` is
   // the transition that ends the customer's liability and releases
@@ -594,7 +612,7 @@ export async function collectLayawayAction(layawayId: string, actorPassword?: st
     actorPassword: actorPassword ?? "",
     bucketKey: "layaway-collect-stepup",
   });
-  if (!stepUp.ok) throw new Error(stepUp.error);
+  if (!stepUp.ok) throw new ActionError(stepUp.error);
 
   if (isPg()) {
     const orgId = ctx.employee.organizationId;
@@ -604,7 +622,7 @@ export async function collectLayawayAction(layawayId: string, actorPassword?: st
         `SELECT location_id FROM layaways WHERE id = $1 AND organization_id = $2`,
         [layawayId, orgId],
       );
-      if (rows.length === 0) throw new Error("Layaway not found");
+      if (rows.length === 0) throw new ActionError("Layaway not found");
       const locationId = rows[0].location_id as string;
       const { collectLayaway } = await import("@/lib/register/layaway-service");
       const { readRegisterConfigWith } = await import("@/lib/config/register-config");
@@ -628,9 +646,9 @@ export async function collectLayawayAction(layawayId: string, actorPassword?: st
   } else {
     await mutateStore((store) => {
       const layaway = store.layaways.find((l) => l.id === layawayId);
-      if (!layaway) throw new Error("Layaway not found");
+      if (!layaway) throw new ActionError("Layaway not found");
       if (layaway.status !== "paid_in_full") {
-        throw new Error("Layaway must be paid in full before collection");
+        throw new ActionError("Layaway must be paid in full before collection");
       }
       layaway.status = "collected";
       layaway.updatedAt = new Date().toISOString();

@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { StoreOverview } from "@/lib/persistence/types";
+import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
 import { formatCurrency } from "@/lib/format";
 
 interface DashboardKPIsProps {
   store: StoreOverview;
+  giftCards: GiftCardLedger["totals"];
+  layaways: LayawayLedger["totals"];
   locationId: string;
 }
 
-export function DashboardKPIs({ store, locationId }: DashboardKPIsProps) {
+export function DashboardKPIs({ store, giftCards, layaways, locationId }: DashboardKPIsProps) {
   // Use a stable placeholder on first render (matches server) then hydrate
   // the real "today" on the client to avoid React #418 when the server's
   // UTC day differs from the client's local day around midnight.
@@ -65,17 +68,6 @@ export function DashboardKPIs({ store, locationId }: DashboardKPIsProps) {
     const unreviewedFlags = (store.behaviorFlags ?? []).filter((f) => !f.isReviewed).length;
     const todayFlags = (store.behaviorFlags ?? []).filter((f) => f.createdAt?.startsWith(today)).length;
 
-    // Active layaways
-    const activeLayaways = (store.layaways ?? []).filter((l) => l.status === "active" || l.status === "partially_paid").length;
-    const layawayBalance = (store.layaways ?? [])
-      .filter((l) => l.status === "active" || l.status === "partially_paid")
-      .reduce((s, l) => s + l.balanceDue, 0);
-
-    // Gift card liability
-    const gcLiability = (store.giftCards ?? [])
-      .filter((g) => g.status === "active")
-      .reduce((s, g) => s + g.balance, 0);
-
     // Customer metrics
     const totalCustomers = (store.customers ?? []).length;
 
@@ -93,9 +85,6 @@ export function DashboardKPIs({ store, locationId }: DashboardKPIsProps) {
       outOfStockCount,
       unreviewedFlags,
       todayFlags,
-      activeLayaways,
-      layawayBalance,
-      gcLiability,
       totalCustomers,
     };
   }, [store, locationId, todayStr, yesterdayStr]);
@@ -225,13 +214,13 @@ export function DashboardKPIs({ store, locationId }: DashboardKPIsProps) {
           warn={kpis.lowStockCount > 3 || kpis.outOfStockCount > 0}
         />
         <KPICard
-          label="Active layaways"
-          value={String(kpis.activeLayaways)}
-          subtext={`${formatCurrency(kpis.layawayBalance)} outstanding`}
+          label="Open layaways"
+          value={String(layaways.open)}
+          subtext={`${formatCurrency(layaways.balanceDue)} outstanding`}
         />
         <KPICard
           label="Gift card liability"
-          value={formatCurrency(kpis.gcLiability)}
+          value={formatCurrency(giftCards.outstanding)}
         />
         <KPICard
           label="Customers"
