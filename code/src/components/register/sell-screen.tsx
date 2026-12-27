@@ -32,8 +32,15 @@ import { cacheApprovalMatrix } from "@/lib/offline/idb-store";
 import { approvalMatrixVersionOf } from "@/lib/config/approval-matrix-version";
 import { PaymentPad } from "./payment-pad";
 import { ReceiptStub } from "./receipt-stub";
+import { ReprintPanel } from "./reprint-panel";
+import { NoSalePanel } from "./no-sale-panel";
+import { PrinterSettingsPanel } from "./printer-settings-panel";
+import { useReceiptPrinter } from "./use-receipt-printer";
+import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { ReturnDesk } from "./return-desk";
 import { RegisterNav } from "./register-nav";
+import { CustomerPanel } from "./customer-panel";
+import { CustomerStrip } from "./customer-strip";
 import { SalePanel } from "./sale-panel";
 import { SizeGrid } from "./size-grid";
 import type { WorkView } from "./work-panel";
@@ -44,6 +51,8 @@ import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
 import { FKEYS_STORAGE_KEY, REGISTER_FKEYS_EVENT } from "./shell-chrome";
 import { formatCurrency } from "@/lib/format";
+import { hasPermission } from "@/lib/domain/permissions";
+import { TAX_EXEMPT_PERMISSION } from "@/lib/register/tax-exempt";
 
 import "./sell-screen.css";
 
@@ -103,6 +112,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     handleApprovalDenied,
     handleRestoreDraft,
     handleDiscardDraft,
+    knownCustomers,
+    attachedCustomer,
+    rememberCustomer,
+    handleAttachCustomer,
+    handleClearCustomer,
     handleCheckout,
     handleTenderConfirm,
     handleNewSale,
@@ -119,6 +133,26 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     location,
     isOnline,
   } = pos;
+
+  // ── Receipts and cash drawer ──────────────────────────────────────────────
+  const printer = useReceiptPrinter({ practice: props.practice });
+  const { clearNotice: clearPrinterNotice } = printer;
+  const [receiptPanel, setReceiptPanel] = useState<"reprint" | "no-sale" | "printer" | null>(null);
+  const openReceiptPanel = useCallback((panel: "reprint" | "no-sale" | "printer") => {
+    clearPrinterNotice();
+    setReceiptPanel(panel);
+  }, [clearPrinterNotice]);
+  const closeReceiptPanel = useCallback(() => {
+    clearPrinterNotice();
+    setReceiptPanel(null);
+  }, [clearPrinterNotice]);
+  const printable = useMemo(() => receipt && printableFromRegister(receipt, {
+    storeName,
+    locationName: location.name,
+    receiptHeader: props.receiptHeader,
+    receiptFooter: props.receiptFooter,
+    cashierName: employee.displayName,
+  }), [receipt, storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
 
   // ── View state (presentation only — the cart machine above owns the data) ─
   const [openLineId, setOpenLineId] = useState<string | null>(null);
@@ -235,7 +269,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   useEffect(() => {
     if (work.id === "items") return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") showItems();
+      // A dialog on top takes the key first.
+      if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) showItems();
     };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
@@ -252,6 +287,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       approvalRequest ||
       returnDeskOpen ||
       showZDraft ||
+      receiptPanel ||
       screen !== "selling"
     ) {
       return;
@@ -261,7 +297,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     const active = document.activeElement;
     if (active && active !== document.body && (active === input || input.contains(active))) return;
     input.focus();
-  }, [work.id, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, screen]);
+  }, [work.id, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, receiptPanel, screen]);
 
   useEffect(() => {
     // On mount, and whenever the item tiles come back.
@@ -440,14 +476,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     [],
   );
 
-  const taxLabel = `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
+  const taxExempt = attachedCustomer?.taxExempt === true;
+  const taxLabel = taxExempt ? "Tax-exempt" : `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
 
   // WEB-7 (t_77b2cd65): the exchange leg is a plain re-priced sale — line
-  // discounts / promos / cart discounts don't ride along in v1, so the desk's
-  // exchange toggle lights only for a clean cart.
+  // discounts / promos / cart discounts don't ride along in v1, and it always
+  // charges tax, so the desk's exchange toggle lights only for a clean cart.
   const cartExchangeable = useMemo(
-    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0,
-    [cart.items, totals.discountTotal],
+    () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId) && totals.discountTotal === 0 && !taxExempt,
+    [cart.items, totals.discountTotal, taxExempt],
   );
 
   const paying = screen === "tender";
@@ -510,6 +547,25 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                     Z draft / EOD recon
                   </button>
                 )}
+                {([
+                  ["reprint", "Reprint a receipt"],
+                  ["no-sale", "Open drawer, no sale"],
+                  ["printer", "Receipt printer"],
+                ] as const).map(([panel, label]) => (
+                  <button
+                    key={panel}
+                    type="button"
+                    role="menuitem"
+                    className="bp-headermenu__item"
+                    data-testid={`menu-${panel}`}
+                    onClick={() => {
+                      openReceiptPanel(panel);
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
                 <button
                   type="button"
                   role="menuitemcheckbox"
@@ -666,6 +722,30 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           />
         )}
 
+        {!paying && work.id === "customer" && (
+          <CustomerPanel
+            customers={knownCustomers}
+            attached={attachedCustomer}
+            isOnline={isOnline}
+            canWaiveTax={hasPermission(employee.roleKey, TAX_EXEMPT_PERMISSION)}
+            approvalContext={{
+              cashierEmployeeId: employee.id,
+              locationId: location.id,
+              organizationId: employee.organizationId,
+            }}
+            onAttach={(customer) => {
+              handleAttachCustomer(customer);
+              showItems();
+            }}
+            onChanged={rememberCustomer}
+            onRemove={() => {
+              handleClearCustomer();
+              showItems();
+            }}
+            onBack={showItems}
+          />
+        )}
+
         {/* Sales waiting to sync. Stays mounted because it owns the replay; it
             hides itself when nothing is waiting. */}
         <div className="bp-outbox">
@@ -697,7 +777,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             )}
           </>
         )}
-        customer={null}
+        customer={
+          <CustomerStrip
+            name={cart.customerId ? cart.customerName || "Customer" : null}
+            customer={attachedCustomer}
+            open={work.id === "customer"}
+            locked={paying}
+            onOpen={() => setWork({ id: "customer" })}
+          />
+        }
         notice={
           liveUndoEntry && (
             <div className="bp-undoset" role="status" data-testid="undo-strip">
@@ -790,16 +878,35 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
         </div>
       )}
 
-      {screen === "receipt" && receipt && (
+      {screen === "receipt" && receipt && printable && (
         <ReceiptStub
+          key={receipt.transactionId}
           receipt={receipt}
-          employeeName={employee.displayName}
-          locationName={location.name}
-          storeName={storeName}
-          onNewSale={handleNewSale}
+          printable={printable}
+          printer={printer}
+          isOnline={isOnline}
+          isManager={!isCashier}
+          onNewSale={() => { clearPrinterNotice(); handleNewSale(); }}
           onVoid={() => setVoidSaleOpen(true)}
           voiding={voiding}
           practice={props.practice}
+        />
+      )}
+
+      {printer.portal}
+      {receiptPanel === "reprint" && (
+        <ReprintPanel printer={printer} isOnline={isOnline} isManager={!isCashier} onClose={closeReceiptPanel} />
+      )}
+      {receiptPanel === "no-sale" && (
+        <NoSalePanel printer={printer} shiftId={activeShift?.id ?? null} isOnline={isOnline} cashierName={employee.displayName} onClose={closeReceiptPanel} />
+      )}
+      {receiptPanel === "printer" && (
+        <PrinterSettingsPanel
+          printer={printer}
+          storeName={storeName ?? location.name}
+          locationName={location.name}
+          cashierName={employee.displayName}
+          onClose={closeReceiptPanel}
         />
       )}
 

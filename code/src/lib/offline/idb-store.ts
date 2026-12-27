@@ -7,6 +7,7 @@
  */
 
 import { isPracticeScope } from "@/lib/practice/practice-scope";
+import type { PrintableReceipt } from "@/lib/receipt/printable-receipt";
 import { captureOpPreconditions, type OpType, type OpPreconditions } from "./op-log";
 
 /**
@@ -582,6 +583,8 @@ export interface CachedReceipt {
   customerName?: string | null;
   locationId?: string;
   lines: Array<{ variantId?: string; bundleId?: string; name: string; quantity: number; unitPrice: number }>;
+  /** The receipt as printed, for an offline reprint. Missing on copies saved before reprint existed. */
+  printable?: PrintableReceipt;
 }
 
 export const RECEIPT_KEY_PREFIX = "receipt:";

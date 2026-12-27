@@ -41,6 +41,8 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "customer_display",
   "price_read",
   "stock_read",
+  "customer_attach",
+  "customer_edit",
   "receipt_reprint",
   "receipt_email",
   "session_open",
@@ -91,11 +93,11 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
       expect(DEGRADATION_MATRIX[s].mode).toBe("local");
     }
     // degraded read-only on cached projections
-    for (const s of ["price_read", "stock_read", "receipt_reprint"] as const) {
+    for (const s of ["price_read", "stock_read", "customer_attach", "receipt_reprint"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("degraded_readonly");
     }
     // hard-blocked with operator reason
-    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits"] as const) {
+    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits", "customer_edit"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("hard_blocked");
     }
   });
@@ -152,6 +154,9 @@ describe("OFF-5 wiring — the gate is mounted on the surfaces it contracts", ()
     expect(src("src/components/register/shift-close-modal.tsx")).toMatch(/OfflineSurfaceGate\s+surface="session_close"/);
     expect(src("src/components/register/email-receipt-button.tsx")).toMatch(/OfflineSurfaceGate\s+surface="receipt_email"/);
     expect(src("src/components/register/receipt-view.tsx")).toMatch(/useOfflineGate\("receipt_reprint"\)|OfflineSurfaceGate\s+surface="receipt_reprint"/);
+    // The live sell screen renders these two (the pair above belongs to the older register).
+    expect(src("src/components/register/receipt-email-form.tsx")).toMatch(/evaluateOfflineSurface\("receipt_email"/);
+    expect(src("src/components/register/reprint-panel.tsx")).toMatch(/DEGRADATION_MATRIX\.receipt_reprint\.degradedNote/);
   });
 });
 

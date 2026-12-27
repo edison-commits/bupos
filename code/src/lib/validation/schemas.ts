@@ -108,6 +108,7 @@ export const customerUpdateSchema = z.object({
   address: optionalString,
   notes: optionalString,
   is_active: z.boolean().optional(),
+  tax_exempt: z.boolean().optional(),
 });
 
 export const customerPreferenceSchema = z.object({
