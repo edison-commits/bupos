@@ -156,6 +156,9 @@ describe("OFF-5 wiring — the gate is mounted on the surfaces it contracts", ()
     expect(src("src/components/register/shift-close-modal.tsx")).toMatch(/OfflineSurfaceGate\s+surface="session_close"/);
     expect(src("src/components/register/email-receipt-button.tsx")).toMatch(/OfflineSurfaceGate\s+surface="receipt_email"/);
     expect(src("src/components/register/receipt-view.tsx")).toMatch(/useOfflineGate\("receipt_reprint"\)|OfflineSurfaceGate\s+surface="receipt_reprint"/);
+    // The live sell screen renders these two (the pair above belongs to the older register).
+    expect(src("src/components/register/receipt-email-form.tsx")).toMatch(/evaluateOfflineSurface\("receipt_email"/);
+    expect(src("src/components/register/reprint-panel.tsx")).toMatch(/DEGRADATION_MATRIX\.receipt_reprint\.degradedNote/);
   });
 });
 

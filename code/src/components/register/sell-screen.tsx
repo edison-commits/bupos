@@ -29,6 +29,11 @@ import { cacheApprovalMatrix } from "@/lib/offline/idb-store";
 import { approvalMatrixVersionOf } from "@/lib/config/approval-matrix-version";
 import { PaymentPad } from "./payment-pad";
 import { ReceiptStub } from "./receipt-stub";
+import { ReprintPanel } from "./reprint-panel";
+import { NoSalePanel } from "./no-sale-panel";
+import { PrinterSettingsPanel } from "./printer-settings-panel";
+import { useReceiptPrinter } from "./use-receipt-printer";
+import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { ReturnDesk } from "./return-desk";
 import { RegisterNav } from "./register-nav";
 import { SalePanel } from "./sale-panel";
@@ -131,6 +136,26 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     location,
     isOnline,
   } = pos;
+
+  // ── Receipts and cash drawer ──────────────────────────────────────────────
+  const printer = useReceiptPrinter({ practice: props.practice });
+  const { clearNotice: clearPrinterNotice } = printer;
+  const [receiptPanel, setReceiptPanel] = useState<"reprint" | "no-sale" | "printer" | null>(null);
+  const openReceiptPanel = useCallback((panel: "reprint" | "no-sale" | "printer") => {
+    clearPrinterNotice();
+    setReceiptPanel(panel);
+  }, [clearPrinterNotice]);
+  const closeReceiptPanel = useCallback(() => {
+    clearPrinterNotice();
+    setReceiptPanel(null);
+  }, [clearPrinterNotice]);
+  const printable = useMemo(() => receipt && printableFromRegister(receipt, {
+    storeName,
+    locationName: location.name,
+    receiptHeader: props.receiptHeader,
+    receiptFooter: props.receiptFooter,
+    cashierName: employee.displayName,
+  }), [receipt, storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
 
   // ── View state (presentation only — the cart machine above owns the data) ─
   const [openLineId, setOpenLineId] = useState<string | null>(null);
@@ -263,6 +288,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       approvalRequest ||
       returnDeskOpen ||
       showZDraft ||
+      receiptPanel ||
       screen !== "selling"
     ) {
       return;
@@ -272,7 +298,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     const active = document.activeElement;
     if (active && active !== document.body && (active === input || input.contains(active))) return;
     input.focus();
-  }, [work.id, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, screen]);
+  }, [work.id, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, receiptPanel, screen]);
 
   useEffect(() => {
     // On mount, and whenever the item tiles come back.
@@ -496,6 +522,25 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                     Z draft / EOD recon
                   </button>
                 )}
+                {([
+                  ["reprint", "Reprint a receipt"],
+                  ["no-sale", "Open drawer, no sale"],
+                  ["printer", "Receipt printer"],
+                ] as const).map(([panel, label]) => (
+                  <button
+                    key={panel}
+                    type="button"
+                    role="menuitem"
+                    className="bp-headermenu__item"
+                    data-testid={`menu-${panel}`}
+                    onClick={() => {
+                      openReceiptPanel(panel);
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
                 <button
                   type="button"
                   role="menuitemcheckbox"
@@ -939,16 +984,35 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
         </div>
       )}
 
-      {screen === "receipt" && receipt && (
+      {screen === "receipt" && receipt && printable && (
         <ReceiptStub
+          key={receipt.transactionId}
           receipt={receipt}
-          employeeName={employee.displayName}
-          locationName={location.name}
-          storeName={storeName}
-          onNewSale={handleNewSale}
+          printable={printable}
+          printer={printer}
+          isOnline={isOnline}
+          isManager={!isCashier}
+          onNewSale={() => { clearPrinterNotice(); handleNewSale(); }}
           onVoid={() => setVoidSaleOpen(true)}
           voiding={voiding}
           practice={props.practice}
+        />
+      )}
+
+      {printer.portal}
+      {receiptPanel === "reprint" && (
+        <ReprintPanel printer={printer} isOnline={isOnline} isManager={!isCashier} onClose={closeReceiptPanel} />
+      )}
+      {receiptPanel === "no-sale" && (
+        <NoSalePanel printer={printer} shiftId={activeShift?.id ?? null} isOnline={isOnline} cashierName={employee.displayName} onClose={closeReceiptPanel} />
+      )}
+      {receiptPanel === "printer" && (
+        <PrinterSettingsPanel
+          printer={printer}
+          storeName={storeName ?? location.name}
+          locationName={location.name}
+          cashierName={employee.displayName}
+          onClose={closeReceiptPanel}
         />
       )}
 

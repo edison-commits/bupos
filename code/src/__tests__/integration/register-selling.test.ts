@@ -247,7 +247,7 @@ describe("layaway", () => {
   });
 
   it("can be returned after pick-up but not voided", async () => {
-    const { pant, id } = await started(20, 20);
+    const { pant, id } = await started(15, 15);
     const picked = await collectLayawayAction(id);
     if (!picked.ok) throw new Error(picked.error);
     expect(await voidCommittedSaleAction({
@@ -257,7 +257,7 @@ describe("layaway", () => {
       originalTransactionId: picked.transactionId, intentId: randomUUID(),
       items: [{ productVariantId: pant.productVariantId, quantity: 1 }], reason: "wrong_size",
     });
-    expect(returned).toMatchObject({ ok: true, refundTotal: 20, refundTenders: [{ type: "cash", amount: 20 }] });
+    expect(returned).toMatchObject({ ok: true, refundTotal: 15, refundTenders: [{ type: "cash", amount: 15 }] });
     expect(await onHand(pant.productVariantId)).toBe(2);
   });
 
