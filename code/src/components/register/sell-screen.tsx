@@ -66,7 +66,7 @@ interface PendingLineDiscount {
  * action's refusal message (checkout redirects with ?error=…), surfaced here
  * so a refused commit is visible instead of silently bouncing the page.
  */
-export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) {
+export function SellScreen(props: POSTerminalProps & { commitNotice?: string; practice?: boolean }) {
   const pos = usePOSTerminal(props);
   const {
     cart,
@@ -1041,6 +1041,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string }) 
           onNewSale={handleNewSale}
           onVoid={() => setVoidSaleOpen(true)}
           voiding={voiding}
+          practice={props.practice}
         />
       )}
 

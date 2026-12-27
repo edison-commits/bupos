@@ -1,5 +1,6 @@
 "use client";
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import {
   getPendingTransactions,
   removePendingTransaction,
@@ -156,7 +157,7 @@ export async function syncPendingTransactions(): Promise<{
       return;
     }
     try {
-      const res = await fetch("/api/offline-sync", {
+      const res = await registerFetch("/api/offline-sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

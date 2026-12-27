@@ -13,6 +13,7 @@
 import { BpButton } from "./bp-button";
 import type { ReceiptData } from "./usePOSTerminal";
 import { formatCurrency } from "@/lib/format";
+import { PRACTICE_RECEIPT_MARK } from "@/lib/practice/constants";
 
 import "./receipt-stub.css";
 
@@ -25,6 +26,8 @@ export interface ReceiptStubProps {
   /** WEB-8 G2: void the committed sale (approval-gated; store once-guard). */
   onVoid?: () => void;
   voiding?: boolean;
+  /** Practice mode: the receipt says so. */
+  practice?: boolean;
 }
 
 function tenderLabel(type: string): string {
@@ -38,7 +41,7 @@ function tenderLabel(type: string): string {
   }
 }
 
-export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale, onVoid, voiding }: ReceiptStubProps) {
+export function ReceiptStub({ receipt, employeeName, locationName, storeName, onNewSale, onVoid, voiding, practice }: ReceiptStubProps) {
   const saleNumber = receipt.transactionId.replace(/-/g, "").slice(0, 8).toUpperCase();
   const t = receipt.totals;
   // WEB-7 (t_77b2cd65): the RETURN marker mirrors the WPF COPY-mark convention —
@@ -49,6 +52,11 @@ export function ReceiptStub({ receipt, employeeName, locationName, storeName, on
   return (
     <div className="rs-backdrop" role="dialog" aria-modal="true" aria-label={isReturn ? "Return receipt" : "Sale receipt"} data-testid="receipt-stub">
       <div className="rs-panel">
+        {practice && (
+          <div className="rs-practice" data-testid="receipt-practice-marker">
+            {PRACTICE_RECEIPT_MARK}
+          </div>
+        )}
         <div className="rs-head">
           <span className="rs-title">{isReturn ? "RETURN COMPLETE" : "SALE COMPLETE"}</span>
           <span className="rs-salenum" data-testid="receipt-sale-number">#{saleNumber}</span>
