@@ -36,6 +36,8 @@ import { useReceiptPrinter } from "./use-receipt-printer";
 import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { ReturnDesk } from "./return-desk";
 import { RegisterNav } from "./register-nav";
+import { CustomerPanel } from "./customer-panel";
+import { CustomerStrip } from "./customer-strip";
 import { SalePanel } from "./sale-panel";
 import { WorkPanel, type WorkView } from "./work-panel";
 import { BundlesPanel, DiscountPanel, ParkedPanel, PricePanel, PromoPanel } from "./sale-panels";
@@ -49,6 +51,8 @@ import { UNDO_IDLE_MS, undoLabel, type UndoEntry } from "@/lib/cart/undo";
 import { MANAGER_OPEN_EOD_EVENT, MANAGER_OPEN_ZDRAFT_EVENT } from "./manager-menu";
 import { FKEYS_STORAGE_KEY, REGISTER_FKEYS_EVENT } from "./shell-chrome";
 import { formatCurrency } from "@/lib/format";
+import { hasPermission } from "@/lib/domain/permissions";
+import { TAX_EXEMPT_PERMISSION } from "@/lib/register/tax-exempt";
 
 import "./sell-screen.css";
 
@@ -101,6 +105,11 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     handleApprovalDenied,
     handleRestoreDraft,
     handleDiscardDraft,
+    knownCustomers,
+    attachedCustomer,
+    rememberCustomer,
+    handleAttachCustomer,
+    handleClearCustomer,
     handleCheckout,
     handleTenderConfirm,
     handleNewSale,
@@ -271,7 +280,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
   useEffect(() => {
     if (work.id === "items") return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") showItems();
+      // A dialog on top takes the key first.
+      if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) showItems();
     };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
@@ -436,15 +446,16 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     setScanNotFound(false);
   }, [scanText, scanEntries, handleAddItem, filteredItems, addFromTile, refocusScan]);
 
-  const taxLabel = `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
+  const taxExempt = attachedCustomer?.taxExempt === true;
+  const taxLabel = taxExempt ? "Tax-exempt" : `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
 
   // WEB-7 (t_77b2cd65): the exchange leg is a plain re-priced sale — line
-  // discounts / promos / cart discounts don't ride along in v1, so the desk's
-  // exchange toggle lights only for a clean cart.
+  // discounts / promos / cart discounts don't ride along in v1, and it always
+  // charges tax, so the desk's exchange toggle lights only for a clean cart.
   const cartExchangeable = useMemo(
     () => cart.items.every((i) => !i.lineDiscount && !i.promoCodeId && i.overridePrice === undefined)
-      && !cart.promo && totals.discountTotal === 0,
-    [cart.items, cart.promo, totals.discountTotal],
+      && !cart.promo && totals.discountTotal === 0 && !taxExempt,
+    [cart.items, cart.promo, totals.discountTotal, taxExempt],
   );
 
   const activeBundles = useMemo(() => bundles.filter((b) => b.isActive && b.items.length > 0), [bundles]);
@@ -797,6 +808,30 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           />
         )}
 
+        {!paying && work.id === "customer" && (
+          <CustomerPanel
+            customers={knownCustomers}
+            attached={attachedCustomer}
+            isOnline={isOnline}
+            canWaiveTax={hasPermission(employee.roleKey, TAX_EXEMPT_PERMISSION)}
+            approvalContext={{
+              cashierEmployeeId: employee.id,
+              locationId: location.id,
+              organizationId: employee.organizationId,
+            }}
+            onAttach={(customer) => {
+              handleAttachCustomer(customer);
+              showItems();
+            }}
+            onChanged={rememberCustomer}
+            onRemove={() => {
+              handleClearCustomer();
+              showItems();
+            }}
+            onBack={showItems}
+          />
+        )}
+
         {!paying && work.id === "layaways" && <LayawaysPanel isOnline={isOnline} onBack={showItems} />}
 
         {!paying && work.id === "gift-card" && (
@@ -847,7 +882,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             )}
           </>
         )}
-        customer={null}
+        customer={
+          <CustomerStrip
+            name={cart.customerId ? cart.customerName || "Customer" : null}
+            customer={attachedCustomer}
+            open={work.id === "customer"}
+            locked={paying}
+            onOpen={() => setWork({ id: "customer" })}
+          />
+        }
         promo={
           appliedPromo && {
             code: appliedPromo.code,
