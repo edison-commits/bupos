@@ -8,6 +8,7 @@ import { verifySecret } from "@/lib/auth/crypto";
 import { requireRegisterPermission } from "@/lib/authz";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
 import { isAuthBypass } from "@/lib/auth/bypass";
+import { TAX_EXEMPT_PERMISSION, taxExemptExceptionCode } from "@/lib/register/tax-exempt";
 import { getRegisterConfig } from "@/lib/config/register-config";
 import type { PermissionKey, RoleKey } from "@/lib/domain/types";
 
@@ -15,7 +16,7 @@ const isPg = () => !!process.env.USE_POSTGRES;
 
 export interface ApprovalRequest {
   /** The action that requires approval */
-  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "store_credit_threshold" | "cash_payout";
+  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "store_credit_threshold" | "cash_payout" | "tax_exempt";
   /** Amount that triggered the threshold */
   triggerAmount: number;
   /** Threshold value that was exceeded */
@@ -30,6 +31,8 @@ export interface ApprovalRequest {
   reasonCode?: string;
   /** Additional context */
   details?: string;
+  /** Who a `tax_exempt` approval is for. Required for that action. */
+  customerId?: string;
 }
 
 export interface ApprovalResult {
@@ -50,6 +53,7 @@ const approvalPermissionMap: Record<string, PermissionKey> = {
   price_override: "approval.price_override",
   return: "approval.void_transaction", // returns use void_transaction permission
   cash_payout: "approval.cash_payout",
+  tax_exempt: TAX_EXEMPT_PERMISSION,
 };
 
 /**
@@ -58,8 +62,9 @@ const approvalPermissionMap: Record<string, PermissionKey> = {
  * checkout-action.ts checks (e.g. "discount_threshold", "price_override",
  * "store_credit_threshold").
  */
-function exceptionCodeFor(actionType: ApprovalRequest["actionType"]): string {
+function exceptionCodeFor({ actionType, customerId }: ApprovalRequest): string {
   switch (actionType) {
+    case "tax_exempt": return taxExemptExceptionCode(customerId ?? "");
     case "store_credit": return "store_credit_threshold";
     default: return actionType;
   }
@@ -68,7 +73,7 @@ function exceptionCodeFor(actionType: ApprovalRequest["actionType"]): string {
 /**
  * Which threshold field on `ApprovalThresholds` applies to a given action.
  * Returns null for actions that always need approval regardless of amount
- * (item voids, transaction voids, returns).
+ * (item voids, transaction voids, returns, tax exemption).
  */
 function thresholdForAction(
   actionType: ApprovalRequest["actionType"],
@@ -148,6 +153,10 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
     }
   } catch {
     // Fail-open on DB error — the mem + KV layers above still gate.
+  }
+
+  if (request.actionType === "tax_exempt" && !request.customerId) {
+    return { approved: false, reason: "Choose the customer first." };
   }
 
   // 1. Resolve the PIN to an employee.
@@ -255,7 +264,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   //    queries this table with status='pending' and (expires_at IS NULL OR expires_at > now()).
   const exceptionId = randomUUID();
   const timestamp = new Date().toISOString();
-  const exceptionCode = exceptionCodeFor(request.actionType);
+  const exceptionCode = exceptionCodeFor(request);
   // Approvals are valid for 10 minutes — plenty of time to finish the checkout.
   const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
   const registerSessionId = authCtx.registerSession.id;

@@ -16,7 +16,7 @@ describe("R37 findings", () => {
   describe("R37-H1: customers PUT step-up gate compares old↔new, not mere presence", () => {
     const src = read("src/app/api/customers/route.ts");
     it("reads the current customer row before deciding whether to gate", () => {
-      expect(src).toMatch(/SELECT is_active, notes FROM customers WHERE id = \$1/);
+      expect(src).toMatch(/SELECT is_active, notes, tax_exempt FROM customers WHERE id = \$1/);
     });
     it("fires step-up only when is_active or notes actually change", () => {
       // The earlier shape used `is_active !== undefined || (notes !== undefined && ...)`

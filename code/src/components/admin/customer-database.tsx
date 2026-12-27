@@ -13,7 +13,7 @@ import { usePasswordGate } from "@/components/shared/password-gate";
 interface Customer {
   id: string; first_name: string; last_name: string; email: string | null; phone: string | null;
   address: string | null; notes: string | null; loyalty_points: number; total_spend: string;
-  visit_count: number; store_credit_balance: string; is_active: boolean;
+  visit_count: number; store_credit_balance: string; tax_exempt: boolean; is_active: boolean;
   last_visit_at: string | null; created_at: string;
 }
 
@@ -28,6 +28,7 @@ export function CustomerDatabase() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', address: '', notes: '' });
+  const [taxExempt, setTaxExempt] = useState(false);
   const [promptPassword, passwordGate] = usePasswordGate();
 
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -71,6 +72,7 @@ export function CustomerDatabase() {
   };
   const openEdit = (c: Customer) => {
     setEditing(c); setForm({ first_name: c.first_name, last_name: c.last_name, email: c.email || '', phone: c.phone || '', address: c.address || '', notes: c.notes || '' });
+    setTaxExempt(c.tax_exempt);
     setShowForm(true); setMessage(null);
   };
 
@@ -91,12 +93,13 @@ export function CustomerDatabase() {
         priorEmail !== form.email ||
         priorPhone !== form.phone ||
         priorAddress !== form.address ||
-        priorNotes !== form.notes;
+        priorNotes !== form.notes ||
+        editing.tax_exempt !== taxExempt;
       if (sensitiveChanged) {
         const pwd = await promptPassword({
-          title: `Update ${editing.first_name} ${editing.last_name}'s contact details?`,
+          title: `Update ${editing.first_name} ${editing.last_name}?`,
           description:
-            "Changing phone, email, address, or notes is PII-sensitive and requires step-up re-auth. Confirm with your password.",
+            "Changing contact details, notes or sales tax needs your password.",
           confirmLabel: "Save changes",
           confirmVariant: "default",
         });
@@ -108,7 +111,7 @@ export function CustomerDatabase() {
     try {
       const method = editing ? 'PUT' : 'POST';
       const body = editing
-        ? { id: editing.id, ...form, ...(actorPassword ? { actorPassword } : {}) }
+        ? { id: editing.id, ...form, ...(taxExempt !== editing.tax_exempt ? { tax_exempt: taxExempt } : {}), ...(actorPassword ? { actorPassword } : {}) }
         : form;
       const res = await fetch('/api/customers', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!res.ok) {
@@ -158,6 +161,12 @@ export function CustomerDatabase() {
               <input type="text" value={form.address} onChange={(e) => update('address', e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-800" /></div>
             <div className="sm:col-span-2"><label className="block text-sm font-medium text-zinc-700 mb-1">Notes</label>
               <textarea value={form.notes} onChange={(e) => update('notes', e.target.value)} rows={2} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-800" /></div>
+            {editing && (
+              <label className="flex items-center gap-3 text-sm font-medium text-zinc-700 sm:col-span-2">
+                <input type="checkbox" checked={taxExempt} onChange={(e) => setTaxExempt(e.target.checked)} className="h-5 w-5" />
+                Tax-exempt: no sales tax on this customer&apos;s sales
+              </label>
+            )}
           </div>
           <div className="flex gap-3 mt-4">
             <button onClick={handleSave} disabled={saving} className="touch-button px-6 py-2.5 rounded-lg bg-teal-700 text-white font-semibold text-sm hover:bg-teal-800 disabled:opacity-40">
@@ -185,7 +194,7 @@ export function CustomerDatabase() {
             <tbody>
               {customers.map((c) => (
                 <tr key={c.id} className={`border-b border-zinc-100 hover:bg-zinc-50/50 ${!c.is_active ? 'opacity-50' : ''}`}>
-                  <td className="px-3 py-2.5"><span className="font-medium text-zinc-900">{c.first_name} {c.last_name}</span></td>
+                  <td className="px-3 py-2.5"><span className="font-medium text-zinc-900">{c.first_name} {c.last_name}</span>{c.tax_exempt && <span className="ml-2 rounded-full bg-teal-100 px-2 py-0.5 text-xs font-bold text-teal-800">Tax-exempt</span>}</td>
                   <td className="px-3 py-2.5 text-zinc-600 text-xs">
                     {c.email && <div>{c.email}</div>}
                     {c.phone && <div>{c.phone}</div>}
