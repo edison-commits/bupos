@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
-import { usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
+import type { CatalogState } from "@/lib/register/catalog-sync";
+import { ITEMS_LOADING, usePOSTerminal, type POSTerminalProps } from "./usePOSTerminal";
 import { OutboxPanel } from "./outbox-panel";
 import { ZDraftPanel } from "./z-draft-panel";
 import { BpButton } from "./bp-button";
@@ -77,7 +78,11 @@ const MAX_TILES = 120;
  * action's refusal message (checkout redirects with ?error=…), surfaced here
  * so a refused commit is visible instead of silently bouncing the page.
  */
-export function SellScreen(props: POSTerminalProps & { commitNotice?: string; practice?: boolean }) {
+export type CatalogStatus = Pick<CatalogState, "complete" | "loaded" | "total" | "failed" | "checkedAt"> & { retry: () => void };
+
+export function SellScreen(props: POSTerminalProps & { commitNotice?: string; practice?: boolean; catalogStatus?: CatalogStatus }) {
+  const { catalogStatus } = props;
+  const itemsLoading = catalogStatus?.complete === false;
   const pos = usePOSTerminal(props);
   const {
     cart,
@@ -344,9 +349,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
 
   // LAY-2: chips exist only for categories the catalog data already carries.
   const categoryChips = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const i of gridItems) if (i.category) seen.set(i.category.id, i.category.name);
-    return Array.from(seen, ([id, name]) => ({ id, name }));
+    const seen = new Map(gridItems.flatMap((i) => (i.category ? [[i.category.id, i.category] as const] : [])));
+    return [...seen.values()].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   }, [gridItems]);
 
   // Each category keeps one color across its chip and its tiles.
@@ -435,6 +439,12 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       refocusScan();
       return;
     }
+    // Half a list can't tell a missing item from one that is still on its way,
+    // and the top tile could be the wrong item.
+    if (itemsLoading) {
+      setError(ITEMS_LOADING);
+      return;
+    }
     // LAY-2 merged entry: no exact match => Enter adds the TOP FILTERED hit
     // through the same tap-to-add path (variant picker semantics included).
     // The query stays so the filter persists / repeat Enter re-adds.
@@ -447,7 +457,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     }
     addFromTile(top);
     setScanNotFound(false);
-  }, [scanText, scanEntries, handleAddItem, filteredItems, addFromTile, refocusScan]);
+  }, [scanText, scanEntries, handleAddItem, filteredItems, addFromTile, refocusScan, itemsLoading, setError]);
 
   const taxExempt = attachedCustomer?.taxExempt === true;
   const taxLabel = taxExempt ? "Tax-exempt" : `Tax ${((location.taxRate ?? 0) * 100).toFixed(2)}%`;
@@ -664,6 +674,20 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                 No match. Check the number, or tap a product below.
               </div>
             )}
+            {catalogStatus && itemsLoading && (
+              <div className="bp-itemsload" role={catalogStatus.failed ? "alert" : "status"} data-testid="items-loading">
+                {catalogStatus.failed ? (
+                  <>
+                    <span>The items could not be loaded. Check the internet connection.</span>
+                    <button type="button" className="bp-btn" onClick={catalogStatus.retry}>Try again</button>
+                  </>
+                ) : catalogStatus.total ? (
+                  `Loading items: ${catalogStatus.loaded.toLocaleString("en-US")} of ${catalogStatus.total.toLocaleString("en-US")}`
+                ) : (
+                  "Loading items"
+                )}
+              </div>
+            )}
             {categoryChips.length > 0 && (
               <div className="bp-chips" role="group" aria-label="Product categories" data-testid="category-chips">
                 <button
@@ -727,7 +751,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
                 Showing {MAX_TILES} of {filteredItems.length.toLocaleString("en-US")} items. Search or pick a category to find the rest.
               </p>
             )}
-            {filteredItems.length === 0 && (
+            {filteredItems.length === 0 && !itemsLoading && (
               <p className="bp-noproducts">No items match. Check the number or clear the search.</p>
             )}
           </div>

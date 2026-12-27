@@ -2,7 +2,7 @@ import 'server-only';
 import { defaultApprovalThresholds } from '@/lib/config/thresholds';
 import { roleDefinitions } from '@/lib/domain/permissions';
 import type { CustomerDisplayBrandingData, LocalStoreData } from '@/lib/persistence/types';
-import type { Organization, Location, ModifierGroup, Modifier, TenderType, Employee, Category, Product, ProductVariant, InventoryLevel, Customer, CustomerPreference, PromoCode, PromoCodeStatus, TransactionTenderPlaceholder, TransactionEventPlaceholder, AuditEventKind, ProductBundle, BundleItem, Stocktake, StocktakeLine } from '@/lib/domain/types';
+import type { Organization, Location, ModifierGroup, Modifier, TenderType, Employee, Category, Product, ProductVariant, InventoryLevel, Customer, CustomerPreference, PromoCode, PromoCodeStatus, TransactionTenderPlaceholder, TransactionEventPlaceholder, AuditEventKind, ProductBundle, BundleItem, RegisterConfiguration, Stocktake, StocktakeLine } from '@/lib/domain/types';
 
 // In-memory cache with stale-while-revalidate to prevent cache stampedes.
 // On expiry, one request refreshes while others continue serving stale data.
@@ -47,7 +47,7 @@ export function _forceInvalidateAllStoreCache(): void {
 
 // ── Row mappers ──────────────────────────────────────────────────────────────
 
-function toOrg(r: Record<string, unknown>): Organization {
+export function toOrg(r: Record<string, unknown>): Organization {
   return { id: r.id as string, name: r.name as string, slug: r.slug as string, legalName: (r.legal_name as string) ?? undefined, timezone: r.timezone as string, currencyCode: r.currency_code as string, phone: (r.phone as string) ?? '', email: (r.email as string) ?? '', website: (r.website as string) ?? '', receiptHeader: (r.receipt_header as string) ?? '', receiptFooter: (r.receipt_footer as string) ?? 'Thank you for shopping with us!', customerDisplayDisplayName: (r.customer_display_display_name as string) ?? '', customerDisplayWelcomeText: (r.customer_display_welcome_text as string) ?? 'Welcome', customerDisplayIdleMessage: (r.customer_display_idle_message as string) ?? 'Ready to checkout', customerDisplayAccentColor: (r.customer_display_accent_color as string) ?? '#14b8a6', isPractice: r.is_practice === true, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 function toLocation(r: Record<string, unknown>): Location {
@@ -101,7 +101,7 @@ function toModifier(r: Record<string, unknown>): Modifier {
 function toEmployee(r: Record<string, unknown>): Employee {
   return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, displayName: r.display_name as string, email: (r.email as string) ?? '', roleKey: r.role_key as Employee['roleKey'], isActive: r.is_active as boolean, locationIds: (r.location_ids as string[]) ?? [], pinHint: (r.pin_hint as string) ?? '', createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
-function toCategory(r: Record<string, unknown>): Category {
+export function toCategory(r: Record<string, unknown>): Category {
   return { id: r.id as string, organizationId: r.organization_id as string, name: r.name as string, slug: r.slug as string, parentCategoryId: (r.parent_category_id as string) ?? undefined, sortOrder: Number(r.sort_order), imageUrl: (r.image_url as string) ?? undefined, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 function toProduct(r: Record<string, unknown>): Product {
@@ -128,17 +128,84 @@ function toInventory(r: Record<string, unknown>): InventoryLevel {
     updatedAt: String(r.updated_at),
   };
 }
-function toCustomer(r: Record<string, unknown>): Customer {
+export function toCustomer(r: Record<string, unknown>): Customer {
   return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, email: (r.email as string) ?? undefined, phone: (r.phone as string) ?? undefined, loyaltyPoints: Number(r.loyalty_points ?? 0), totalSpend: Number(r.total_spend ?? 0), visitCount: Number(r.visit_count ?? 0), storeCreditBalance: Number(r.store_credit_balance ?? 0), taxExempt: r.tax_exempt === true, isActive: r.is_active as boolean, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
-function toCustomerPreference(r: Record<string, unknown>): CustomerPreference {
+export function toCustomerPreference(r: Record<string, unknown>): CustomerPreference {
   return { id: r.id as string, organizationId: r.organization_id as string, customerId: r.customer_id as string, category: r.category as string, sizeLabel: (r.size_label as string) ?? undefined, fitPreference: (r.fit_preference as string) ?? undefined, preferredColors: (r.preferred_colors as string[]) ?? [], preferredBrands: (r.preferred_brands as string[]) ?? [], styleNotes: (r.style_notes as string) ?? undefined, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 
-function parseArray<T>(val: unknown): T[] {
+export function parseArray<T>(val: unknown): T[] {
   if (typeof val === 'string') return JSON.parse(val) as T[];
   if (Array.isArray(val)) return val as T[];
   return [];
+}
+
+export function toPromoCode(r: Record<string, unknown>): PromoCode {
+  return {
+    id: r.id as string, organizationId: r.organization_id as string,
+    code: r.code as string, description: (r.description as string) ?? '',
+    type: r.type as PromoCode['type'], value: Number(r.value),
+    minimumPurchase: Number(r.minimum_purchase ?? 0), maxRedemptions: Number(r.max_redemptions ?? 0),
+    maxRedemptionsPerCustomer: r.max_redemptions_per_customer ? Number(r.max_redemptions_per_customer) : undefined,
+    currentRedemptions: Number(r.current_redemptions ?? 0), status: r.status as PromoCodeStatus,
+    startsAt: String(r.starts_at), expiresAt: r.expires_at ? String(r.expires_at) : undefined,
+    // Present iff type === 'free_item'; enforced by DB CHECK. The store
+    // cache ships the full row so register-side promo lookups can display
+    // the free variant without an extra round-trip.
+    freeVariantId: (r.free_variant_id as string) ?? undefined,
+    createdAt: String(r.created_at), updatedAt: String(r.updated_at),
+  };
+}
+export function attachPreferences(customers: Customer[], customerPreferences: CustomerPreference[]): void {
+  const preferencesByCustomer = new Map<string, CustomerPreference[]>();
+  for (const preference of customerPreferences) {
+    const existing = preferencesByCustomer.get(preference.customerId) ?? [];
+    existing.push(preference);
+    preferencesByCustomer.set(preference.customerId, existing);
+  }
+  for (const customer of customers) {
+    customer.preferences = preferencesByCustomer.get(customer.id) ?? [];
+  }
+}
+export function toBundles(bundleRows: Record<string, unknown>[], itemRows: Record<string, unknown>[]): ProductBundle[] {
+  // Shape bundles + their items. Grouping items once up-front is O(items)
+  // instead of O(bundles × items) from repeated .filter() per bundle.
+  const itemsByBundle = new Map<string, BundleItem[]>();
+  for (const r of itemRows) {
+    const bundleId = r.bundle_id as string;
+    const arr = itemsByBundle.get(bundleId) ?? [];
+    arr.push({
+      id: r.id as string,
+      bundleId,
+      productVariantId: r.product_variant_id as string,
+      quantity: Number(r.quantity),
+    });
+    itemsByBundle.set(bundleId, arr);
+  }
+  return bundleRows.map((r) => ({
+    id: r.id as string,
+    organizationId: r.organization_id as string,
+    name: r.name as string,
+    slug: r.slug as string,
+    description: (r.description as string) ?? undefined,
+    imageUrl: (r.image_url as string) ?? undefined,
+    bundlePrice: Number(r.bundle_price),
+    compareAtPrice: r.compare_at_price != null ? Number(r.compare_at_price) : undefined,
+    isActive: r.is_active as boolean,
+    items: itemsByBundle.get(r.id as string) ?? [],
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+export function registerConfigurationFor(locationId: string): RegisterConfiguration {
+  return {
+    locationId, noReceiptEnabled: true,
+    receiptMode: 'browser-print' as const,
+    supportedTenders: ['cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split'] as TenderType[],
+    approvalThresholds: defaultApprovalThresholds,
+    loyalty: { earnRatePerDollar: 1, redemptionValuePerPoint: 0.01, minimumRedemption: 100 },
+  };
 }
 
 /**
@@ -278,29 +345,8 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
   const inventory = parseArray<Record<string, unknown>>(row.inventory).map(toInventory);
   const customers = parseArray<Record<string, unknown>>(row.customers).map(toCustomer);
   const customerPreferences = customerPreferenceRowsRes.rows.map(toCustomerPreference);
-  const preferencesByCustomer = new Map<string, CustomerPreference[]>();
-  for (const preference of customerPreferences) {
-    const existing = preferencesByCustomer.get(preference.customerId) ?? [];
-    existing.push(preference);
-    preferencesByCustomer.set(preference.customerId, existing);
-  }
-  for (const customer of customers) {
-    customer.preferences = preferencesByCustomer.get(customer.id) ?? [];
-  }
-  const promoCodes = parseArray<Record<string, unknown>>(row.promo_codes).map((r) => ({
-    id: r.id as string, organizationId: r.organization_id as string,
-    code: r.code as string, description: (r.description as string) ?? '',
-    type: r.type as PromoCode['type'], value: Number(r.value),
-    minimumPurchase: Number(r.minimum_purchase ?? 0), maxRedemptions: Number(r.max_redemptions ?? 0),
-    maxRedemptionsPerCustomer: r.max_redemptions_per_customer ? Number(r.max_redemptions_per_customer) : undefined,
-    currentRedemptions: Number(r.current_redemptions ?? 0), status: r.status as PromoCodeStatus,
-    startsAt: String(r.starts_at), expiresAt: r.expires_at ? String(r.expires_at) : undefined,
-    // Present iff type === 'free_item'; enforced by DB CHECK. The store
-    // cache ships the full row so register-side promo lookups can display
-    // the free variant without an extra round-trip.
-    freeVariantId: (r.free_variant_id as string) ?? undefined,
-    createdAt: String(r.created_at), updatedAt: String(r.updated_at),
-  }));
+  attachPreferences(customers, customerPreferences);
+  const promoCodes = parseArray<Record<string, unknown>>(row.promo_codes).map(toPromoCode);
   const modifierGroups = parseArray<Record<string, unknown>>(row.modifier_groups).map(toModifierGroup);
   const modifiers = parseArray<Record<string, unknown>>(row.modifiers).map(toModifier);
   // Strip sensitive credential hashes from the cached store — auth lookups
@@ -364,34 +410,7 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
     createdAt: String(r.created_at),
   }));
 
-  // Shape bundles + their items. Grouping items once up-front is O(items)
-  // instead of O(bundles × items) from repeated .filter() per bundle.
-  const itemsByBundle = new Map<string, BundleItem[]>();
-  for (const r of bundleItemRowsRes.rows as Record<string, unknown>[]) {
-    const bundleId = r.bundle_id as string;
-    const arr = itemsByBundle.get(bundleId) ?? [];
-    arr.push({
-      id: r.id as string,
-      bundleId,
-      productVariantId: r.product_variant_id as string,
-      quantity: Number(r.quantity),
-    });
-    itemsByBundle.set(bundleId, arr);
-  }
-  const bundles: ProductBundle[] = (bundleRowsRes.rows as Record<string, unknown>[]).map((r) => ({
-    id: r.id as string,
-    organizationId: r.organization_id as string,
-    name: r.name as string,
-    slug: r.slug as string,
-    description: (r.description as string) ?? undefined,
-    imageUrl: (r.image_url as string) ?? undefined,
-    bundlePrice: Number(r.bundle_price),
-    compareAtPrice: r.compare_at_price != null ? Number(r.compare_at_price) : undefined,
-    isActive: r.is_active as boolean,
-    items: itemsByBundle.get(r.id as string) ?? [],
-    createdAt: String(r.created_at),
-    updatedAt: String(r.updated_at),
-  }));
+  const bundles = toBundles(bundleRowsRes.rows, bundleItemRowsRes.rows);
 
   const stocktakes: Stocktake[] = stocktakeRowsRes.rows.map((r) => ({
     id: r.id as string,
@@ -424,13 +443,7 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
     organization: org, locations, employees, roles: roleDefinitions,
     categories, modifierGroups, modifiers, products, variants, inventory, customers,
     inventoryAdjustments: [],
-    registerConfiguration: {
-      locationId: locations[0]?.id ?? '', noReceiptEnabled: true,
-      receiptMode: 'browser-print' as const,
-      supportedTenders: ['cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split'] as TenderType[],
-      approvalThresholds: defaultApprovalThresholds,
-      loyalty: { earnRatePerDollar: 1, redemptionValuePerPoint: 0.01, minimumRedemption: 100 },
-    },
+    registerConfiguration: registerConfigurationFor(locations[0]?.id ?? ''),
     shifts, payInOuts, registerSessions,
     transactionTenderPlaceholders, transactionEventPlaceholders, transactionExceptionPlaceholders: [],
     authCredentials, sessions, promoCodes,

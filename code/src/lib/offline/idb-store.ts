@@ -143,10 +143,8 @@ export interface AckedOpRow {
   contribution: import("./z-day").OpContribution;
 }
 export interface CachedCatalog {
-  products: unknown[];
-  variants: unknown[];
   categories: unknown[];
-  inventory: unknown[];
+  /** When the register last had its items confirmed. The items are in catalog-copy.ts. */
   cachedAt: string;
   /** OFF-4: customer read model captured alongside the catalog. */
   customers?: unknown[];

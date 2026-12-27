@@ -15,6 +15,7 @@ import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getAllCartDrafts, getCartDraft, removeCartDraft, saveCartDraft, takeCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
+import type { CatalogState } from "@/lib/register/catalog-sync";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
 import { useRouter } from "next/navigation";
 import { useStorageProbeResult, outboxSubstrateOk } from "./storage-probe";
@@ -113,6 +114,8 @@ export interface POSTerminalProps {
   variants: ProductVariant[];
   categories: Category[];
   inventory: InventoryLevel[];
+  /** Where the items above stand. Left out when the caller has them all. */
+  catalogStatus?: Pick<CatalogState, "complete" | "checkedAt">;
   customers: Customer[];
   bundles: ProductBundle[];
   transactionEvents: TransactionEventPlaceholder[];
@@ -190,6 +193,9 @@ interface ApprovalGrant {
   offline: boolean;
 }
 
+/** Shown when an item is not found while the list is still on its way. */
+export const ITEMS_LOADING = "Items are still loading. Try again in a moment.";
+
 /** The server forgets an approval after ten minutes, so ask again a little sooner. */
 const APPROVAL_LIFE_MS = 9 * 60 * 1000;
 
@@ -198,6 +204,7 @@ export function usePOSTerminal({
   variants,
   categories,
   inventory,
+  catalogStatus,
   customers,
   bundles,
   transactionEvents,
@@ -214,6 +221,8 @@ export function usePOSTerminal({
   receiptFooter,
   customerDisplay,
 }: POSTerminalProps) {
+  const catalogComplete = catalogStatus?.complete ?? true;
+  const catalogCheckedAt = catalogStatus?.checkedAt;
   // Stable device ID for distributed register locking.
   // Prefer the ID stored in the register session (set at login), otherwise
   // read from localStorage or generate a fresh one and persist it.
@@ -519,35 +528,25 @@ export function usePOSTerminal({
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
 
-  // Cache product catalog to IndexedDB for offline use.
-  // Debounced because inventory updates (post-checkout) can fire this many
-  // times per second during busy periods — each write is a full IDB transaction.
+  const itemCount = variants.length;
+  // Save customers and the display text for offline use, and when prices and
+  // stock were last confirmed. The items themselves are saved by catalog-sync.
   useEffect(() => {
-    if (typeof window === "undefined" || !("indexedDB" in window)) return;
+    if (typeof window === "undefined" || !("indexedDB" in window) || !catalogComplete) return;
     const handle = setTimeout(() => {
       // OFF-4: every section is stamped at capture — capturedAt (when) +
       // sourceVersion (which server snapshot: entity count + newest
       // updatedAt; content hash for the config section). The session-open
       // probe and the staleness banner read these; nothing recomputes them.
       const capturedAt = new Date().toISOString();
-      capturedAtRef.current = capturedAt;
+      const itemsAt = catalogCheckedAt ? new Date(catalogCheckedAt).toISOString() : capturedAt;
+      capturedAtRef.current = itemsAt;
       cacheCatalog({
-        products: products as unknown[],
-        variants: variants as unknown[],
         categories: categories as unknown[],
-        inventory: inventory as unknown[],
         customers: customers as unknown[],
         customerDisplay: customerDisplay ?? null,
-        cachedAt: capturedAt,
-        catalogStamp: {
-          capturedAt,
-          sourceVersion: sourceVersionFor([
-            ...(products as { updatedAt?: string }[]),
-            ...(variants as { updatedAt?: string }[]),
-            ...(categories as { updatedAt?: string }[]),
-            ...(inventory as { updatedAt?: string }[]),
-          ]),
-        },
+        cachedAt: itemsAt,
+        catalogStamp: { capturedAt: itemsAt, sourceVersion: `v1;n=${itemCount};max=${itemsAt}` },
         customerStamp: { capturedAt, sourceVersion: sourceVersionFor(customers as { updatedAt?: string }[]) },
         ...(customerDisplay
           ? { customerDisplayStamp: { capturedAt, sourceVersion: sourceVersionOfJson(customerDisplay) } }
@@ -555,7 +554,7 @@ export function usePOSTerminal({
       }).catch(() => { /* indexedDB not available */ });
     }, 2000);
     return () => clearTimeout(handle);
-  }, [products, variants, categories, inventory, customers, customerDisplay]);
+  }, [itemCount, catalogComplete, catalogCheckedAt, categories, customers, customerDisplay]);
 
   // Keep the customer-facing display on the same step as the register. It gets
   // the full cart and works out the totals itself instead of trusting scalars.
@@ -735,7 +734,7 @@ export function usePOSTerminal({
           const matchedProduct = products.find((p) => p.id === matchedVariant.productId);
           if (matchedProduct) handleAddItem(matchedVariant, matchedProduct);
         } else {
-          setError(`No product found for barcode/SKU: ${scanned}`);
+          setError(catalogComplete ? `No product found for barcode/SKU: ${scanned}` : ITEMS_LOADING);
         }
       } else if (e.key.length === 1) {
         buffer += e.key;
@@ -744,7 +743,7 @@ export function usePOSTerminal({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [screen, variants, products, handleAddItem]);
+  }, [screen, variants, products, handleAddItem, catalogComplete]);
 
   const handleUpdateQuantity = useCallback((lineItemId: string, qty: number) => {
     setCart((prev) => {
@@ -940,6 +939,7 @@ export function usePOSTerminal({
     // A free-item code adds that item at $0. Every other code takes money off
     // the whole sale.
     if (promo.type === "free_item") {
+      if (!catalogComplete) return ITEMS_LOADING;
       const variant = variants.find((v) => v.id === promo.freeVariantId);
       const product = variant ? products.find((p) => p.id === variant.productId) : undefined;
       if (!variant || !product) return "This code gives a free item that is no longer sold.";
@@ -969,7 +969,7 @@ export function usePOSTerminal({
     }
     setShowPromoModal(false);
     return null;
-  }, [cart, totals, appliedPromo, isOnline, logEvent, variants, products, maybeAttemptPriceResync]);
+  }, [cart, totals, appliedPromo, isOnline, catalogComplete, logEvent, variants, products, maybeAttemptPriceResync]);
 
   const handlePromoClear = useCallback(() => {
     setCart((prev) => ({
@@ -1099,6 +1099,11 @@ export function usePOSTerminal({
 
   /** Open a parked sale. One already on the screen is parked first. */
   const handleRetrieveParked = useCallback(async (key: string): Promise<boolean> => {
+    // An item that has not loaded yet would be dropped as "no longer sold".
+    if (!catalogComplete) {
+      setError(ITEMS_LOADING);
+      return false;
+    }
     if (cart.items.length > 0 && !(await handleHoldCart())) return false;
     let draft: CartDraft | null = null;
     try {
@@ -1124,7 +1129,7 @@ export function usePOSTerminal({
     setShowHeldCarts(false);
     logEvent("cart_recalled", refreshed.cart.id, { item_count: String(refreshed.cart.items.length) });
     return true;
-  }, [cart.items.length, handleHoldCart, reloadParkedSales, variants, products, bundles, promoCodes, registerSession.id, employee.id, location.taxRate, logEvent]);
+  }, [catalogComplete, cart.items.length, handleHoldCart, reloadParkedSales, variants, products, bundles, promoCodes, registerSession.id, employee.id, location.taxRate, logEvent]);
 
   const handleDiscardParked = useCallback(async (key: string) => {
     try {
