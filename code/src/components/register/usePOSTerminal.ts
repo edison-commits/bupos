@@ -1096,6 +1096,16 @@ export function usePOSTerminal({
     return true;
   }, [cart.items.length, handleHoldCart, reloadParkedSales, variants, products, bundles, promoCodes, registerSession.id, employee.id, location.taxRate, logEvent]);
 
+  const handleDiscardParked = useCallback(async (key: string) => {
+    try {
+      await removeCartDraft(key);
+      logEvent("cart_voided", key.split(":").pop() ?? key, { reason_code: "parked_sale_deleted" });
+    } catch {
+      setError("That parked sale could not be deleted. Try again.");
+    }
+    await reloadParkedSales();
+  }, [reloadParkedSales, logEvent]);
+
   const heldCarts = useMemo<HeldCart[]>(
     () => parkedSales.map((p) => ({
       cart: p.cart,
@@ -1744,6 +1754,7 @@ export function usePOSTerminal({
     clearParkedChanges: () => setParkedNews(null),
     reloadParkedSales,
     handleRetrieveParked,
+    handleDiscardParked,
     handlePriceOverrideRequest,
     handlePriceOverrideConfirm,
     handlePriceOverrideClear,

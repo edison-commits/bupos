@@ -6,29 +6,17 @@ import {
   type DbClient,
   type RegisterPaymentTender,
 } from "./register-payments";
+import { GIFT_CARD_MAX } from "./gift-card-code";
 
 /**
  * Selling a gift card. The money is not a sale and has no tax: the sale happens
  * when the card is spent. The limits match the back office.
  */
 
-export const GIFT_CARD_MAX = 5_000;
 const DAILY_MAX_PER_CASHIER = 25_000;
 const CODE = /^[A-Z0-9-]{4,32}$/;
 
 export const normalizeGiftCardCode = (raw: string) => raw.trim().toUpperCase();
-
-/** Without the pairs that get misread on a slip: 0/O, 1/I/L. */
-const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-/** A 16-character code that can't be guessed, for a store without printed cards. */
-export function newGiftCardCode(): string {
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(64));
-  // Skip the top of the range so every letter is equally likely.
-  const limit = 256 - (256 % CODE_LETTERS.length);
-  const letters = [...bytes].filter((b) => b < limit).slice(0, 16).map((b) => CODE_LETTERS[b % CODE_LETTERS.length]);
-  return letters.join("").replace(/(.{4})(?=.)/g, "$1-");
-}
 
 export interface SellGiftCardInput {
   organizationId: string;

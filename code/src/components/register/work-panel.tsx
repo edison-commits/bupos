@@ -15,7 +15,15 @@ import type { ProductGridItem } from "./product-grid";
 export type WorkView =
   | { id: "items" }
   | { id: "size"; item: ProductGridItem }
-  | { id: "customer" };
+  | { id: "customer" }
+  | { id: "price"; lineId: string }
+  | { id: "promo" }
+  | { id: "discount" }
+  | { id: "bundles" }
+  | { id: "parked" }
+  | { id: "layaway" }
+  | { id: "layaways" }
+  | { id: "gift-card" };
 
 /** Frame for every work view except the item tiles: a way back, a title, the content. */
 export function WorkPanel({

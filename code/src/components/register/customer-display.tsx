@@ -5,6 +5,7 @@ import type { Cart, CartTotals } from "@/lib/cart/types";
 import { CustomerSignupQr } from "./customer-signup-qr";
 import "./customer-display.css";
 import "./practice.css";
+import { lineDiscountAmount } from "@/lib/cart/cart";
 import { formatCurrency } from "@/lib/format";
 
 export interface CustomerDisplayBranding {
@@ -208,7 +209,7 @@ function ActiveCartScreen({
                 )}
                 {item.lineDiscount && (
                   <div className="text-sm mt-1" style={{ color: "var(--cd-discount)" }}>
-                    -{formatCurr(item.lineDiscount.value)}
+                    -{formatCurr(lineDiscountAmount(item))}
                   </div>
                 )}
               </div>

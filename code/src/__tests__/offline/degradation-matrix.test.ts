@@ -47,6 +47,10 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "session_close",
   "backoffice_edits",
   "dead_letter_resolution",
+  "promo_code",
+  "layaway",
+  "gift_card_sale",
+  "balance_tender",
 ];
 
 const src = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
@@ -83,7 +87,7 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
 
   it("the canonical surfaces carry the ADR-0003 modes", () => {
     // oplog: works fully offline via the typed queue
-    for (const s of ["sale", "no_sale", "cart_void_unsent", "return", "approval_consume", "manager_override", "z_close"] as const) {
+    for (const s of ["sale", "no_sale", "cart_void_unsent", "return", "approval_consume", "manager_override", "z_close", "promo_code"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("oplog");
     }
     // device-local, no server round trip, no queue
@@ -95,7 +99,7 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
       expect(DEGRADATION_MATRIX[s].mode).toBe("degraded_readonly");
     }
     // hard-blocked with operator reason
-    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits"] as const) {
+    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits", "layaway", "gift_card_sale", "balance_tender"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("hard_blocked");
     }
   });
