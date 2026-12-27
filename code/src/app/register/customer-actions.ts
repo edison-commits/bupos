@@ -251,11 +251,13 @@ export async function customerHistoryAction(customerId: string): Promise<Custome
         createdAt: new Date(r.created_at as string).toISOString(),
         total: Number(r.grand_total),
         status: r.status as string,
-        // As sold: the saved cart keeps the names from that day.
-        items: (r.items as Pick<CartLineItem, "productName" | "variantName" | "quantity">[]).map((i) => ({
-          name: i.variantName.startsWith(i.productName) ? i.variantName : `${i.productName}, ${i.variantName}`,
-          quantity: i.quantity,
-        })),
+        // As sold: the saved cart keeps the names from that day. A sale saved in
+        // some older shape still shows its date and total.
+        items: (r.items as Partial<CartLineItem>[]).flatMap(({ productName, variantName = "", quantity = 1 }) =>
+          productName
+            ? [{ name: variantName.startsWith(productName) ? variantName : [productName, variantName].filter(Boolean).join(", "), quantity }]
+            : [],
+        ),
       })),
       sizes: (sizes.rows as Record<string, unknown>[]).map((r) => ({
         category: r.category as string,
