@@ -35,7 +35,7 @@ describe("R48 audit fixes", () => {
       const src = read("src/components/admin/admin-console.tsx");
       expect(src).toMatch(/import \{ SubmitGuardForm \} from ['"]@\/components\/shared\/submit-guard-form['"]/);
     });
-    it("13 admin-console forms converted from <form> to <SubmitGuardForm>", () => {
+    it("every admin-console form that changes something has a submit guard", () => {
       const src = read("src/components/admin/admin-console.tsx");
       // R51: three of the original `<SubmitGuardForm>` sites
       // (createEmployee / toggleEmployee / editVariant) were migrated
@@ -47,7 +47,12 @@ describe("R48 audit fixes", () => {
       const guardClose = (src.match(/<\/SubmitGuardForm>/g) ?? []).length;
       const pwOpen = (src.match(/<PasswordGatedForm[\s>]/g) ?? []).length;
       const pwClose = (src.match(/<\/PasswordGatedForm>/g) ?? []).length;
-      expect(guardOpen + pwOpen).toBeGreaterThanOrEqual(12);
+      // The catalog and inventory panels, and their forms, are gone. What is
+      // left: store info, receipt text, location, and two employee forms.
+      expect(guardOpen + pwOpen).toBe(5);
+      // The only plain form is sign out.
+      expect(src.match(/^\s*<form /gm)).toHaveLength(1);
+      expect(src).toMatch(/<form action=\{adminLogoutAction\}/);
       expect(guardClose).toBe(guardOpen);
       expect(pwClose).toBe(pwOpen);
     });

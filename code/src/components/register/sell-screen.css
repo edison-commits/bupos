@@ -284,10 +284,22 @@ body:has(.bp-register-scope .bp-root) [data-sonner-toaster][data-y-position="bot
   color: var(--sell-ink-soft);
 }
 
+.bp-itemsload {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--sell-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .bp-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* A store with hundreds of departments still shows its items. The cut-off
+     fourth row says there are more. */
+  max-height: 172px;
+  overflow-y: auto;
 }
 
 .bp-chip {

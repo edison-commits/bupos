@@ -66,12 +66,11 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
     const productType: string = '';
     const brand: string = '';
     const stockFilter = searchParams.get('stock') || 'all';
-    // Opt-in pagination + sorting, applied AFTER the JS-side stock filter
-    // below (so they compose). Absent `page`, the legacy full list returns.
+    // Opt-in pagination + sorting. Absent `page`, the legacy full list returns.
     const page = Math.max(0, parseInt(searchParams.get('page') ?? '0', 10) || 0); // 0 = not requested
     const pageSize = Math.min(200, Math.max(10, parseInt(searchParams.get('pageSize') ?? '50', 10) || 50));
     const sortKey = searchParams.get('sort') === 'stock' ? 'stock' : 'name';
-    const sortDir = searchParams.get('dir') === 'desc' ? -1 : 1;
+    const sortDir = searchParams.get('dir') === 'desc' ? 'DESC' : 'ASC';
 
     // R27-C7: explicit organization_id filter prepended to the conditions
     // list. $1 is locationId, $2 is orgId, filter placeholders start at $3.
@@ -103,6 +102,16 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
     }
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    // Which sizes to list. The summary counts below ignore this filter.
+    const stockClause = stockFilter === 'low' ? 'AND i.on_hand BETWEEN 1 AND 5'
+      : stockFilter === 'out' ? 'AND pv.id IS NOT NULL AND COALESCE(i.on_hand, 0) <= 0'
+      : '';
+    const fromClause = `
+        FROM products p
+        LEFT JOIN product_variants pv ON p.id = pv.product_id AND pv.organization_id = $2
+        LEFT JOIN inventory_levels i ON pv.id = i.product_variant_id
+          AND i.organization_id = $2
+          AND i.location_id = $1`;
 
     // Run all 5 reads on ONE shared Neon client instead of 5 parallel
     // orgQuery() calls. Each orgQuery opens a fresh one-shot Pool on
@@ -115,7 +124,27 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
     // queries run in milliseconds on the hot client).
     const sharedClient = await orgTx(orgId);
     let productsResult, categoriesResult, typesResult, brandsResult, summaryResult;
+    let productIds: string[];
+    let total: number;
     try {
+      // Pick this page's products first. The next query returns a row per
+      // size, so a LIMIT there would cut a product in half.
+      // check-pool-org-filter: scoped-by-conditions-p-organization-id-param-2
+      const pageResult = await sharedClient.query(
+        `
+        SELECT p.id, count(*) OVER () AS total
+        ${fromClause}
+        ${whereClause} ${stockClause}
+        GROUP BY p.id
+        ORDER BY ${sortKey === 'stock' ? 'COALESCE(SUM(i.on_hand), 0)' : 'p.name'} ${sortDir}, p.name, p.id
+        LIMIT $${params.length + 3} OFFSET $${params.length + 4}
+        `,
+        [locationId, orgId, ...params, page > 0 ? pageSize : null, page > 0 ? (page - 1) * pageSize : 0]
+      );
+      productIds = pageResult.rows.map((r: { id: string }) => r.id);
+      total = Number(pageResult.rows[0]?.total ?? 0);
+
+      // check-pool-org-filter: scoped-by-conditions-p-organization-id-param-2
       productsResult = await sharedClient.query(
         `
         SELECT
@@ -132,15 +161,11 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
           pv.price,
           pv.cost,
           COALESCE(i.on_hand, 0) as quantity
-        FROM products p
-        LEFT JOIN product_variants pv ON p.id = pv.product_id AND pv.organization_id = $2
-        LEFT JOIN inventory_levels i ON pv.id = i.product_variant_id
-          AND i.organization_id = $2
-          AND i.location_id = $1
-        ${whereClause}
-        ORDER BY p.name, pv.sku
+        ${fromClause}
+        ${whereClause} ${stockClause} AND p.id = ANY($${params.length + 3}::uuid[])
+        ORDER BY pv.sku
         `,
-        [locationId, orgId, ...params]
+        [locationId, orgId, ...params, productIds]
       );
 
       categoriesResult = await sharedClient.query(
@@ -175,11 +200,7 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
           COUNT(DISTINCT pv.id) as total_variants,
           COUNT(DISTINCT CASE WHEN COALESCE(i.on_hand, 0) <= 5 AND COALESCE(i.on_hand, 0) > 0 THEN pv.id END) as low_stock_count,
           COUNT(DISTINCT CASE WHEN COALESCE(i.on_hand, 0) <= 0 THEN pv.id END) as out_of_stock_count
-        FROM products p
-        LEFT JOIN product_variants pv ON p.id = pv.product_id AND pv.organization_id = $2
-        LEFT JOIN inventory_levels i ON pv.id = i.product_variant_id
-          AND i.organization_id = $2
-          AND i.location_id = $1
+        ${fromClause}
         ${whereClause}
         `,
         [locationId, orgId, ...params]
@@ -242,48 +263,17 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
       }
     }
 
-    // Apply stock filter
-    let filteredProducts = Array.from(productsMap.values());
-
-    if (stockFilter === 'low') {
-      filteredProducts = filteredProducts
-        .map((p) => ({
-          ...p,
-          variants: p.variants.filter((v) => v.quantity <= 5 && v.quantity > 0),
-        }))
-        .filter((p) => p.variants.length > 0);
-    } else if (stockFilter === 'out') {
-      filteredProducts = filteredProducts
-        .map((p) => ({
-          ...p,
-          variants: p.variants.filter((v) => v.quantity <= 0),
-        }))
-        .filter((p) => p.variants.length > 0);
-    }
-
-    // Sort (name asc default; stock = total on-hand across variants), then
-    // slice the requested page. SQL already ordered by name, so the name
-    // sort only matters for `desc`.
-    if (sortKey === 'stock') {
-      const totalQty = (p: ProcessedProduct) => p.variants.reduce((s, v) => s + v.quantity, 0);
-      filteredProducts.sort((a, b) => (totalQty(a) - totalQty(b)) * sortDir || a.name.localeCompare(b.name));
-    } else if (sortDir === -1) {
-      filteredProducts.reverse();
-    }
-
-    let pagination: { page: number; pageSize: number; total: number; totalPages: number } | null = null;
-    if (page > 0) {
-      const total = filteredProducts.length;
-      pagination = { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
-      filteredProducts = filteredProducts.slice((page - 1) * pageSize, page * pageSize);
-    }
+    const products = productIds.flatMap((id) => productsMap.get(id) ?? []);
+    const pagination = page > 0
+      ? { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) }
+      : null;
 
     const summary = summaryResult.rows[0] as SummaryRow;
     const types = typesResult.rows.map((r: Record<string, string>) => r.value).filter(Boolean);
     const brands = brandsResult.rows.map((r: Record<string, string>) => r.value).filter(Boolean);
 
     const response = {
-      products: filteredProducts,
+      products,
       categories: categoriesResult.rows,
       types,
       brands,

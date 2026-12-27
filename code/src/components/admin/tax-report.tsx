@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { LocalStoreData } from '@/lib/persistence/types';
+import { StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
 
@@ -74,7 +74,7 @@ interface TaxSummary {
   taxRate: number;
 }
 
-export function TaxReport({ store }: { store: LocalStoreData }) {
+export function TaxReport({ store }: { store: StoreOverview }) {
   const currentYear = getCurrentYear();
   const [periodType, setPeriodType] = useState<PeriodType>('monthly');
   const [selectedMonthOption, setSelectedMonthOption] = useState<string>('Jan 2026');

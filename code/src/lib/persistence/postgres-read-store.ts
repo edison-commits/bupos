@@ -1,16 +1,16 @@
 import 'server-only';
 import { defaultApprovalThresholds } from '@/lib/config/thresholds';
 import { roleDefinitions } from '@/lib/domain/permissions';
-import type { CustomerDisplayBrandingData, LocalStoreData } from '@/lib/persistence/types';
-import type { Organization, Location, ModifierGroup, Modifier, TenderType, Employee, Category, Product, ProductVariant, InventoryLevel, Customer, CustomerPreference, PromoCode, PromoCodeStatus, TransactionTenderPlaceholder, TransactionEventPlaceholder, AuditEventKind, ProductBundle, BundleItem, Stocktake, StocktakeLine } from '@/lib/domain/types';
+import { STOCK_ALERT_LIMIT, type CustomerDisplayBrandingData, type LocationStock, type StockAlert, type StoreOverview } from '@/lib/persistence/types';
+import type { Organization, Location, ModifierGroup, Modifier, TenderType, Employee, Category, Customer, CustomerPreference, PromoCode, PromoCodeStatus, TransactionTenderPlaceholder, TransactionEventPlaceholder, AuditEventKind, ProductBundle, BundleItem, RegisterConfiguration } from '@/lib/domain/types';
 
 // In-memory cache with stale-while-revalidate to prevent cache stampedes.
 // On expiry, one request refreshes while others continue serving stale data.
 const STORE_CACHE_TTL_MS = 30_000;
-const _storeCache = new Map<string, { data: LocalStoreData; expiresAt: number }>();
-const _inflight = new Map<string, Promise<LocalStoreData>>(); // prevents stampede
+const _storeCache = new Map<string, { data: StoreOverview; expiresAt: number }>();
+const _inflight = new Map<string, Promise<StoreOverview>>(); // prevents stampede
 
-function _getCachedStore(orgId: string): LocalStoreData | null {
+function _getCachedStore(orgId: string): StoreOverview | null {
   const cached = _storeCache.get(orgId);
   if (!cached) return null;
   // Return stale data even if expired — the caller will trigger a background refresh
@@ -24,7 +24,7 @@ function _isCacheExpired(orgId: string): boolean {
 
 // R32-D2: `orgId` is now REQUIRED. The prior optional+no-arg path
 // cleared every tenant's cache on every call — a login in org A then
-// re-fetched the `get_full_store` RPC for every OTHER active tenant
+// re-read the whole overview for every OTHER active tenant
 // on their next request (cache-stampede amplifier). Also let a
 // compromised actor within org A evict caches for org B. Callers
 // that truly need to nuke everything (e.g., a catalog-schema
@@ -47,7 +47,7 @@ export function _forceInvalidateAllStoreCache(): void {
 
 // ── Row mappers ──────────────────────────────────────────────────────────────
 
-function toOrg(r: Record<string, unknown>): Organization {
+export function toOrg(r: Record<string, unknown>): Organization {
   return { id: r.id as string, name: r.name as string, slug: r.slug as string, legalName: (r.legal_name as string) ?? undefined, timezone: r.timezone as string, currencyCode: r.currency_code as string, phone: (r.phone as string) ?? '', email: (r.email as string) ?? '', website: (r.website as string) ?? '', receiptHeader: (r.receipt_header as string) ?? '', receiptFooter: (r.receipt_footer as string) ?? 'Thank you for shopping with us!', customerDisplayDisplayName: (r.customer_display_display_name as string) ?? '', customerDisplayWelcomeText: (r.customer_display_welcome_text as string) ?? 'Welcome', customerDisplayIdleMessage: (r.customer_display_idle_message as string) ?? 'Ready to checkout', customerDisplayAccentColor: (r.customer_display_accent_color as string) ?? '#14b8a6', isPractice: r.is_practice === true, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 function toLocation(r: Record<string, unknown>): Location {
@@ -101,52 +101,104 @@ function toModifier(r: Record<string, unknown>): Modifier {
 function toEmployee(r: Record<string, unknown>): Employee {
   return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, displayName: r.display_name as string, email: (r.email as string) ?? '', roleKey: r.role_key as Employee['roleKey'], isActive: r.is_active as boolean, locationIds: (r.location_ids as string[]) ?? [], pinHint: (r.pin_hint as string) ?? '', createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
-function toCategory(r: Record<string, unknown>): Category {
+export function toCategory(r: Record<string, unknown>): Category {
   return { id: r.id as string, organizationId: r.organization_id as string, name: r.name as string, slug: r.slug as string, parentCategoryId: (r.parent_category_id as string) ?? undefined, sortOrder: Number(r.sort_order), imageUrl: (r.image_url as string) ?? undefined, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
-function toProduct(r: Record<string, unknown>): Product {
-  return { id: r.id as string, organizationId: r.organization_id as string, categoryId: r.category_id as string, name: r.name as string, slug: r.slug as string, description: (r.description as string) ?? '', imageUrl: (r.image_url as string) ?? '', isActive: r.is_active as boolean, isTouchFavorite: r.is_touch_favorite as boolean, defaultVariantId: (r.default_variant_id as string) ?? undefined, modifierGroupIds: (r.modifier_group_ids as string[]) ?? [], createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
+function toLocationStock(r: Record<string, unknown>): LocationStock {
+  return { locationId: r.location_id as string, lowStock: Number(r.low_stock), outOfStock: Number(r.out_of_stock), atOrBelowReorder: Number(r.at_or_below_reorder), lowAfterReserved: Number(r.low_after_reserved), retailValue: Number(r.retail_value), costValue: Number(r.cost_value) };
 }
-function toVariant(r: Record<string, unknown>): ProductVariant {
-  return { id: r.id as string, organizationId: r.organization_id as string, productId: r.product_id as string, sku: (r.sku as string) ?? '', barcode: (r.barcode as string) ?? '', name: r.name as string, sizeLabel: (r.size_label as string) ?? '', waist: (r.waist as string) ?? undefined, inseam: (r.inseam as string) ?? undefined, fit: (r.fit as string) ?? undefined, colorLabel: (r.color_label as string) ?? '', price: Number(r.price), compareAtPrice: r.compare_at_price != null ? Number(r.compare_at_price) : undefined, cost: r.cost != null ? Number(r.cost) : undefined, isActive: r.is_active as boolean, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
+function toStockAlert(r: Record<string, unknown>): StockAlert {
+  const onHand = Number(r.on_hand);
+  return { inventoryLevelId: r.id as string, productName: r.product_name as string, variantName: r.variant_name as string, alertType: onHand <= 0 ? 'out_of_stock' : 'below_reorder', onHand, reorderPoint: Number(r.reorder_point) };
 }
-function toInventory(r: Record<string, unknown>): InventoryLevel {
-  // Column names per inventory_levels schema: product_variant_id (not variant_id),
-  // on_hand (not quantity_on_hand), reserved (not quantity_reserved). The old
-  // mapper used legacy names and silently produced undefined productVariantId
-  // on every row — which made every POS tile render "Out" of stock because
-  // the inventory-by-variant lookup in usePOSTerminal returned nothing.
-  return {
-    id: r.id as string,
-    organizationId: r.organization_id as string,
-    locationId: r.location_id as string,
-    productVariantId: (r.product_variant_id ?? r.variant_id) as string,
-    onHand: Number(r.on_hand ?? r.quantity_on_hand ?? 0),
-    reserved: Number(r.reserved ?? r.quantity_reserved ?? 0),
-    reorderPoint: Number(r.reorder_point ?? 0),
-    createdAt: String(r.created_at),
-    updatedAt: String(r.updated_at),
-  };
-}
-function toCustomer(r: Record<string, unknown>): Customer {
+export function toCustomer(r: Record<string, unknown>): Customer {
   return { id: r.id as string, organizationId: r.organization_id as string, firstName: r.first_name as string, lastName: r.last_name as string, email: (r.email as string) ?? undefined, phone: (r.phone as string) ?? undefined, loyaltyPoints: Number(r.loyalty_points ?? 0), totalSpend: Number(r.total_spend ?? 0), visitCount: Number(r.visit_count ?? 0), storeCreditBalance: Number(r.store_credit_balance ?? 0), taxExempt: r.tax_exempt === true, isActive: r.is_active as boolean, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
-function toCustomerPreference(r: Record<string, unknown>): CustomerPreference {
+export function toCustomerPreference(r: Record<string, unknown>): CustomerPreference {
   return { id: r.id as string, organizationId: r.organization_id as string, customerId: r.customer_id as string, category: r.category as string, sizeLabel: (r.size_label as string) ?? undefined, fitPreference: (r.fit_preference as string) ?? undefined, preferredColors: (r.preferred_colors as string[]) ?? [], preferredBrands: (r.preferred_brands as string[]) ?? [], styleNotes: (r.style_notes as string) ?? undefined, createdAt: String(r.created_at), updatedAt: String(r.updated_at) };
 }
 
-function parseArray<T>(val: unknown): T[] {
+export function parseArray<T>(val: unknown): T[] {
   if (typeof val === 'string') return JSON.parse(val) as T[];
   if (Array.isArray(val)) return val as T[];
   return [];
 }
 
+export function toPromoCode(r: Record<string, unknown>): PromoCode {
+  return {
+    id: r.id as string, organizationId: r.organization_id as string,
+    code: r.code as string, description: (r.description as string) ?? '',
+    type: r.type as PromoCode['type'], value: Number(r.value),
+    minimumPurchase: Number(r.minimum_purchase ?? 0), maxRedemptions: Number(r.max_redemptions ?? 0),
+    maxRedemptionsPerCustomer: r.max_redemptions_per_customer ? Number(r.max_redemptions_per_customer) : undefined,
+    currentRedemptions: Number(r.current_redemptions ?? 0), status: r.status as PromoCodeStatus,
+    startsAt: String(r.starts_at), expiresAt: r.expires_at ? String(r.expires_at) : undefined,
+    // Present iff type === 'free_item'; enforced by DB CHECK. The store
+    // cache ships the full row so register-side promo lookups can display
+    // the free variant without an extra round-trip.
+    freeVariantId: (r.free_variant_id as string) ?? undefined,
+    createdAt: String(r.created_at), updatedAt: String(r.updated_at),
+  };
+}
+export function attachPreferences(customers: Customer[], customerPreferences: CustomerPreference[]): void {
+  const preferencesByCustomer = new Map<string, CustomerPreference[]>();
+  for (const preference of customerPreferences) {
+    const existing = preferencesByCustomer.get(preference.customerId) ?? [];
+    existing.push(preference);
+    preferencesByCustomer.set(preference.customerId, existing);
+  }
+  for (const customer of customers) {
+    customer.preferences = preferencesByCustomer.get(customer.id) ?? [];
+  }
+}
+export function toBundles(bundleRows: Record<string, unknown>[], itemRows: Record<string, unknown>[]): ProductBundle[] {
+  // Shape bundles + their items. Grouping items once up-front is O(items)
+  // instead of O(bundles × items) from repeated .filter() per bundle.
+  const itemsByBundle = new Map<string, BundleItem[]>();
+  for (const r of itemRows) {
+    const bundleId = r.bundle_id as string;
+    const arr = itemsByBundle.get(bundleId) ?? [];
+    arr.push({
+      id: r.id as string,
+      bundleId,
+      productVariantId: r.product_variant_id as string,
+      quantity: Number(r.quantity),
+    });
+    itemsByBundle.set(bundleId, arr);
+  }
+  return bundleRows.map((r) => ({
+    id: r.id as string,
+    organizationId: r.organization_id as string,
+    name: r.name as string,
+    slug: r.slug as string,
+    description: (r.description as string) ?? undefined,
+    imageUrl: (r.image_url as string) ?? undefined,
+    bundlePrice: Number(r.bundle_price),
+    compareAtPrice: r.compare_at_price != null ? Number(r.compare_at_price) : undefined,
+    isActive: r.is_active as boolean,
+    items: itemsByBundle.get(r.id as string) ?? [],
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+export function registerConfigurationFor(locationId: string): RegisterConfiguration {
+  return {
+    locationId, noReceiptEnabled: true,
+    receiptMode: 'browser-print' as const,
+    supportedTenders: ['cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split'] as TenderType[],
+    approvalThresholds: defaultApprovalThresholds,
+    loyalty: { earnRatePerDollar: 1, redemptionValuePerPoint: 0.01, minimumRedemption: 100 },
+  };
+}
+
 /**
- * Build full LocalStoreData using Supabase RPC (single HTTP request).
- * Uses SECURITY DEFINER function that bypasses RLS.
- * No WebSocket connections — works perfectly on Cloudflare Workers.
+ * Everything the back office pages share, without the items themselves.
+ *
+ * Loading every product, size and stock count here made the back office home
+ * page impossible to open for a store with tens of thousands of items, so the
+ * database adds up the stock and only the totals are read.
  */
-export async function readStoreFromPg(orgId?: string): Promise<LocalStoreData> {
+export async function readStoreFromPg(orgId?: string): Promise<StoreOverview> {
   if (!orgId) throw new Error("readStoreFromPg requires explicit orgId");
 
   // Stale-while-revalidate: serve stale data while one request refreshes
@@ -182,32 +234,77 @@ export async function readStoreFromPg(orgId?: string): Promise<LocalStoreData> {
   }
 }
 
-async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
-  // Direct DB pool — previously went through Supabase REST with the service
-  // role key. Round 24 showed that relying on that key (or falling back to
-  // anon) while the RPC has PUBLIC EXECUTE was a reachability bug. The
-  // postgres role via DATABASE_URL has an explicit EXECUTE grant, so this
-  // route is unaffected by the REVOKE that closed the anon path.
-  // R25-perf-6: prior shape fired 3 concurrent `orgQuery`/`pool.query`
-  // calls on remote, each opening a fresh Neon WebSocket pool. On a
-  // cold isolate's first store-cache miss, that's 3× ~50-150ms
-  // handshakes ≈ 150-450ms. Consolidate onto a single `orgTx` client
-  // so we pay one handshake. Same three reads, now serial on one
-  // connection — total cost bounded by slowest query, not 3×handshake.
+async function _doFetchStore(orgId: string): Promise<StoreOverview> {
+  // One client for all the reads: each separate orgQuery opens its own Neon
+  // connection, and on a cold start that costs 50 to 150 ms apiece.
   const { orgTx } = await import("@/lib/supabase-rest");
   const client = await orgTx(orgId);
   let rows: Array<{ result?: Record<string, unknown> | null }>;
+  let stockRes: { rows: Record<string, unknown>[] };
+  let stockAlertRes: { rows: Record<string, unknown>[] };
   let bundleRowsRes: { rows: Record<string, unknown>[] };
   let bundleItemRowsRes: { rows: Record<string, unknown>[] };
-  let stocktakeRowsRes: { rows: Record<string, unknown>[] };
-  let stocktakeLineRowsRes: { rows: Record<string, unknown>[] };
   let customerPreferenceRowsRes: { rows: Record<string, unknown>[] };
   try {
     const storeRes = await client.query<{ result: Record<string, unknown> | null }>(
-      `SELECT get_full_store($1::uuid) AS result`,
+      `SELECT json_build_object(
+         'org', (SELECT row_to_json(o) FROM organizations o WHERE o.id = $1),
+         'locations', (SELECT json_agg(l.*) FROM locations l WHERE l.organization_id = $1 AND l.is_active = true),
+         'employees', (SELECT json_agg(e.*) FROM employees e WHERE e.organization_id = $1),
+         'categories', (SELECT json_agg(c.*) FROM categories c WHERE c.organization_id = $1),
+         'customers', (SELECT json_agg(cu.*) FROM customers cu WHERE cu.organization_id = $1),
+         'promo_codes', (SELECT json_agg(pc.*) FROM promo_codes pc WHERE pc.organization_id = $1),
+         'modifier_groups', (SELECT json_agg(mg.*) FROM modifier_groups mg WHERE mg.organization_id = $1),
+         'modifiers', (SELECT json_agg(m.*) FROM modifiers m WHERE m.organization_id = $1),
+         -- Only these columns: the password and PIN hashes stay in the database.
+         'auth_credentials', (SELECT json_agg(json_build_object(
+                                'employee_id', ac.employee_id, 'email', ac.email,
+                                'password_last_rotated_at', ac.password_last_rotated_at,
+                                'pin_last_rotated_at', ac.pin_last_rotated_at))
+                                FROM auth_credentials ac JOIN employees e ON e.id = ac.employee_id
+                               WHERE e.organization_id = $1),
+         'sessions', (SELECT json_agg(s.*) FROM (
+                        SELECT * FROM sessions WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 20) s),
+         'shifts', (SELECT json_agg(sf.*) FROM (
+                      SELECT sh.* FROM shifts sh JOIN locations l ON l.id = sh.location_id
+                       WHERE l.organization_id = $1 ORDER BY sh.opened_at DESC LIMIT 20) sf),
+         'register_sessions', (SELECT json_agg(rs.*) FROM (
+                                 SELECT * FROM register_sessions WHERE organization_id = $1 ORDER BY started_at DESC LIMIT 20) rs),
+         'pay_in_outs', (SELECT json_agg(pio.*) FROM (
+                           SELECT * FROM pay_in_outs WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50) pio),
+         'transaction_tenders', (SELECT json_agg(tt.*) FROM transaction_tenders tt JOIN transactions t ON t.id = tt.transaction_id
+                                  WHERE t.organization_id = $1 AND tt.created_at >= now() - interval '7 days'),
+         'transaction_events', (SELECT json_agg(te.*) FROM transaction_events te JOIN transactions t ON t.id = te.transaction_id
+                                 WHERE t.organization_id = $1 AND te.created_at >= now() - interval '7 days')
+       ) AS result`,
       [orgId],
     );
     rows = storeRes.rows;
+    stockRes = await client.query<Record<string, unknown>>(
+      `SELECT il.location_id,
+              count(*) FILTER (WHERE il.on_hand > 0 AND il.on_hand <= il.reorder_point) AS low_stock,
+              count(*) FILTER (WHERE il.on_hand <= 0) AS out_of_stock,
+              count(*) FILTER (WHERE il.on_hand <= il.reorder_point) AS at_or_below_reorder,
+              count(*) FILTER (WHERE il.on_hand - il.reserved <= il.reorder_point) AS low_after_reserved,
+              coalesce(sum((il.on_hand - il.reserved) * v.price), 0) AS retail_value,
+              coalesce(sum((il.on_hand - il.reserved) * v.cost), 0) AS cost_value
+         FROM inventory_levels il
+         JOIN product_variants v ON v.id = il.product_variant_id AND v.organization_id = $1
+        WHERE il.organization_id = $1
+        GROUP BY il.location_id`,
+      [orgId],
+    );
+    // Items with a reorder point come first: someone chose to watch those.
+    stockAlertRes = await client.query<Record<string, unknown>>(
+      `SELECT il.id, p.name AS product_name, v.name AS variant_name, il.on_hand, il.reorder_point
+         FROM inventory_levels il
+         JOIN product_variants v ON v.id = il.product_variant_id AND v.organization_id = $1
+         JOIN products p ON p.id = v.product_id AND p.organization_id = $1
+        WHERE il.organization_id = $1 AND (il.on_hand <= 0 OR il.on_hand < il.reorder_point)
+        ORDER BY (il.reorder_point > 0) DESC, il.on_hand, p.name, il.id
+        LIMIT ${STOCK_ALERT_LIMIT}`,
+      [orgId],
+    );
     // R26-F2: explicit organization_id filters. Prior shape relied on
     // RLS policies to scope rows, but prod's `postgres` role has
     // `rolbypassrls = true` — FORCE RLS does NOT override role-level
@@ -229,25 +326,6 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
          JOIN product_bundles pb ON pb.id = bi.bundle_id
         WHERE pb.organization_id = $1
         ORDER BY bi.created_at ASC`,
-      [orgId],
-    );
-    stocktakeRowsRes = await client.query<Record<string, unknown>>(
-      `SELECT id, organization_id, location_id, initiated_by, status, count_type,
-              category_filter, notes, accepted_by, accepted_at, created_at, updated_at
-       FROM stocktakes
-       WHERE organization_id = $1
-       ORDER BY created_at DESC
-       LIMIT 100`,
-      [orgId],
-    );
-    stocktakeLineRowsRes = await client.query<Record<string, unknown>>(
-      `SELECT sl.id, sl.stocktake_id, sl.product_variant_id, sl.expected_qty,
-              sl.counted_qty, sl.variance, sl.variance_reason, sl.counted_by,
-              sl.counted_at, sl.created_at
-       FROM stocktake_lines sl
-       JOIN stocktakes st ON st.id = sl.stocktake_id
-       WHERE st.organization_id = $1
-       ORDER BY sl.created_at ASC`,
       [orgId],
     );
     customerPreferenceRowsRes = await client.query<Record<string, unknown>>(
@@ -273,34 +351,10 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
   const locations = parseArray<Record<string, unknown>>(row.locations).map(toLocation);
   const employees = parseArray<Record<string, unknown>>(row.employees).map(toEmployee);
   const categories = parseArray<Record<string, unknown>>(row.categories).map(toCategory);
-  const products = parseArray<Record<string, unknown>>(row.products).map(toProduct);
-  const variants = parseArray<Record<string, unknown>>(row.variants).map(toVariant);
-  const inventory = parseArray<Record<string, unknown>>(row.inventory).map(toInventory);
   const customers = parseArray<Record<string, unknown>>(row.customers).map(toCustomer);
   const customerPreferences = customerPreferenceRowsRes.rows.map(toCustomerPreference);
-  const preferencesByCustomer = new Map<string, CustomerPreference[]>();
-  for (const preference of customerPreferences) {
-    const existing = preferencesByCustomer.get(preference.customerId) ?? [];
-    existing.push(preference);
-    preferencesByCustomer.set(preference.customerId, existing);
-  }
-  for (const customer of customers) {
-    customer.preferences = preferencesByCustomer.get(customer.id) ?? [];
-  }
-  const promoCodes = parseArray<Record<string, unknown>>(row.promo_codes).map((r) => ({
-    id: r.id as string, organizationId: r.organization_id as string,
-    code: r.code as string, description: (r.description as string) ?? '',
-    type: r.type as PromoCode['type'], value: Number(r.value),
-    minimumPurchase: Number(r.minimum_purchase ?? 0), maxRedemptions: Number(r.max_redemptions ?? 0),
-    maxRedemptionsPerCustomer: r.max_redemptions_per_customer ? Number(r.max_redemptions_per_customer) : undefined,
-    currentRedemptions: Number(r.current_redemptions ?? 0), status: r.status as PromoCodeStatus,
-    startsAt: String(r.starts_at), expiresAt: r.expires_at ? String(r.expires_at) : undefined,
-    // Present iff type === 'free_item'; enforced by DB CHECK. The store
-    // cache ships the full row so register-side promo lookups can display
-    // the free variant without an extra round-trip.
-    freeVariantId: (r.free_variant_id as string) ?? undefined,
-    createdAt: String(r.created_at), updatedAt: String(r.updated_at),
-  }));
+  attachPreferences(customers, customerPreferences);
+  const promoCodes = parseArray<Record<string, unknown>>(row.promo_codes).map(toPromoCode);
   const modifierGroups = parseArray<Record<string, unknown>>(row.modifier_groups).map(toModifierGroup);
   const modifiers = parseArray<Record<string, unknown>>(row.modifiers).map(toModifier);
   // Strip sensitive credential hashes from the cached store — auth lookups
@@ -364,79 +418,19 @@ async function _doFetchStore(orgId: string): Promise<LocalStoreData> {
     createdAt: String(r.created_at),
   }));
 
-  // Shape bundles + their items. Grouping items once up-front is O(items)
-  // instead of O(bundles × items) from repeated .filter() per bundle.
-  const itemsByBundle = new Map<string, BundleItem[]>();
-  for (const r of bundleItemRowsRes.rows as Record<string, unknown>[]) {
-    const bundleId = r.bundle_id as string;
-    const arr = itemsByBundle.get(bundleId) ?? [];
-    arr.push({
-      id: r.id as string,
-      bundleId,
-      productVariantId: r.product_variant_id as string,
-      quantity: Number(r.quantity),
-    });
-    itemsByBundle.set(bundleId, arr);
-  }
-  const bundles: ProductBundle[] = (bundleRowsRes.rows as Record<string, unknown>[]).map((r) => ({
-    id: r.id as string,
-    organizationId: r.organization_id as string,
-    name: r.name as string,
-    slug: r.slug as string,
-    description: (r.description as string) ?? undefined,
-    imageUrl: (r.image_url as string) ?? undefined,
-    bundlePrice: Number(r.bundle_price),
-    compareAtPrice: r.compare_at_price != null ? Number(r.compare_at_price) : undefined,
-    isActive: r.is_active as boolean,
-    items: itemsByBundle.get(r.id as string) ?? [],
-    createdAt: String(r.created_at),
-    updatedAt: String(r.updated_at),
-  }));
+  const bundles = toBundles(bundleRowsRes.rows, bundleItemRowsRes.rows);
 
-  const stocktakes: Stocktake[] = stocktakeRowsRes.rows.map((r) => ({
-    id: r.id as string,
-    organizationId: r.organization_id as string,
-    locationId: r.location_id as string,
-    initiatedBy: r.initiated_by as string,
-    status: r.status as Stocktake['status'],
-    countType: r.count_type as Stocktake['countType'],
-    categoryFilter: (r.category_filter as string) ?? undefined,
-    notes: (r.notes as string) ?? undefined,
-    acceptedBy: (r.accepted_by as string) ?? undefined,
-    acceptedAt: r.accepted_at ? String(r.accepted_at) : undefined,
-    createdAt: String(r.created_at),
-    updatedAt: String(r.updated_at),
-  }));
-  const stocktakeLines: StocktakeLine[] = stocktakeLineRowsRes.rows.map((r) => ({
-    id: r.id as string,
-    stocktakeId: r.stocktake_id as string,
-    productVariantId: r.product_variant_id as string,
-    expectedQty: Number(r.expected_qty),
-    countedQty: r.counted_qty != null ? Number(r.counted_qty) : undefined,
-    variance: r.variance != null ? Number(r.variance) : undefined,
-    varianceReason: (r.variance_reason as string) ?? undefined,
-    countedBy: (r.counted_by as string) ?? undefined,
-    countedAt: r.counted_at ? String(r.counted_at) : undefined,
-    createdAt: String(r.created_at),
-  }));
-
-  const result: LocalStoreData = {
+  const result: StoreOverview = {
     organization: org, locations, employees, roles: roleDefinitions,
-    categories, modifierGroups, modifiers, products, variants, inventory, customers,
+    categories, modifierGroups, modifiers, customers,
+    stock: stockRes.rows.map(toLocationStock), stockAlerts: stockAlertRes.rows.map(toStockAlert),
     inventoryAdjustments: [],
-    registerConfiguration: {
-      locationId: locations[0]?.id ?? '', noReceiptEnabled: true,
-      receiptMode: 'browser-print' as const,
-      supportedTenders: ['cash', 'card', 'store_credit', 'loyalty', 'gift_card', 'split'] as TenderType[],
-      approvalThresholds: defaultApprovalThresholds,
-      loyalty: { earnRatePerDollar: 1, redemptionValuePerPoint: 0.01, minimumRedemption: 100 },
-    },
+    registerConfiguration: registerConfigurationFor(locations[0]?.id ?? ''),
     shifts, payInOuts, registerSessions,
     transactionTenderPlaceholders, transactionEventPlaceholders, transactionExceptionPlaceholders: [],
     authCredentials, sessions, promoCodes,
     giftCards: [], giftCardTransactions: [], storeCreditLedger: [], behaviorFlags: [],
-    layaways: [], layawayPayments: [], stocktakes, stocktakeLines,
-    transfers: [], transferLines: [], timeClockEntries: [],
+    layaways: [], layawayPayments: [], timeClockEntries: [],
     promoRedemptions: [], bundles, suppliers: [],
     purchaseOrders: [], registers: [], recountSchedules: [],
   };

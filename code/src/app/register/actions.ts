@@ -13,7 +13,7 @@ import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
 // `enforceRegisterPinRateLimits` gate (imported inline at the call sites),
 // so the bare in-memory `checkRateLimit` is no longer used in this file.
 import { mutateStore } from "@/lib/persistence/store";
-import type { Customer } from "@/lib/domain/types";
+import type { Customer, RoleKey } from "@/lib/domain/types";
 
 import { safeErr } from "@/lib/logging/safe-err";
 // PINLOGIN-LATENCY: audits run via waitUntilOrAwait so they don't block
@@ -793,10 +793,19 @@ export async function quickSwitchAction(pin: string): Promise<{ success: boolean
     }
     if (!credentialEmployeeId) return { success: false, error: "Invalid PIN" };
 
-    const { readStore } = await import("@/lib/persistence/store");
-    const store = await readStore(context.employee.organizationId);
-    const newEmployee = store.employees.find((e) => e.id === credentialEmployeeId && e.isActive);
-    if (!newEmployee || !newEmployee.locationIds.includes(locationId)) {
+    const { orgQuery } = await import("@/lib/supabase-rest");
+    const { rows: employees } = await orgQuery(
+      context.employee.organizationId,
+      `SELECT id, display_name, role_key FROM employees
+        WHERE id = $1 AND organization_id = $2 AND is_active = true AND $3::uuid = ANY(location_ids)`,
+      [credentialEmployeeId, context.employee.organizationId, locationId],
+    );
+    const newEmployee = employees[0] && {
+      id: employees[0].id as string,
+      displayName: employees[0].display_name as string,
+      roleKey: employees[0].role_key as RoleKey,
+    };
+    if (!newEmployee) {
       return { success: false, error: "Employee not found or not assigned to this location" };
     }
     // AUDIT9: the TARGET role must itself hold register perms — mirror

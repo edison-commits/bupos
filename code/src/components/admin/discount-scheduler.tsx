@@ -3,15 +3,10 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronDown, Plus, Trash2, Edit2, Check } from 'lucide-react';
 import { formatCurrency } from "@/lib/format";
+import { useItemSearch } from "@/lib/hooks/use-item-search";
 interface Category {
   id: string;
   name: string;
-}
-
-interface Product {
-  id: string;
-  name: string;
-  categoryId: string;
 }
 
 interface RecurringSchedule {
@@ -43,7 +38,6 @@ interface ScheduledDiscount {
 
 interface DiscountSchedulerProps {
   categories: Category[];
-  products: Product[];
 }
 
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -83,7 +77,7 @@ function getWeeklyPreview(schedule: Schedule): string[] {
   return preview;
 }
 
-export function DiscountScheduler({ categories, products }: DiscountSchedulerProps) {
+export function DiscountScheduler({ categories }: DiscountSchedulerProps) {
   const [discounts, setDiscounts] = useState<ScheduledDiscount[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -100,6 +94,14 @@ export function DiscountScheduler({ categories, products }: DiscountSchedulerPro
   });
 
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const [productText, setProductText] = useState('');
+  const { items: foundItems, searching } = useItemSearch(productText);
+  // The chosen products stay listed above whatever the search finds.
+  const listedProducts = new Map([
+    ...selectedProducts.map((id) => [id, productNames[id] ?? 'Product'] as const),
+    ...foundItems.map((item) => [item.productId, item.productName] as const),
+  ]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
 
   const activeDiscounts = useMemo(() => discounts.filter(isDiscountActive), [discounts]);
@@ -538,7 +540,18 @@ export function DiscountScheduler({ categories, products }: DiscountSchedulerPro
 
                   {formData.scope === 'products' && (
                     <div className="ml-7 space-y-2 max-h-64 overflow-y-auto">
-                      {products.map((prod) => (
+                      <input
+                        type="search"
+                        aria-label="Search products"
+                        placeholder="Search products by name or SKU"
+                        value={productText}
+                        onChange={(e) => setProductText(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+                      />
+                      {productText.trim() && !searching && foundItems.length === 0 && (
+                        <p className="p-2 text-sm text-zinc-500">Nothing found</p>
+                      )}
+                      {Array.from(listedProducts, ([id, name]) => ({ id, name })).map((prod) => (
                         <label
                           key={prod.id}
                           className="flex items-center gap-3 cursor-pointer touch-button p-2 rounded-lg hover:bg-zinc-100 transition-colors"
@@ -549,6 +562,7 @@ export function DiscountScheduler({ categories, products }: DiscountSchedulerPro
                             onChange={(e) => {
                               if (e.target.checked) {
                                 setSelectedProducts([...selectedProducts, prod.id]);
+                                setProductNames({ ...productNames, [prod.id]: prod.name });
                               } else {
                                 setSelectedProducts(selectedProducts.filter((id) => id !== prod.id));
                               }

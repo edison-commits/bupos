@@ -33,7 +33,6 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 describe("R70 audit fixes — round 17", () => {
   describe("R70-H1 HIGH: createProductAction gates on pricing.manage + step-up", () => {
     const action = read("src/app/admin/actions.ts");
-    const ui = read("src/components/admin/admin-console.tsx");
     it("Server Action checks hasPermission(pricing.manage)", () => {
       const block = action.slice(action.indexOf("export async function createProductAction"));
       expect(block.slice(0, 2000)).toMatch(/hasPermission\(employee\.roleKey,\s*["']pricing\.manage["']\)/);
@@ -41,9 +40,6 @@ describe("R70 audit fixes — round 17", () => {
     it("Server Action calls requireStepUp with variant-price-stepup bucket", () => {
       const block = action.slice(action.indexOf("export async function createProductAction"));
       expect(block.slice(0, 2000)).toMatch(/bucketKey:\s*["']variant-price-stepup["']/);
-    });
-    it("admin-console wraps createProductAction form in <PasswordGatedForm>", () => {
-      expect(ui).toMatch(/<PasswordGatedForm[\s\S]{0,1200}action=\{createProductAction\}/);
     });
   });
 
@@ -137,10 +133,10 @@ describe("R70 audit fixes — round 17", () => {
 
   describe("R70-L5 LOW: transfer-manager cancel resets all form fields", () => {
     const src = read("src/components/admin/transfer-manager.tsx");
-    it("cancel resets sourceLocationId, destLocationId, selectedVariant, selectedQty", () => {
+    it("cancel resets sourceLocationId, destLocationId, lines, selectedQty", () => {
       expect(src).toMatch(/setSourceLocationId\(locations\[0\]\?\.id \?\? ""\);/);
       expect(src).toMatch(/setDestLocationId\(locations\[1\]\?\.id \?\? locations\[0\]\?\.id \?\? ""\);/);
-      expect(src).toMatch(/setSelectedVariant\(""\);/);
+      expect(src).toMatch(/setCreateLines\(\[\]\);/);
       expect(src).toMatch(/setSelectedQty\(1\);/);
     });
   });

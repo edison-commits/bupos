@@ -64,10 +64,7 @@ describe("OFF-4 projection snapshot honesty", () => {
     const { idb } = await freshModules();
     const capturedAt = "2026-12-03T12:00:00.000Z";
     await idb.cacheCatalog({
-      products: [{ id: "p1", updatedAt: "2026-12-03T10:00:00Z" }],
-      variants: [{ id: "v1", updatedAt: "2026-12-03T09:00:00Z" }],
       categories: [],
-      inventory: [],
       customers: [{ id: "c1", updatedAt: "2026-12-03T11:00:00Z" }],
       customerDisplay: { welcomeText: "Welcome" },
       cachedAt: capturedAt,

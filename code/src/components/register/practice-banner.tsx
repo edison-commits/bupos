@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { leavePracticeAction } from "@/app/register/practice-action";
+import { deleteCatalogCopy } from "@/lib/offline/catalog-copy";
 import { deletePracticeDatabase } from "@/lib/offline/idb-store";
 import { realRegisterPath } from "@/lib/practice/practice-scope";
 
@@ -30,7 +31,7 @@ export function PracticeBanner() {
       } catch {
         // No customer display support in this browser.
       }
-      await deletePracticeDatabase();
+      await Promise.all([deletePracticeDatabase(), deleteCatalogCopy("practice")]);
       // A full page load, so nothing from practice stays in memory.
       window.location.assign(realPath ?? "/register");
     });

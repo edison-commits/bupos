@@ -17,7 +17,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  *   type     — "transactions" | "inventory" | "products" | "customers" | "gift-cards" | "expenses"
  *   from     — start date (ISO) for transactions/expenses
  *   to       — end date (ISO)
- *   location — location ID for inventory
+ *   location — location ID for inventory, or "all"
  */
 export const GET = withAdminAuth("reports.export", async (req, ctx) => {
   const { orgId } = ctx;
@@ -122,9 +122,9 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
            JOIN product_variants pv ON pv.id = il.product_variant_id AND pv.organization_id = $1
            JOIN products p ON p.id = pv.product_id AND p.organization_id = $1
            JOIN locations l ON l.id = il.location_id AND l.organization_id = $1
-           WHERE il.organization_id = $1 AND il.location_id = $2
-           ORDER BY p.name, pv.sku`,
-          [orgId, locationId],
+           WHERE il.organization_id = $1 AND ($2::uuid IS NULL OR il.location_id = $2::uuid)
+           ORDER BY p.name, pv.sku, l.name`,
+          [orgId, locationId === "all" ? null : locationId],
         );
         csv = toCsv(rows.rows, [
           "product", "sku", "barcode", "size", "color", "retail_price", "cost_price",

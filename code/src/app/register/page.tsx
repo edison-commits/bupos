@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import RegisterShell from "@/components/register/register-shell";
 import { RoleLanding } from "@/components/register/role-landing";
-import { SellScreen } from "@/components/register/sell-screen";
+import { RegisterSellScreen } from "@/components/register/register-sell-screen";
 import { ManagerMenu } from "@/components/register/manager-menu";
 import { PracticeClockInNote, PracticeEntry } from "@/components/register/practice-entry";
 import { CashDrawerDesk } from "@/components/register/cash-drawer-desk";
@@ -12,8 +12,7 @@ import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
 import { listAvailableDrawers, type OpenDrawer } from "@/lib/register/shared-drawer";
 import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
-import { readStore } from "@/lib/persistence/store";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import { readRegisterPageData, type RegisterPageData } from "@/lib/register/register-page-data";
 import { hasPermission } from "@/lib/domain/permissions";
 import type { RoleKey } from "@/lib/domain/types";
 import type { RegisterCompany } from "@/lib/practice/practice-company";
@@ -125,14 +124,13 @@ export default async function RegisterPage({
     }
   }
 
-  // Lightweight: only load full store when logged in. Unauthenticated: just
-  // the roster path below.
-  let store: LocalStoreData | null = null;
+  // Only when signed in. Signed out, the page needs just the roster below.
+  let store: RegisterPageData | null = null;
   if (session) {
     try {
-      store = await readStore(session.employee.organizationId);
+      store = await readRegisterPageData(session.employee.organizationId, session.location.id);
     } catch (e: unknown) {
-      console.error("[register/page] readStore failed:", safeErr(e));
+      console.error("[register/page] readRegisterPageData failed:", safeErr(e));
       // Redirect to login instead of looping back to /register
       redirect("/register?error=Failed+to+load+store+data");
     }
@@ -267,28 +265,22 @@ export default async function RegisterPage({
           tz={orgTz}
           sell={
             session && store && hasPermission(session.employee.roleKey, "register.open") ? (
-              /*
-               * WEB-5 (t_2283264c): the sell screen on live sandbox data —
-               * catalog grid / cart / totals from this org's store snapshot,
-               * every cart mutation through the existing usePOSTerminal
-               * machine. Commit pad + tender flow stay WEB-6 (disabled
-               * skeletons inside SellScreen).
-               */
-              <SellScreen
-                products={store.products}
-                variants={store.variants}
+              // The items are not here: the browser loads them itself, because
+              // a full product list is too large to render with the page.
+              <RegisterSellScreen
+                key={session.location.id}
+                renderedAt={new Date().toISOString()}
                 categories={store.categories}
-                inventory={store.inventory}
                 customers={store.customers}
                 bundles={store.bundles ?? []}
-                transactionEvents={store.transactionEventPlaceholders}
-                transactionTenders={store.transactionTenderPlaceholders}
+                transactionEvents={[]}
+                transactionTenders={[]}
                 employee={session.employee}
                 location={session.location}
                 registerSession={session.registerSession}
                 activeShift={session.activeShift}
                 registerConfig={store.registerConfiguration}
-                giftCards={store.giftCards}
+                giftCards={[]}
                 promoCodes={store.promoCodes}
                 storeName={store.organization.name}
                 receiptHeader={store.organization.receiptHeader}

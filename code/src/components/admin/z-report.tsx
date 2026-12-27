@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
 
 interface ZReportProps {
-  store: LocalStoreData;
+  store: StoreOverview;
   locationId: string;
 }
 

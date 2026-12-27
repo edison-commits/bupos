@@ -47,7 +47,7 @@ export async function lookupGiftCardAction(codeInput: string): Promise<GiftCardL
     );
     row = rows[0] as typeof row;
   } else {
-    const store = await readStore(organizationId);
+    const store = await readStore();
     const card = store.giftCards.find((g) => g.code.toLowerCase() === code.toLowerCase());
     if (card) {
       row = {

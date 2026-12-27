@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { LocalStoreData } from '@/lib/persistence/types';
+import { StoreOverview } from '@/lib/persistence/types';
 import { Mail, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { formatCurrency } from "@/lib/format";
 import { authFetch } from '@/lib/api/client';
@@ -40,7 +40,7 @@ interface SalesMetrics {
   shiftCount: number;
 }
 
-export function SalesDigestSettings({ store }: { store: LocalStoreData }) {
+export function SalesDigestSettings({ store }: { store: StoreOverview }) {
   const [settings, setSettings] = useState<DigestSettings>({
     dailyEnabled: false,
     weeklyEnabled: false,
@@ -78,7 +78,6 @@ export function SalesDigestSettings({ store }: { store: LocalStoreData }) {
     const transactions = store.transactionEventPlaceholders || [];
     const tenders = store.transactionTenderPlaceholders || [];
     const shifts = store.shifts || [];
-    const inventory = store.inventory || [];
 
     // Calculate total sales and transaction count
     let totalSales = 0;
@@ -128,12 +127,7 @@ export function SalesDigestSettings({ store }: { store: LocalStoreData }) {
     });
 
     // Count low stock items
-    let lowStockCount = 0;
-    inventory.forEach((item) => {
-      if (item.onHand <= item.reorderPoint) {
-        lowStockCount += 1;
-      }
-    });
+    const lowStockCount = store.stock.reduce((sum, s) => sum + s.atOrBelowReorder, 0);
 
     // Calculate cash variance from shifts
     let cashVariance = 0;
@@ -240,7 +234,6 @@ export function SalesDigestSettings({ store }: { store: LocalStoreData }) {
     .split(',')
     .map((email) => email.trim())
     .filter((email) => email.length > 0);
-  const previewInventory = store.inventory || [];
 
   return (
     <div className="space-y-8">
@@ -461,7 +454,7 @@ export function SalesDigestSettings({ store }: { store: LocalStoreData }) {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div className="rounded-lg bg-white p-3 border border-amber-100">
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Stockouts</p>
-                <p className="mt-1 text-2xl font-bold text-amber-950">{previewInventory.filter((item) => item.onHand <= 0).length}</p>
+                <p className="mt-1 text-2xl font-bold text-amber-950">{store.stock.reduce((sum, s) => sum + s.outOfStock, 0)}</p>
               </div>
               <div className="rounded-lg bg-white p-3 border border-amber-100">
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Large discounts</p>
