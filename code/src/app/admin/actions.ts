@@ -33,6 +33,7 @@ import {
   invalidateEmployeesCache,
 } from "@/lib/persistence/postgres-store";
 
+import { resolveSizeFields } from "@/lib/catalog/variant-size";
 import { safeErr } from "@/lib/logging/safe-err";
 import { waitUntilOrAwait } from "@/lib/runtime/wait-until";
 const isPg = () => !!process.env.USE_POSTGRES;
@@ -276,7 +277,7 @@ export async function createProductAction(formData: FormData) {
         id: variantId, organizationId: orgId, productId, sku,
         barcode: String(formData.get("barcode") ?? "").trim() || undefined,
         name: variantName,
-        sizeLabel: String(formData.get("sizeLabel") ?? "").trim() || undefined,
+        ...resolveSizeFields({ sizeLabel: String(formData.get("sizeLabel") ?? ""), fit: String(formData.get("fit") ?? "") }),
         colorLabel: String(formData.get("colorLabel") ?? "").trim() || undefined,
         price, cost: Number(formData.get("cost") ?? 0) || undefined,
         compareAtPrice: Number(formData.get("compareAtPrice") ?? 0) || undefined,
@@ -328,7 +329,7 @@ export async function createProductAction(formData: FormData) {
         id: variantId, organizationId: store.organization.id, productId, sku,
         barcode: String(formData.get("barcode") ?? "").trim() || undefined,
         name: variantName,
-        sizeLabel: String(formData.get("sizeLabel") ?? "").trim() || undefined,
+        ...resolveSizeFields({ sizeLabel: String(formData.get("sizeLabel") ?? ""), fit: String(formData.get("fit") ?? "") }),
         colorLabel: String(formData.get("colorLabel") ?? "").trim() || undefined,
         price, cost: Number(formData.get("cost") ?? 0) || undefined,
         compareAtPrice: Number(formData.get("compareAtPrice") ?? 0) || undefined,
@@ -1168,7 +1169,17 @@ export async function editVariantAction(formData: FormData) {
   const barcode = String(formData.get("barcode") ?? "").trim() || undefined;
   const price = Number(formData.get("price") ?? 0);
   const cost = Number(formData.get("cost") ?? 0) || undefined;
-  const sizeLabel = String(formData.get("sizeLabel") ?? "").trim() || undefined;
+  // The form edits the size as one text. When that text was not touched, keep
+  // the saved waist and inseam: an imported "32 x Unhemmed" can't be read back
+  // out of its label.
+  const sizeText = String(formData.get("sizeLabel") ?? "").trim();
+  const sizeUntouched = sizeText !== "" && sizeText === String(formData.get("sizeLabelBefore") ?? "");
+  const size = resolveSizeFields({
+    sizeLabel: sizeText,
+    waist: sizeUntouched ? String(formData.get("waistBefore") ?? "") : undefined,
+    inseam: sizeUntouched ? String(formData.get("inseamBefore") ?? "") : undefined,
+    fit: String(formData.get("fit") ?? ""),
+  });
   const colorLabel = String(formData.get("colorLabel") ?? "").trim() || undefined;
   const isActive = formData.get("isActive") === "on";
   const actorPassword = String(formData.get("actorPassword") ?? "");
@@ -1286,11 +1297,13 @@ export async function editVariantAction(formData: FormData) {
           try {
             await client.query(
               `UPDATE product_variants SET name = $1, sku = $2, barcode = $3, price = $4, cost = $5,
-                                            size_label = $6, color_label = $7, is_active = $8, updated_at = $9
-               WHERE id = $10 AND organization_id = $11`,
+                                            size_label = $6, color_label = $7, is_active = $8, updated_at = $9,
+                                            waist = $10, inseam = $11, fit = $12
+               WHERE id = $13 AND organization_id = $14`,
               [
                 name, sku, barcode ?? null, price, cost ?? null,
-                sizeLabel ?? null, colorLabel ?? null, isActive, new Date().toISOString(),
+                size.sizeLabel ?? null, colorLabel ?? null, isActive, new Date().toISOString(),
+                size.waist ?? null, size.inseam ?? null, size.fit ?? null,
                 variantId, orgId,
               ],
             );
@@ -1347,7 +1360,10 @@ export async function editVariantAction(formData: FormData) {
       variant.barcode = barcode;
       variant.price = price;
       variant.cost = cost;
-      variant.sizeLabel = sizeLabel;
+      variant.sizeLabel = size.sizeLabel;
+      variant.waist = size.waist;
+      variant.inseam = size.inseam;
+      variant.fit = size.fit;
       variant.colorLabel = colorLabel;
       variant.isActive = isActive;
       variant.updatedAt = now();
