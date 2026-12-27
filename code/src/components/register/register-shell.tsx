@@ -61,13 +61,12 @@ export default function RegisterShell({
             <span className="bp-shell__brand">{storeName ?? 'BasicUniformPOS — Register'}</span>
             {contextLine && !cashier ? <span className="bp-shell__context">{contextLine}</span> : null}
           </div>
+          {/* The sell screen portals its tabs in here (register-nav.tsx). */}
+          <span id="bp-shell-nav-slot" className="bp-shell__nav-slot" />
           <div className="bp-shell__header-right">
             {managerSlot}
             {cashier ? <CashierChip {...cashier} /> : null}
-            {/* LAY-1 (t_ea9d9e66): portal mount for the sell-screen layout
-                toggle — the anchored-mode control lives in the header cluster
-                next to the sync chip instead of overlapping the cart header
-                row. Empty (zero-size) on every non-sell surface. */}
+            {/* The sell screen portals its menu in here. Empty on every other surface. */}
             <span id="bp-shell-header-slot" data-testid="shell-header-slot" />
             <RegisterStatusPill />
             <ShellClock />
