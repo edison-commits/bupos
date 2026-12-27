@@ -3,6 +3,7 @@ import { withDualAuth } from "@/lib/api/with-auth";
 import { orgQuery } from "@/lib/supabase-rest";
 import { validateBody, emailReceiptSchema } from "@/lib/validation/schemas";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { formatDate } from "@/lib/format";
 import { escapeHtml } from "@/lib/format/html-escape";
 
 import { safeErr } from "@/lib/logging/safe-err";
@@ -27,7 +28,9 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
 
     // Rate-limit per employee to prevent abusing the endpoint as an email
     // bomber or burning the Resend free-tier 100/day quota.
-    const rl = checkRateLimit(`email-receipt:${employee.id}`);
+    // Ten in five minutes covers a busy register emailing every customer; the
+    // cap of 3 sends per sale below still applies.
+    const rl = checkRateLimit(`email-receipt:${employee.id}`, { maxAttempts: 10 });
     if (!rl.allowed) {
       return NextResponse.json({ error: "Too many email-receipt requests. Try again later." }, { status: 429 });
     }
@@ -82,36 +85,47 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
     const { rows: txnRows } = await orgQuery(
       orgId,
       `SELECT t.id, t.subtotal, t.discount_total, t.tax_total, t.grand_total, t.cart_snapshot, t.created_at,
-              t.customer_id,
-              o.name AS store_name,
+              t.customer_id, t.status,
+              (t.employee_id = $3 AND t.created_at > now() - interval '30 minutes') AS just_sold_by_caller,
+              o.name AS store_name, o.timezone, o.is_practice,
               c.email AS customer_email
        FROM transactions t
        JOIN organizations o ON o.id = t.organization_id
        LEFT JOIN customers c ON c.id = t.customer_id AND c.organization_id = $2
        WHERE t.id = $1 AND t.organization_id = $2`,
-      [transactionId, orgId],
+      [transactionId, orgId, employee.id],
     );
     if (txnRows.length === 0) {
       return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
     }
-    // Recipient must match the customer on the transaction. Managers can
-    // override with `?override=true` if the customer needs to forward the
-    // receipt to a different address (rare — normally the receipt flow
-    // happens at checkout with the customer present).
+    if (txnRows[0].is_practice === true) {
+      const message = "Practice mode does not send email.";
+      return NextResponse.json({ error: message, message }, { status: 403 });
+    }
+    if (txnRows[0].status !== "completed" || Number(txnRows[0].grand_total) < 0) {
+      return NextResponse.json({ error: "Only completed sales can be emailed." }, { status: 400 });
+    }
+    // Who may be sent this receipt:
+    //   - the customer on the sale, always;
+    //   - when no customer email is on file, the address given at the counter, but
+    //     only from the employee who rang the sale and only for 30 minutes, so
+    //     a cashier session cannot reach older sales;
+    //   - anyone else, by a manager with `?override=true` and their password.
     const overrideAllowed = ["owner", "manager"].includes(employee.roleKey);
     const customerEmail = (txnRows[0].customer_email as string | null)?.toLowerCase() || null;
     const targetEmail = to.toLowerCase();
     const override = req.nextUrl.searchParams.get("override") === "true";
+    const atCounter = !customerEmail && txnRows[0].just_sold_by_caller === true;
     if (!customerEmail) {
-      if (!override || !overrideAllowed) {
+      if (!atCounter && (!override || !overrideAllowed)) {
         return NextResponse.json(
-          { error: "Transaction has no customer on file. Manager override required to send to an arbitrary address." },
+          { error: "This sale has no customer email on file, so a manager has to send it.", overrideRequired: true },
           { status: 403 },
         );
       }
     } else if (customerEmail !== targetEmail && !(override && overrideAllowed)) {
       return NextResponse.json(
-        { error: "Email must match the customer on this transaction" },
+        { error: "This is not the customer's email on file, so a manager has to send it.", overrideRequired: true },
         { status: 403 },
       );
     }
@@ -134,9 +148,11 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
       }
     }
     const txn = txnRows[0] as Record<string, unknown>;
-    const subtotal = Number(txn.subtotal ?? 0);
+    const discount = Number(txn.discount_total ?? 0);
     const tax = Number(txn.tax_total ?? 0);
     const total = Number(txn.grand_total ?? 0);
+    // The stored subtotal leaves out modifiers, so work back from the total.
+    const subtotal = total - tax + discount;
     // R32-H11: sanitize the org-controlled storeName before it lands
     // in the Subject line. Resend's HTTP API JSON-quotes the value,
     // which blocks classic SMTP CRLF injection, but a Unicode-
@@ -157,14 +173,18 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 120);
-    const date = txn.created_at ? new Date(txn.created_at as string).toLocaleDateString() : new Date().toLocaleDateString();
+    // Workers run in UTC: without the store's time zone, evening sales would
+    // carry the next day's date.
+    const date = formatDate(new Date((txn.created_at as string | null) ?? Date.now()).toISOString(), {
+      month: "short", day: "numeric", year: "numeric", timeZone: (txn.timezone as string | null) || "UTC",
+    });
 
     // Parse items from the stored cart_snapshot
     let cartSnapshot: Record<string, unknown> = {};
     try {
       cartSnapshot = typeof txn.cart_snapshot === "string" ? JSON.parse(txn.cart_snapshot as string) : (txn.cart_snapshot as Record<string, unknown>) ?? {};
     } catch { /* empty cart */ }
-    const items = (Array.isArray(cartSnapshot.items) ? cartSnapshot.items : []) as { name?: string; productName?: string; qty?: number; quantity?: number; unitPrice?: number; overridePrice?: number; price?: number }[];
+    const items = (Array.isArray(cartSnapshot.items) ? cartSnapshot.items : []) as { name?: string; productName?: string; qty?: number; quantity?: number; unitPrice?: number; overridePrice?: number; price?: number; modifierTotal?: number }[];
 
     // Load tenders from DB. Join through transactions so the org filter is
     // also enforced on the tender aggregate — defense in depth against a
@@ -186,7 +206,7 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey) {
       console.error("[email-receipt] RESEND_API_KEY is not configured. Receipt NOT sent for txn:", transactionId);
-      return NextResponse.json({ sent: false, error: "RESEND_API_KEY not configured" }, { status: 500 });
+      return NextResponse.json({ sent: false, error: "Receipt email is not set up for this store yet." }, { status: 500 });
     }
 
     const fromEmail = process.env.RESEND_FROM_EMAIL || "receipts@basicuniformpos.com";
@@ -210,7 +230,7 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
       // coercion anyway.
       const qty = Number(item.qty ?? item.quantity ?? 1);
       const safeQty = Number.isFinite(qty) ? qty : 1;
-      const price = item.overridePrice ?? item.unitPrice ?? item.price ?? 0;
+      const price = Number(item.overridePrice ?? item.unitPrice ?? item.price ?? 0) + (Number(item.modifierTotal) || 0);
       return `<tr>
         <td style="padding:6px 0;border-bottom:1px solid #f0f0f0;">${esc(String(name))}</td>
         <td style="padding:6px 8px;border-bottom:1px solid #f0f0f0;text-align:center;">${safeQty}</td>
@@ -270,6 +290,10 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
         <div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 0;">
           <span>Subtotal</span><span>$${subtotal.toFixed(2)}</span>
         </div>
+        ${discount > 0 ? `
+        <div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 0;color:#71717a;">
+          <span>Discount</span><span>-$${discount.toFixed(2)}</span>
+        </div>` : ""}
         <div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 0;color:#71717a;">
           <span>Tax</span><span>$${tax.toFixed(2)}</span>
         </div>

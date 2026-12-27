@@ -1,5 +1,6 @@
 'use client';
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { useState } from 'react';
 import { OfflineSurfaceGate } from './offline-surface-gate';
 
@@ -59,7 +60,7 @@ export function EmailReceiptButton({
         date,
       };
 
-      const response = await fetch('/api/email-receipt', {
+      const response = await registerFetch('/api/email-receipt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

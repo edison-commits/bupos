@@ -82,6 +82,8 @@ export interface Organization extends BaseRecord {
   customerDisplayWelcomeText?: string;
   customerDisplayIdleMessage?: string;
   customerDisplayAccentColor?: string;
+  /** A practice company: the register shows the practice banner (097). */
+  isPractice?: boolean;
 }
 
 export interface Location extends BaseRecord {

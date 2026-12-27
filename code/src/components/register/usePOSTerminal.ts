@@ -1,5 +1,6 @@
 "use client";
 
+import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
@@ -10,6 +11,7 @@ import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
+import { printableFromRegister } from "@/lib/receipt/printable-receipt";
 import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getCartDraft, removeCartDraft, saveCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
 import { useRouter } from "next/navigation";
@@ -89,7 +91,7 @@ function broadcastCustomerDisplay(data: Record<string, unknown>) {
     if (!_customerDisplayChannel) {
       _customerDisplayChannel = new BroadcastChannel("basicuniformpos_customer_display");
     }
-    _customerDisplayChannel.postMessage(data);
+    _customerDisplayChannel.postMessage(isPracticeScope() ? { ...data, practice: true } : data);
     // Success — clear the backoff so the next message tries again.
     _customerDisplayLastFailureAt = 0;
   } catch {
@@ -293,7 +295,20 @@ export function usePOSTerminal({
     { code: string; discountAmount: number; id?: string } | null
   >(null);
 
-  // Customer
+  // Customers added or changed at this register since the page loaded. They
+  // stand in for the loaded copy until the page brings a newer one.
+  const [changedCustomers, setChangedCustomers] = useState<Record<string, Customer>>({});
+  const knownCustomers = useMemo(() => {
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    for (const c of Object.values(changedCustomers)) {
+      const loaded = byId.get(c.id);
+      if (!loaded || Date.parse(c.updatedAt) >= Date.parse(loaded.updatedAt)) byId.set(c.id, c);
+    }
+    return [...byId.values()];
+  }, [customers, changedCustomers]);
+  const rememberCustomer = useCallback((customer: Customer) => {
+    setChangedCustomers((prev) => ({ ...prev, [customer.id]: customer }));
+  }, []);
   const [showCustomerSearch, setShowCustomerSearch] = useState(false);
 
   // Returns
@@ -999,15 +1014,27 @@ export function usePOSTerminal({
       ...prev,
       customerId: customer.id,
       customerName: `${customer.firstName} ${customer.lastName}`,
-      taxRate: customer.taxExempt ? 0 : prev.taxRate,
+      taxRate: customer.taxExempt ? 0 : location.taxRate ?? 0,
     }));
     setShowCustomerSearch(false);
-  }, []);
+  }, [location.taxRate]);
 
   const handleClearCustomer = useCallback(() => {
     setCart((prev) => ({ ...prev, customerId: undefined, customerName: undefined, taxRate: location.taxRate ?? 0 }));
     setShowCustomerSearch(false);
   }, [location.taxRate]);
+
+  // Keeps the tax on screen right when the attached customer's exemption
+  // changes, or when a saved sale comes back. The server decides again at
+  // checkout. A customer this register doesn't know is left alone.
+  const attachedCustomer = useMemo(
+    () => knownCustomers.find((c) => c.id === cart.customerId) ?? null,
+    [knownCustomers, cart.customerId],
+  );
+  if (attachedCustomer) {
+    const taxRate = attachedCustomer.taxExempt ? 0 : location.taxRate ?? 0;
+    if (cart.taxRate !== taxRate) setCart({ ...cart, taxRate });
+  }
 
   // ─── Returns ──────────────────────────────────────────
 
@@ -1317,7 +1344,7 @@ export function usePOSTerminal({
         const committedChange = typeof result.changeDue === "number"
           ? result.changeDue
           : Math.max(0, Number((cashTendered - cashPortion).toFixed(2)));
-        setReceipt({
+        const committedReceipt: ReceiptData = {
           transactionId: result.transactionId,
           cart: { ...cart },
           totals: { ...totals, grandTotal: committedTotal },
@@ -1326,7 +1353,8 @@ export function usePOSTerminal({
           timestamp: new Date().toISOString(),
           loyaltyPointsEarned: result.loyaltyPointsEarned ?? 0,
           loyaltyPointsRedeemed: result.loyaltyPointsRedeemed ?? 0,
-        });
+        };
+        setReceipt(committedReceipt);
         // OFF-2 (t_c83bcb8d): cache the server-committed sale for the offline
         // return desk — the receipt the register JUST issued, verbatim (server
         // grandTotal / tender truth), keyed by the server transaction id.
@@ -1343,6 +1371,10 @@ export function usePOSTerminal({
             quantity: i.quantity,
             unitPrice: i.overridePrice ?? i.unitPrice,
           })),
+          // The full receipt, so this register can reprint it while offline.
+          printable: printableFromRegister(committedReceipt, {
+            storeName, locationName: location.name, receiptHeader, receiptFooter, cashierName: employee.displayName,
+          }),
         }).catch(() => undefined);
         // Post-commit: clear the cart (the receipt carries its own snapshot),
         // so returning to selling never shows a sold cart.
@@ -1454,7 +1486,7 @@ export function usePOSTerminal({
       checkoutInFlightRef.current = false;
       setProcessing(false);
     }
-  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor]);
+  }, [cart, totals, approvedExceptions, isOnline, employee.displayName, employee.organizationId, storageDegraded, queueSubstrateOk, storageProbe, clearCurrentDraft, appliedPromo, exchangeCredit, freshCart, checkoutKeyFor, storeName, location.name, receiptHeader, receiptFooter]);
 
   const handleNewSale = useCallback(() => {
     // Broadcast cart_clear to customer display
@@ -1632,6 +1664,9 @@ export function usePOSTerminal({
     handleRecallCart,
     handleAttachCustomer,
     handleClearCustomer,
+    knownCustomers,
+    attachedCustomer,
+    rememberCustomer,
     handleReturnConfirm,
     handleExchangeConfirm,
     handleLayawayConfirm,

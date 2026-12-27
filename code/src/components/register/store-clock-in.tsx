@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { clockInAction } from "@/app/register/actions";
+import { BackToRealRegister } from "@/components/register/practice-entry";
 import { OfflineSurfaceGate } from "@/components/register/offline-surface-gate";
 // AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag via context (remove on restore).
 import { useAuthBypass } from "@/components/auth/auth-bypass-context";
@@ -80,6 +81,7 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
           copy it from Admin → Settings → Register terminal link), or sign in
           from the admin area.
         </p>
+        <BackToRealRegister />
       </div>
     );
   }
