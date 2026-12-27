@@ -90,6 +90,13 @@ test("a shared drawer is opened, used by two cashiers and closed at the register
   expect(login.ok(), await login.text()).toBe(true);
   const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
 
+  // A name can't be tapped until the page knows which register it is on. A tap
+  // before that would look like a different register and miss the open drawer.
+  await page.route("**/*.js*", (route) => route.abort());
+  await page.goto(link.path);
+  await expect(page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" })).toBeDisabled();
+  await page.unroute("**/*.js*");
+
   // Signing in opens nothing: the starting cash has to be counted first.
   await page.goto(link.path);
   await page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();

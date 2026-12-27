@@ -60,12 +60,6 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
     return { success: false, error: "Reason is required" };
   }
 
-  // Rate-limit per employee
-  const rl = checkRateLimit(`pay-in-out:${context.employee.id}`);
-  if (!rl.allowed) {
-    return { success: false, error: "Too many requests" };
-  }
-
   // Manager approval at or over the limit, in both directions, with the same
   // rule and approval type as /api/cash-drawer: a made-up cash-in paired with a
   // cash-out would otherwise hide a shortage.
@@ -78,6 +72,17 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
       success: false,
       error: `Amounts of ${formatCurrency(threshold)} or more need a manager's approval.`,
       approvalThreshold: threshold,
+    };
+  }
+
+  // Rate-limit per employee. After the approval check, so that asking for a
+  // manager and then recording the same amount counts once.
+  const rl = checkRateLimit(`pay-in-out:${context.employee.id}`);
+  if (!rl.allowed) {
+    const minutes = Math.ceil(rl.retryAfterMs / 60_000);
+    return {
+      success: false,
+      error: `Too many cash movements in a row. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
     };
   }
 
