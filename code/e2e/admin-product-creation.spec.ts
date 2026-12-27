@@ -24,20 +24,16 @@
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
+import { submitSignIn } from "./sign-in";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
 
 async function loginAsAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/login");
-  await page.getByLabel(/email/i).fill(SEED.email);
-  await page.getByLabel(/password/i).fill(SEED.password);
-  await Promise.all([
-    // 30s (not 15s): /admin is a large page; its first cold compile under
-    // `next dev` can take 15-25s, and the login redirect lands there.
-    page.waitForURL("**/admin", { timeout: 30_000 }),
-    page.getByRole("button", { name: /sign in/i }).click(),
-  ]);
+  await submitSignIn(page, SEED.email, SEED.password);
+  // 30s (not 15s): /admin is a large page; its first cold compile under
+  // `next dev` can take 15-25s, and the login redirect lands there.
+  await page.waitForURL("**/admin", { timeout: 30_000 });
 }
 
 test.describe("admin product creation", () => {
