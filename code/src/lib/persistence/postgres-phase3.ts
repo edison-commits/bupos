@@ -6,6 +6,7 @@ import type {
   TimesheetSummary,
   PromoCode,
 } from '@/lib/domain/types';
+import { LOOKBACK_HOURS, mayFollow, stateAfter } from '@/lib/register/time-clock';
 
 // ── Row mappers ──────────────────────────────────────────────────────
 
@@ -49,6 +50,11 @@ function toPromoCode(r: Record<string, unknown>): PromoCode {
 
 // ── Time Clock Entries ───────────────────────────────────────────────
 
+/**
+ * Records the event if it may follow the employee's latest one, and answers
+ * null if it may not. One employee's events are taken one at a time, so a
+ * double tap can't clock someone in twice.
+ */
 export async function pgInsertTimeClockEntry(data: {
   employeeId: string;
   locationId: string;
@@ -61,15 +67,30 @@ export async function pgInsertTimeClockEntry(data: {
    *  day on their behalf should pass the admin's id explicitly so the
    *  audit row distinguishes self-punch from admin-on-behalf. */
   actorEmployeeId?: string;
-}): Promise<TimeClockEntry> {
+}): Promise<TimeClockEntry | null> {
   // R12-M-6: route through `orgTx` so the RLS `WITH CHECK` on
   // time_clock_entries is actually evaluated. The previous `pool.query`
   // used the BYPASSRLS `postgres` role and trusted the caller's
   // `organizationId` parameter — which happens to be correct today but
   // turns a caller-bug into a cross-tenant write the moment it isn't.
-  const ts = new Date().toISOString();
   const client = await orgTx(data.organizationId);
   try {
+    await client.query(
+      `SELECT pg_advisory_xact_lock((('x' || substr(md5($1), 1, 16))::bit(64)::bigint))`,
+      [`time-clock:${data.organizationId}:${data.employeeId}`],
+    );
+    const latest = await client.query(
+      `SELECT event_type, created_at FROM time_clock_entries
+        WHERE organization_id = $1 AND employee_id = $2 AND created_at >= now() - make_interval(hours => $3)
+        ORDER BY created_at DESC LIMIT 1`,
+      [data.organizationId, data.employeeId, LOOKBACK_HOURS],
+    );
+    const last = latest.rows[0] as { event_type: TimeClockEventType; created_at: string } | undefined;
+    if (!mayFollow(stateAfter(last ? { eventType: last.event_type, createdAt: last.created_at } : null), data.eventType)) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const ts = new Date().toISOString();
     const { rows } = await client.query(
       `INSERT INTO time_clock_entries (organization_id, employee_id, location_id, event_type, note, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,

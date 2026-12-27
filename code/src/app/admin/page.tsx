@@ -2,6 +2,9 @@ import { AppNav } from "@/components/layout/app-nav";
 import { AdminConsole } from "@/components/admin/admin-console";
 import { PageShell } from "@/components/ui/page-shell";
 import { getAdminSession } from "@/lib/auth/session";
+import { readGiftCardLedger, readLayawayLedger, readStoreCreditLedger } from "@/lib/admin/customer-ledgers";
+import { readWorkedTime } from "@/lib/admin/worked-time-ledger";
+import { readScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
 import { readStoreOverview } from "@/lib/persistence/store";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -24,9 +27,15 @@ export default async function AdminPage({
     redirect("/?error=Please+sign+in+to+continue");
   }
 
-  let store;
+  let store, giftCards, layaways, storeCredit, workedTime, scheduledDiscounts;
   try {
-    store = await readStoreOverview(session.employee.organizationId);
+    const orgId = session.employee.organizationId;
+    const overview = readStoreOverview(orgId);
+    [store, giftCards, layaways, storeCredit, workedTime, scheduledDiscounts] = await Promise.all([
+      overview, readGiftCardLedger(orgId), readLayawayLedger(orgId), readStoreCreditLedger(orgId),
+      overview.then((o) => readWorkedTime(orgId, o.organization?.timezone || "UTC")),
+      readScheduledDiscountList(orgId),
+    ]);
   } catch (e: unknown) {
     // R45-M: never embed raw `err.message` in the redirect URL. pg
     // errors carry DETAIL fragments / bound-param values / SQL
@@ -57,8 +66,8 @@ export default async function AdminPage({
     payInOuts: [], promoCodes: [], roles: [],
     inventoryAdjustments: [], transactionEventPlaceholders: [],
     transactionTenderPlaceholders: [], transactionExceptionPlaceholders: [],
-    giftCards: [], giftCardTransactions: [], storeCreditLedger: [],
-    behaviorFlags: [], layaways: [], layawayPayments: [],
+    storeCreditLedger: [],
+    behaviorFlags: [],
     stock: [], stockAlerts: [],
     timeClockEntries: [], promoRedemptions: [], bundles: [],
     suppliers: [], purchaseOrders: [], registers: [], recountSchedules: [],
@@ -83,6 +92,11 @@ export default async function AdminPage({
       <AppNav />
       <AdminConsole
         store={safeStore}
+        giftCards={giftCards}
+        layaways={layaways}
+        storeCredit={storeCredit}
+        workedTime={workedTime}
+        scheduledDiscounts={scheduledDiscounts}
         adminName={session.employee.displayName}
         adminRole={session.employee.roleKey}
         notice={notice}

@@ -2,6 +2,7 @@
 
 import { mutateStore } from "@/lib/persistence/store";
 import { requireAdminPermission } from "@/lib/authz";
+import { ActionError, answer, type ActionResult } from "@/lib/admin/action-result";
 import { orgTx, orgQuery } from "@/lib/supabase-rest";
 import type { GiftCard, GiftCardTransaction } from "@/lib/domain/types";
 import { revalidatePath } from "next/cache";
@@ -24,20 +25,24 @@ const MAX_GIFT_CARD_AMOUNT = 5_000;
 // business creating cash-equivalent store value or wiping customer balances.
 function requireGiftCardAuthority(roleKey: string | undefined | null): void {
   if (!roleKey || !["owner", "manager"].includes(roleKey)) {
-    throw new Error("Gift card operations require owner or manager role");
+    throw new ActionError("Gift card operations require owner or manager role");
   }
 }
 
-export async function activateGiftCardAction(formData: FormData) {
+export async function activateGiftCardAction(formData: FormData): Promise<ActionResult> {
+  return answer("activateGiftCardAction", () => activate(formData));
+}
+
+async function activate(formData: FormData) {
   const code = formData.get("code") as string;
   const amount = Number(formData.get("amount"));
   const customerId = (formData.get("customerId") as string) || undefined;
 
   if (!code || !Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Code and positive amount are required");
+    throw new ActionError("Code and positive amount are required");
   }
   if (amount > MAX_GIFT_CARD_AMOUNT) {
-    throw new Error(`Amount exceeds maximum of $${MAX_GIFT_CARD_AMOUNT}`);
+    throw new ActionError(`Amount exceeds maximum of $${MAX_GIFT_CARD_AMOUNT}`);
   }
 
   const ctx = await requireAdminPermission("catalog.manage");
@@ -57,10 +62,10 @@ export async function activateGiftCardAction(formData: FormData) {
     actorPassword,
     bucketKey: "gift-card-activate-stepup",
   });
-  if (!stepUp.ok) throw new Error(stepUp.error);
+  if (!stepUp.ok) throw new ActionError(stepUp.error);
 
   const rl = checkRateLimit(`gc-activate:${ctx.employee.id}`);
-  if (!rl.allowed) throw new Error("Too many requests");
+  if (!rl.allowed) throw new ActionError("Too many requests");
 
   if (isPg()) {
     const orgId = ctx.employee.organizationId;
@@ -73,7 +78,7 @@ export async function activateGiftCardAction(formData: FormData) {
       `SELECT id FROM gift_cards WHERE LOWER(code) = LOWER($1) AND organization_id = $2`,
       [code, orgId],
     );
-    if (existing.rows.length > 0) throw new Error(`Gift card code "${code}" already exists`);
+    if (existing.rows.length > 0) throw new ActionError(`Gift card code "${code}" already exists`);
 
     const client = await orgTx(orgId);
     try {
@@ -101,7 +106,7 @@ export async function activateGiftCardAction(formData: FormData) {
       const minted24h = Number(mintedRows[0]?.minted ?? 0) || 0;
       if (minted24h + amount > MAX_DAILY_MINT_PER_ACTOR) {
         await client.query("ROLLBACK");
-        throw new Error(
+        throw new ActionError(
           `24-hour gift-card mint cap of ${formatCurrency(MAX_DAILY_MINT_PER_ACTOR)} exceeded (${formatCurrency(minted24h)} minted in the last 24h). Owner must approve further activations.`,
         );
       }
@@ -118,7 +123,7 @@ export async function activateGiftCardAction(formData: FormData) {
         );
         if (custRows.length === 0) {
           await client.query("ROLLBACK");
-          throw new Error("customer_id does not exist in this organization");
+          throw new ActionError("customer_id does not exist in this organization");
         }
       }
 
@@ -139,7 +144,7 @@ export async function activateGiftCardAction(formData: FormData) {
         const e = err as { code?: string };
         if (e.code === "23505") {
           await client.query("ROLLBACK");
-          throw new Error(`Gift card code "${code}" already exists`);
+          throw new ActionError(`Gift card code "${code}" already exists`);
         }
         throw err;
       }
@@ -167,7 +172,7 @@ export async function activateGiftCardAction(formData: FormData) {
   } else {
     await mutateStore((store) => {
       if (store.giftCards.some((gc) => gc.code === code)) {
-        throw new Error(`Gift card code "${code}" already exists`);
+        throw new ActionError(`Gift card code "${code}" already exists`);
       }
       const now = new Date().toISOString();
       const id = crypto.randomUUID();
@@ -190,15 +195,19 @@ export async function activateGiftCardAction(formData: FormData) {
   revalidatePath("/admin/gift-cards");
 }
 
-export async function reloadGiftCardAction(formData: FormData) {
+export async function reloadGiftCardAction(formData: FormData): Promise<ActionResult> {
+  return answer("reloadGiftCardAction", () => reload(formData));
+}
+
+async function reload(formData: FormData) {
   const giftCardId = formData.get("giftCardId") as string;
   const amount = Number(formData.get("amount"));
 
   if (!giftCardId || !Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Gift card ID and positive amount required");
+    throw new ActionError("Gift card ID and positive amount required");
   }
   if (amount > MAX_GIFT_CARD_AMOUNT) {
-    throw new Error(`Amount exceeds maximum of $${MAX_GIFT_CARD_AMOUNT}`);
+    throw new ActionError(`Amount exceeds maximum of $${MAX_GIFT_CARD_AMOUNT}`);
   }
 
   const ctx = await requireAdminPermission("catalog.manage");
@@ -214,10 +223,10 @@ export async function reloadGiftCardAction(formData: FormData) {
     actorPassword,
     bucketKey: "gift-card-reload-stepup",
   });
-  if (!stepUp.ok) throw new Error(stepUp.error);
+  if (!stepUp.ok) throw new ActionError(stepUp.error);
 
   const rl = checkRateLimit(`gc-reload:${ctx.employee.id}`);
-  if (!rl.allowed) throw new Error("Too many requests");
+  if (!rl.allowed) throw new ActionError("Too many requests");
 
   if (isPg()) {
     const orgId = ctx.employee.organizationId;
@@ -244,7 +253,7 @@ export async function reloadGiftCardAction(formData: FormData) {
       const minted24h = Number(mintedRows[0]?.minted ?? 0) || 0;
       if (minted24h + amount > MAX_DAILY_MINT_PER_ACTOR) {
         await client.query("ROLLBACK");
-        throw new Error(
+        throw new ActionError(
           `24-hour gift-card mint cap of ${formatCurrency(MAX_DAILY_MINT_PER_ACTOR)} exceeded (${formatCurrency(minted24h)} minted in the last 24h). Owner must approve further mints.`,
         );
       }
@@ -257,11 +266,11 @@ export async function reloadGiftCardAction(formData: FormData) {
         `SELECT * FROM gift_cards WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
         [giftCardId, orgId],
       );
-      if (gc.rows.length === 0) { await client.query("ROLLBACK"); throw new Error("Gift card not found"); }
+      if (gc.rows.length === 0) { await client.query("ROLLBACK"); throw new ActionError("Gift card not found"); }
       const card = gc.rows[0];
       if (card.status === "disabled" || card.status === "expired") {
         await client.query("ROLLBACK");
-        throw new Error(`Cannot reload ${card.status} gift card`);
+        throw new ActionError(`Cannot reload ${card.status} gift card`);
       }
       const newBal = Number(card.balance) + amount;
       await client.query(
@@ -292,9 +301,9 @@ export async function reloadGiftCardAction(formData: FormData) {
   } else {
     await mutateStore((store) => {
       const gc = store.giftCards.find((g) => g.id === giftCardId);
-      if (!gc) throw new Error("Gift card not found");
+      if (!gc) throw new ActionError("Gift card not found");
       if (gc.status === "disabled" || gc.status === "expired") {
-        throw new Error(`Cannot reload ${gc.status} gift card`);
+        throw new ActionError(`Cannot reload ${gc.status} gift card`);
       }
       const now = new Date().toISOString();
       gc.balance += amount;
@@ -358,7 +367,7 @@ export async function disableGiftCardAction(
       );
       if (before.length === 0) {
         await client.query("ROLLBACK");
-        throw new Error("Gift card not found");
+        throw new ActionError("Gift card not found");
       }
       // R47-M (idempotent-audit guard): skip UPDATE + audit when the
       // card is already disabled. Prior shape wrote an audit row on
@@ -401,7 +410,7 @@ export async function disableGiftCardAction(
   } else {
     await mutateStore((store) => {
       const gc = store.giftCards.find((g) => g.id === giftCardId);
-      if (!gc) throw new Error("Gift card not found");
+      if (!gc) throw new ActionError("Gift card not found");
       gc.status = "disabled";
       gc.updatedAt = new Date().toISOString();
     });

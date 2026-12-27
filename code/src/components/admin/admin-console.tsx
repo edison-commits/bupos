@@ -46,7 +46,10 @@ const PayrollSummary = dynamic(() => import("@/components/admin/payroll-summary"
 
 import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
+import type { GiftCardLedger, LayawayLedger, StoreCreditLedger } from "@/lib/admin/customer-ledgers";
+import type { WorkedTime } from "@/lib/admin/worked-time-ledger";
 import type { RoleKey } from "@/lib/domain/types";
+import type { ScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
 import {
@@ -61,12 +64,22 @@ import {
 
 export function AdminConsole({
   store: rawStore,
+  giftCards,
+  layaways,
+  storeCredit,
+  workedTime,
+  scheduledDiscounts,
   adminName,
   adminRole,
   notice,
   error,
 }: {
   store: StoreOverview;
+  giftCards: GiftCardLedger;
+  layaways: LayawayLedger;
+  storeCredit: StoreCreditLedger;
+  workedTime: WorkedTime;
+  scheduledDiscounts: ScheduledDiscountList;
   adminName: string;
   adminRole: RoleKey;
   notice?: string;
@@ -80,8 +93,8 @@ export function AdminConsole({
     payInOuts: [], promoCodes: [], roles: [],
     inventoryAdjustments: [], transactionEventPlaceholders: [],
     transactionTenderPlaceholders: [], transactionExceptionPlaceholders: [],
-    giftCards: [], giftCardTransactions: [], storeCreditLedger: [],
-    behaviorFlags: [], layaways: [], layawayPayments: [],
+    storeCreditLedger: [],
+    behaviorFlags: [],
     stock: [], stockAlerts: [],
     timeClockEntries: [], promoRedemptions: [], bundles: [],
     suppliers: [], purchaseOrders: [], registers: [], recountSchedules: [],
@@ -113,7 +126,7 @@ export function AdminConsole({
       {/* ━━ Dashboard ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="dashboard">
         <SectionCard title="Dashboard" description="Real-time key performance indicators for today.">
-          <DashboardKPIs store={store} locationId={store.locations[0]?.id ?? ""} />
+          <DashboardKPIs store={store} giftCards={giftCards.totals} layaways={layaways.totals} locationId={store.locations[0]?.id ?? ""} />
         </SectionCard>
 
         <SectionCard title="Sales summary" description="Transaction activity and tender breakdown.">
@@ -220,20 +233,16 @@ export function AdminConsole({
           </SectionCard>
         </div>
 
-        <SectionCard title="Employee timesheet" description="Today's time clock activity.">
-          <TimesheetView
-            employees={store.employees}
-            timeClockEntries={store.timeClockEntries}
-            locationId={store.locations[0]?.id ?? ""}
-          />
+        <SectionCard title="Employee timesheet" description="Who has worked today, at every store. Hours start when someone signs in on a register and end when they clock out.">
+          <TimesheetView workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Suspicious behavior dashboard" description="Rule-based monitoring of employee activity patterns.">
           <BehaviorDashboard flags={store.behaviorFlags} employees={store.employees} />
         </SectionCard>
 
-        <SectionCard title="Payroll summary" description="Calculate hours worked, overtime, gross pay from time clock data. Export CSV for payroll processing.">
-          <PayrollSummary store={store} />
+        <SectionCard title="Payroll summary" description="Hours worked, overtime and gross pay for a period, with a spreadsheet file for your payroll service.">
+          <PayrollSummary workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Employee scheduling" description="Plan weekly shifts, assign hours, copy schedules, and publish rosters.">
@@ -279,13 +288,15 @@ export function AdminConsole({
             transactions={store.transactionEventPlaceholders}
             tenders={store.transactionTenderPlaceholders}
             shifts={store.shifts}
-            timeClockEntries={store.timeClockEntries}
+            workedShifts={workedTime.shifts}
             exceptions={store.transactionExceptionPlaceholders}
           />
         </SectionCard>
 
-        <SectionCard title="Discount scheduling" description="Set up time-based promotions that auto-activate — happy hour, weekend sales, clearance events.">
+        <SectionCard title="Discount scheduling" description="Sales that start and stop by themselves, by weekday and time or between two dates.">
           <DiscountScheduler
+            list={scheduledDiscounts}
+            timeZone={store.organization?.timezone || "UTC"}
             categories={store.categories.map((c) => ({ id: c.id, name: c.name }))}
           />
         </SectionCard>
@@ -354,30 +365,19 @@ export function AdminConsole({
 
         <div className="grid gap-6 xl:grid-cols-2">
           <SectionCard title="Gift cards" description="Activate, reload, and manage gift card balances.">
-            <GiftCardManager
-              giftCards={store.giftCards}
-              transactions={store.giftCardTransactions}
-              employees={store.employees}
-              customers={store.customers}
-            />
+            <GiftCardManager ledger={giftCards} customers={store.customers} />
           </SectionCard>
 
           <SectionCard title="Store credit" description="Issue and track store credit balances.">
             <StoreCreditManager
               customers={store.customers}
-              ledger={store.storeCreditLedger}
-              employees={store.employees}
+              ledger={storeCredit}
             />
           </SectionCard>
         </div>
 
         <SectionCard title="Layaway orders" description="Deposit-now-pay-later workflows.">
-          <LayawayManager
-            layaways={store.layaways}
-            payments={store.layawayPayments}
-            customers={store.customers}
-            employees={store.employees}
-          />
+          <LayawayManager ledger={layaways} />
         </SectionCard>
 
         <SectionCard title="Loyalty tiers" description="Configure bronze/silver/gold/platinum tiers with escalating earn rates, redemption bonuses, and perks.">
@@ -404,7 +404,7 @@ export function AdminConsole({
       {/* ━━ Daily Report ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="manager_report">
         <SectionCard title="Daily manager report" description="End-of-day operations snapshot with sales, staff performance, cash accountability, and action items.">
-          <DailyManagerReport store={store} />
+          <DailyManagerReport store={store} workedShifts={workedTime.shifts} />
         </SectionCard>
       </SectionPanel>
 

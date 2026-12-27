@@ -296,6 +296,8 @@ async function testHealthEndpoint() {
 
     // Register flow
     const regContext = await browser.newContext();
+    // This sign-in is a check, not work: keep it out of the cashier's hours.
+    await regContext.addCookies([{ name: 'bupos_skip_time_clock', value: '1', url: BASE }]);
     const regPage = await regContext.newPage();
     regPage.on('pageerror', err => {
       log('⚠️', `Client error: ${err.message.split('\n')[0]}`);

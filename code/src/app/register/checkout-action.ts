@@ -8,6 +8,7 @@ import { mutateStore } from "@/lib/persistence/store";
 import { orgTx } from "@/lib/supabase-rest";
 import type { Cart, CheckoutResult, TenderLine } from "@/lib/cart/types";
 import { computeTotals, checkOutCart, manualDiscountTotal, priceOverrideImpact } from "@/lib/cart/cart";
+import { settleScheduledDiscounts } from "@/lib/register/scheduled-discount-service";
 import { cartPromoFromRow, promoRefusal, promoSaleTime, type PromoRow } from "@/lib/register/promo-rules";
 import { getRegisterConfig, readRegisterConfigWith } from "@/lib/config/register-config";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
@@ -467,6 +468,9 @@ export async function checkoutAction(
         if (!terms) redirect("/register?error=Unknown+promo+code");
         cart.promo = terms;
       }
+
+      const scheduledRefusal = await settleScheduledDiscounts(client, context.employee.organizationId, cart, Date.now());
+      if (scheduledRefusal) redirect(`/register?error=${encodeURIComponent(scheduledRefusal)}`);
 
       // --- Server-side totals + derived money figures ---
       totals = computeTotals(cart);
@@ -1201,6 +1205,8 @@ export async function checkoutAction(
       if (!Array.isArray(item.modifierIds) || item.modifierIds.length === 0) {
         item.modifierTotal = 0;
       }
+      // Scheduled discounts live in the database, so here it is one given by hand.
+      if (item.lineDiscount) item.lineDiscount = { ...item.lineDiscount, scheduledId: undefined };
     }
 
     totals = computeTotals(cart);

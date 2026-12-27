@@ -7,16 +7,16 @@ import { TrendingUp, TrendingDown, BarChart3, Users } from 'lucide-react';import
   TransactionEventPlaceholder,
   TransactionTenderPlaceholder,
   ShiftRecord,
-  TimeClockEntry,
   TransactionExceptionPlaceholder,
 } from '@/lib/domain/types';
+import { hours, type WorkedShift } from '@/lib/admin/worked-time';
 
 interface EmployeePerformanceProps {
   employees: Employee[];
   transactions: TransactionEventPlaceholder[];
   tenders: TransactionTenderPlaceholder[];
   shifts: ShiftRecord[];
-  timeClockEntries: TimeClockEntry[];
+  workedShifts: WorkedShift[];
   exceptions: TransactionExceptionPlaceholder[];
 }
 
@@ -46,7 +46,7 @@ export function EmployeePerformance({
   transactions,
   tenders,
   shifts,
-  timeClockEntries,
+  workedShifts,
   exceptions,
 }: EmployeePerformanceProps) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
@@ -137,25 +137,9 @@ export function EmployeePerformance({
     );
     const cashVariance = employeeShifts.reduce((sum, s) => sum + (s.closingVariance || 0), 0);
 
-    // Hours worked from time clock entries
-    const employeeTimeClocks = timeClockEntries.filter(
-      (t) =>
-        t.employeeId === employeeId &&
-        new Date(t.createdAt) >= startDate &&
-        new Date(t.createdAt) <= endDate,
-    );
-
-    let hoursWorked = 0;
-    for (let i = 0; i < employeeTimeClocks.length; i += 2) {
-      const clockIn = employeeTimeClocks[i];
-      const clockOut = employeeTimeClocks[i + 1];
-
-      if (clockIn && clockOut && clockIn.eventType === 'clock_in' && clockOut.eventType === 'clock_out') {
-        const inTime = new Date(clockIn.createdAt).getTime();
-        const outTime = new Date(clockOut.createdAt).getTime();
-        hoursWorked += (outTime - inTime) / (1000 * 60 * 60);
-      }
-    }
+    const hoursWorked = workedShifts
+      .filter((s) => s.employeeId === employeeId && new Date(s.clockIn) >= startDate && new Date(s.clockIn) <= endDate)
+      .reduce((sum, s) => sum + hours(s.workedMs), 0);
 
     const uniqueTransactions = new Set(employeeTransactions.map((t) => t.transactionId)).size;
     const averageTransaction = uniqueTransactions > 0 ? totalSales / uniqueTransactions : 0;
@@ -173,7 +157,7 @@ export function EmployeePerformance({
       cashVariance,
       hoursWorked,
     };
-  }, [employees, transactions, tenders, shifts, timeClockEntries, exceptions]);
+  }, [employees, transactions, tenders, shifts, workedShifts, exceptions]);
 
   const [startDate, endDate] = getDateRange();
 

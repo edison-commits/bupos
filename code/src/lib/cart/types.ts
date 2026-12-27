@@ -6,6 +6,8 @@ export interface LineDiscount {
   mode: DiscountMode;
   value: number; // dollar amount or percentage (0–100)
   reason?: string;
+  /** Set when a scheduled discount put this here by itself. Dollars off are then for the whole line, worked out per unit. */
+  scheduledId?: EntityId;
 }
 
 /**

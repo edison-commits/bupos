@@ -159,7 +159,7 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
       // password second arg. Allow `(lay.id, pwd)` (or any short
       // additional argument list) to keep the regression check on
       // the try/catch + alert shape without locking the call signature.
-      expect(src).toMatch(/try \{\s*await collectLayawayAction\(lay\.id[^)]*\);[\s\S]{0,300}\} catch \(err\) \{[\s\S]{0,200}window\.alert\([\s\S]{0,100}Collect failed:/);
+      expect(src).toMatch(/try \{\s*orThrow\(await collectLayawayAction\(lay\.id[^)]*\)\);[\s\S]{0,300}\} catch \(err\) \{[\s\S]{0,200}window\.alert\([\s\S]{0,100}Collect failed:/);
     });
     it("stocktake-manager createStocktakeAction surfaces errors + keeps form open", () => {
       const src = read("src/components/admin/stocktake-manager.tsx");

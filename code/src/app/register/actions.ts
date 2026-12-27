@@ -9,6 +9,7 @@ import { invalidateStoreCache } from "@/lib/persistence/postgres-read-store";
 import { redirect } from "next/navigation";
 import { requireRegisterPermission, hasPermission } from "@/lib/authz";import { getRegisterSession, getAdminSession, signInRegister, signInRegisterByEmployee, signOutRegister, shouldUseSecureCookie } from "@/lib/auth/session";
 import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
+import { SKIP_TIME_CLOCK_COOKIE } from "@/lib/register/time-clock";
 // AUTH-AUDIT6-HIGH1: PIN-login rate-limiting now goes through the shared
 // `enforceRegisterPinRateLimits` gate (imported inline at the call sites),
 // so the bare in-memory `checkRateLimit` is no longer used in this file.
@@ -150,11 +151,11 @@ export async function registerLoginAction(formData: FormData) {
 /**
  * Shared post-authentication clock-in flow, used by BOTH the PIN path
  * (registerLoginAction) and the no-PIN tap-your-name path (clockInAction):
- * write the login audit, join the register's open drawer if it has one, and
+ * write the login audit, start the person's hours, join the register's open drawer if it has one, and
  * redirect into the register.
  */
 async function finishRegisterClockIn(
-  employee: { id: string; organizationId: string },
+  employee: { id: string; organizationId: string; roleKey: string },
   location: { id: string },
   registerSession: { id: string; deviceId?: string },
   authSessionId: string,
@@ -169,6 +170,21 @@ async function finishRegisterClockIn(
         { location_id: location.id, register_session_id: registerSession.id },
       ).catch((err) => console.error("[finishRegisterClockIn] login audit failed:", safeErr(err))),
     );
+
+    // Hours start with the first sign-in and run until "Clock out", so
+    // switching cashiers during the day changes nothing here. Owners are not
+    // paid by the hour. MUST NOT fail the login.
+    try {
+      const { cookies } = await import("next/headers");
+      if (employee.roleKey !== "owner" && !(await cookies()).get(SKIP_TIME_CLOCK_COOKIE)) {
+        const { pgInsertTimeClockEntry } = await import("@/lib/persistence/postgres-phase3");
+        await pgInsertTimeClockEntry({
+          organizationId: employee.organizationId, employeeId: employee.id, locationId: location.id, eventType: "clock_in",
+        });
+      }
+    } catch (err) {
+      console.error("[finishRegisterClockIn] recording the clock-in failed (login still succeeds):", safeErr(err));
+    }
 
     // Cashiers share the drawer: if this register already has one open, carry
     // on with it. Otherwise nothing opens here and the register asks for the

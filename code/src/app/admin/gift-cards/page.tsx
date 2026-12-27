@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/page-shell";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getAdminSession } from "@/lib/auth/session";
+import { readGiftCardLedger } from "@/lib/admin/customer-ledgers";
 import { readStoreOverview } from "@/lib/persistence/store";
 import { GiftCardManager } from "@/components/admin/gift-card-manager";
 
@@ -11,13 +12,23 @@ export const metadata: Metadata = {
   description: "Activate, reload, and manage gift card balances.",
 };
 
-export default async function GiftCardsPage() {
+export default async function GiftCardsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await getAdminSession();
   if (!session) redirect("/?error=Please+sign+in+to+continue");
 
-  let store;
+  const { q } = await searchParams;
+  const search = typeof q === "string" ? q : "";
+
+  let store, ledger;
   try {
-    store = await readStoreOverview(session.employee.organizationId);
+    [store, ledger] = await Promise.all([
+      readStoreOverview(session.employee.organizationId),
+      readGiftCardLedger(session.employee.organizationId, search),
+    ]);
   } catch (e: unknown) {
     const { safeErr } = await import("@/lib/logging/safe-err");
     console.error("[admin/gift-cards] readStore failed:", safeErr(e));
@@ -32,12 +43,7 @@ export default async function GiftCardsPage() {
       description="Activate, reload, and manage gift card balances."
     >
       <TimezoneBootstrap timezone={store.organization?.timezone} />
-      <GiftCardManager
-        giftCards={store.giftCards}
-        transactions={store.giftCardTransactions}
-        employees={store.employees}
-        customers={store.customers}
-      />
+      <GiftCardManager ledger={ledger} customers={store.customers} />
     </PageShell>
   ));
 }
