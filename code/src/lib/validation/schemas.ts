@@ -282,13 +282,13 @@ export const productImportSchema = z.object({
   action: z.literal("import"),
   // R18-LOW-3 + R26-F8: upper bound on batch size. The 2MB body gate in
   // with-auth.ts is the real ceiling on payload size; this caps row count.
-  // It is as high as it is because every request spends one of the 3
-  // step-up attempts allowed per 5 minutes, so a store's catalog has to fit
-  // in very few requests. The importer splits larger files (batchRows).
+  // The importer splits larger files (batchRows).
   rows: z.array(csvImportRowSchema).min(1).max(MAX_IMPORT_ROWS),
   // Rows of the same file still to come after this request, so a file that is
   // too large is refused before any of it is saved.
   rows_after: z.number().int().nonnegative().max(1_000_000).optional(),
+  // From the previous answer: the password was already checked for this file.
+  import_grant: z.string().max(1000).optional(),
 });
 
 export const productDeleteSchema = z.object({

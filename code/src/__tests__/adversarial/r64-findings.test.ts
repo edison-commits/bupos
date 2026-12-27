@@ -67,8 +67,10 @@ describe("R64 audit fixes — round 14", () => {
 
   describe("R64-H1 HIGH: CSV import excludes soft-deleted products from name lookup", () => {
     const src = read("src/app/api/products/route.ts");
-    it("productsByName SELECT filters WHERE organization_id = $1 AND is_active = true", () => {
-      expect(src).toMatch(/SELECT id, name, category_id FROM products WHERE organization_id = \$1 AND is_active = true/);
+    it("productsByName holds active products of this company only", () => {
+      // One query reads names and slugs; slugs need the deleted products too.
+      expect(src).toMatch(/SELECT id, name, slug, is_active FROM products WHERE organization_id = \$1`/);
+      expect(src).toMatch(/productsByName = new Map\(existingProducts\.filter\(\(p\) => p\.is_active\)/);
     });
   });
 

@@ -51,7 +51,8 @@ function isWorkersRuntime(): boolean {
   }
 }
 
-function getSecret(): string {
+/** Shared by the short-lived tokens. Every caller must prefix what it signs with its own scope. */
+export function getTokenSecret(): string {
   const fromEnv = process.env.CUSTOMER_DISPLAY_SECRET;
   if (fromEnv && fromEnv.length >= 32) return fromEnv;
   // R30-H8: fail closed on ANY Workers runtime (staging / preview /
@@ -68,14 +69,14 @@ function getSecret(): string {
   return process.env.DEV_DISPLAY_SECRET || DEV_STATIC_FALLBACK;
 }
 
-function base64urlEncode(bytes: ArrayBuffer | Uint8Array): string {
+export function base64urlEncode(bytes: ArrayBuffer | Uint8Array): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let str = "";
   for (const b of arr) str += String.fromCharCode(b);
   return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function base64urlDecode(s: string): Uint8Array {
+export function base64urlDecode(s: string): Uint8Array {
   const padded = s.replace(/-/g, "+").replace(/_/g, "/");
   const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
   const bin = atob(padded + pad);
@@ -84,7 +85,7 @@ function base64urlDecode(s: string): Uint8Array {
   return out;
 }
 
-async function hmacSha256(secret: string, data: string): Promise<Uint8Array> {
+export async function hmacSha256(secret: string, data: string): Promise<Uint8Array> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
@@ -97,7 +98,7 @@ async function hmacSha256(secret: string, data: string): Promise<Uint8Array> {
   return new Uint8Array(sig);
 }
 
-function constantTimeEq(a: Uint8Array, b: Uint8Array): boolean {
+export function constantTimeEq(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
@@ -121,7 +122,7 @@ const SCOPE_PREFIX = "display-token-v1\0";
 
 /** Mint a short-lived HMAC-signed token for a register_session. */
 export async function mintDisplayToken(registerSessionId: string): Promise<string> {
-  const secret = getSecret();
+  const secret = getTokenSecret();
   const expiresAt = Date.now() + TTL_MS;
   const payload = `${registerSessionId}.${expiresAt}`;
   const sigBytes = await hmacSha256(secret, SCOPE_PREFIX + payload);
@@ -171,7 +172,7 @@ export async function verifyDisplayToken(token: string): Promise<DisplayTokenCla
     // Both computations run unconditionally so timing stays equal; the
     // boolean is the ORed result. One TTL window (15 min) is enough to
     // age out all v0 tokens — drop the v0 branch after that.
-    const secret = getSecret();
+    const secret = getTokenSecret();
     const expectedSigV1 = (await hmacSha256(secret, SCOPE_PREFIX + payload)).slice(0, 16);
     const expectedSigV0 = (await hmacSha256(secret, payload)).slice(0, 16);
     const providedSig = base64urlDecode(sigB64);

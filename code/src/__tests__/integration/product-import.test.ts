@@ -25,9 +25,11 @@ vi.mock("@/lib/auth/session", () => ({
   getAdminSession: async () => ({ session: { id: "s" }, employee: actor }),
   getRegisterSession: async () => null,
 }));
-vi.mock("@/lib/auth/step-up", () => ({ requireStepUp: async () => ({ ok: true }) }));
+const passwordCheck = vi.hoisted(() => vi.fn(async ({ actorPassword }: { actorPassword?: string }) =>
+  actorPassword === "x" ? { ok: true } : { ok: false, status: 401, error: "Your password is incorrect." }));
+vi.mock("@/lib/auth/step-up", () => ({ requireStepUp: passwordCheck }));
 
-const { MAX_CATALOG_ITEMS } = await import("@/lib/catalog/product-csv");
+const { MAX_CATALOG_ITEMS, MAX_IMPORT_ROWS } = await import("@/lib/catalog/product-csv");
 const { PATCH } = await import("@/app/api/products/route");
 let pool: Pool;
 
@@ -135,11 +137,32 @@ describe("product import", () => {
     }
   });
 
-  it("loads a file close to the catalog limit", async () => {
-    const rows = Array.from({ length: MAX_CATALOG_ITEMS - 100 }, (_, i) => ({ name: `Bulk ${i % 200}`, sku: `BULK-${i}`, price: 5, category: `Cat ${i % 40}`, size: String(i), stock: 2 }));
+  it("loads as many rows as one request may carry", async () => {
+    const rows = Array.from({ length: MAX_IMPORT_ROWS }, (_, i) => ({ name: `Bulk ${i % 200}`, sku: `BULK-${i}`, price: 5, category: `Cat ${i % 40}`, size: String(i), stock: 2 }));
     const { status, body } = await importRows(rows);
     expect(status).toBe(200);
     expect(body).toMatchObject({ created: rows.length, stock_units: rows.length * 2 });
+    expect(body.import_grant).toBeUndefined(); // nothing left to send
+    // Postgres knows about them at once, so the register's query is planned for them.
+    const { rows: [seen] } = await pool.query(`SELECT reltuples FROM pg_class WHERE oid = 'product_variants'::regclass`);
+    const { rows: [real] } = await pool.query(`SELECT count(*)::int AS n FROM product_variants`);
+    expect(seen.reltuples).toBeGreaterThan(real.n * 0.9);
+  });
+
+  it("asks for the password once for a file sent in several requests", async () => {
+    const row = (n: number) => [{ name: `Part ${n}`, sku: `PART-${n}`, price: 5 }];
+    passwordCheck.mockClear();
+    const first = await importRows(row(1), { rows_after: 2 });
+    const second = await importRows(row(2), { rows_after: 1, import_grant: first.body.import_grant, actorPassword: undefined });
+    const third = await importRows(row(3), { rows_after: 0, import_grant: second.body.import_grant, actorPassword: undefined });
+    expect([first.status, second.status, third.status]).toEqual([200, 200, 200]);
+    expect(passwordCheck).toHaveBeenCalledTimes(1);
+
+    // More rows than the file had left, or no grant at all, needs the password.
+    const extra = await importRows([...row(4), ...row(5)], { import_grant: second.body.import_grant, actorPassword: undefined });
+    expect(extra.status).toBe(401);
+    expect((await importRows(row(4), { actorPassword: undefined })).status).toBe(401);
+    expect(await stockOf("PART-4")).toHaveLength(0);
   });
 
   it("saves waist and inseam, and treats a UPC with or without its leading 0 as one barcode", async () => {
@@ -162,7 +185,7 @@ describe("product import", () => {
   it("refuses a file that would make the catalog too large, before saving any of it", async () => {
     const { status, body } = await importRows([{ name: "One Too Many", sku: "BIG-1", price: 5 }], { rows_after: MAX_CATALOG_ITEMS });
     expect(status).toBe(400);
-    expect(body.error).toMatch(/register can handle 1,000/);
+    expect(body.error).toMatch(/register can handle 40,000/);
     expect(await stockOf("BIG-1")).toEqual([]);
   });
 });
