@@ -1,5 +1,6 @@
 "use client";
 
+import { isPracticeScope } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import type { Category, Customer, Employee, GiftCard, InventoryLevel, Location, Product, ProductBundle, ProductVariant, PromoCode, RegisterConfiguration, RegisterSessionRecord, ShiftRecord, TenderType } from "@/lib/domain/types";
 import type { Cart, CartTotals, DiscountMode, LineDiscount, TenderLine } from "@/lib/cart/types";
@@ -89,7 +90,7 @@ function broadcastCustomerDisplay(data: Record<string, unknown>) {
     if (!_customerDisplayChannel) {
       _customerDisplayChannel = new BroadcastChannel("basicuniformpos_customer_display");
     }
-    _customerDisplayChannel.postMessage(data);
+    _customerDisplayChannel.postMessage(isPracticeScope() ? { ...data, practice: true } : data);
     // Success — clear the backoff so the next message tries again.
     _customerDisplayLastFailureAt = 0;
   } catch {

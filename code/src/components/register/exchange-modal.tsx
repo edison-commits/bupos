@@ -1,5 +1,6 @@
 "use client";
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useEffect } from "react";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder, Location } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
@@ -152,7 +153,7 @@ export function ExchangeModal({
     let abort = false;
     setLoadingSnapshot(true);
     setSnapshotError(null);
-    fetch(`/api/transactions/by-id/${selectedTxn.transactionId}?withCart=1`, { credentials: "include" })
+    registerFetch(`/api/transactions/by-id/${selectedTxn.transactionId}?withCart=1`, { credentials: "include" })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = await res.json() as { found: boolean; transaction?: FetchedTransaction };
