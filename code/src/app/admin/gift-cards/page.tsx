@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/page-shell";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getAdminSession } from "@/lib/auth/session";
-import { readSafeStore } from "@/lib/persistence/safe-read-store";
+import { readStoreOverview } from "@/lib/persistence/store";
 import { GiftCardManager } from "@/components/admin/gift-card-manager";
 
 export const metadata: Metadata = {
@@ -17,7 +17,7 @@ export default async function GiftCardsPage() {
 
   let store;
   try {
-    store = await readSafeStore(session.employee.organizationId);
+    store = await readStoreOverview(session.employee.organizationId);
   } catch (e: unknown) {
     const { safeErr } = await import("@/lib/logging/safe-err");
     console.error("[admin/gift-cards] readStore failed:", safeErr(e));

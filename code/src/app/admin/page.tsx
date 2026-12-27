@@ -2,7 +2,7 @@ import { AppNav } from "@/components/layout/app-nav";
 import { AdminConsole } from "@/components/admin/admin-console";
 import { PageShell } from "@/components/ui/page-shell";
 import { getAdminSession } from "@/lib/auth/session";
-import { readStore } from "@/lib/persistence/store";
+import { readStoreOverview } from "@/lib/persistence/store";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
@@ -26,7 +26,7 @@ export default async function AdminPage({
 
   let store;
   try {
-    store = await readStore(session.employee.organizationId);
+    store = await readStoreOverview(session.employee.organizationId);
   } catch (e: unknown) {
     // R45-M: never embed raw `err.message` in the redirect URL. pg
     // errors carry DETAIL fragments / bound-param values / SQL
@@ -52,15 +52,14 @@ export default async function AdminPage({
   // Ensure all arrays exist — RPC may omit empty collections or connection drops
   // can produce partial store data. Guard every array field.
   const safeStore = Object.assign({
-    locations: [], employees: [], categories: [], products: [], variants: [],
-    inventory: [], customers: [], modifierGroups: [], modifiers: [],
+    locations: [], employees: [], categories: [], customers: [], modifierGroups: [], modifiers: [],
     authCredentials: [], sessions: [], shifts: [], registerSessions: [],
     payInOuts: [], promoCodes: [], roles: [],
     inventoryAdjustments: [], transactionEventPlaceholders: [],
     transactionTenderPlaceholders: [], transactionExceptionPlaceholders: [],
     giftCards: [], giftCardTransactions: [], storeCreditLedger: [],
     behaviorFlags: [], layaways: [], layawayPayments: [],
-    stocktakes: [], stocktakeLines: [], transfers: [], transferLines: [],
+    stock: [], stockAlerts: [],
     timeClockEntries: [], promoRedemptions: [], bundles: [],
     suppliers: [], purchaseOrders: [], registers: [], recountSchedules: [],
   }, store);

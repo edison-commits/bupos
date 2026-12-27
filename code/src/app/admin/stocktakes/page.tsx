@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/page-shell";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getAdminSession } from "@/lib/auth/session";
-import { readSafeStore } from "@/lib/persistence/safe-read-store";
+import { locationsVisibleTo, readStocktakeList } from "@/lib/inventory/back-office-lists";
+import { readStoreOverview } from "@/lib/persistence/store";
 import { StocktakeManager } from "@/components/admin/stocktake-manager";
 
 export const metadata: Metadata = {
@@ -15,12 +16,15 @@ export default async function StocktakesPage() {
   const session = await getAdminSession();
   if (!session) redirect("/?error=Please+sign+in+to+continue");
 
-  let store;
+  let store, stocktakes;
   try {
-    store = await readSafeStore(session.employee.organizationId);
+    [store, stocktakes] = await Promise.all([
+      readStoreOverview(session.employee.organizationId),
+      readStocktakeList(session.employee.organizationId, locationsVisibleTo(session.employee)),
+    ]);
   } catch (e: unknown) {
     const { safeErr } = await import("@/lib/logging/safe-err");
-    console.error("[admin/stocktakes] readStore failed:", safeErr(e));
+    console.error("[admin/stocktakes] load failed:", safeErr(e));
     redirect("/?error=Store+load+failed");
   }
 
@@ -33,11 +37,8 @@ export default async function StocktakesPage() {
     >
       <TimezoneBootstrap timezone={store.organization?.timezone} />
       <StocktakeManager
-        stocktakes={store.stocktakes}
-        lines={store.stocktakeLines}
+        stocktakes={stocktakes}
         locations={store.locations}
-        variants={store.variants}
-        products={store.products}
         categories={store.categories}
         employees={store.employees}
       />

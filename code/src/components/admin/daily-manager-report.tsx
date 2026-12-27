@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { LocalStoreData } from '@/lib/persistence/types';
+import type { StockAlert, StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
 
 interface DailyStats {
@@ -17,7 +17,7 @@ interface DailyStats {
   tenderBreakdown: Record<string, { amount: number; count: number }>;
   employeeMetrics: Record<string, EmployeeMetrics>;
   shiftData: ShiftMetrics[];
-  inventoryAlerts: InventoryAlert[];
+  inventoryAlerts: StockAlert[];
   exceptions: ExceptionAlert[];
   topCategories: CategoryRevenue[];
   newCustomers: number;
@@ -46,15 +46,6 @@ interface ShiftMetrics {
   declaredCash: number;
   variance: number;
   blindClose: boolean;
-}
-
-interface InventoryAlert {
-  productId: string;
-  productName: string;
-  variant: string;
-  alertType: 'out_of_stock' | 'below_reorder';
-  currentQty: number;
-  reorderPoint: number;
 }
 
 interface ExceptionAlert {
@@ -108,7 +99,7 @@ function getDateRangeForDay(date: Date): { start: Date; end: Date } {
   return { start, end };
 }
 
-function computeDailyStats(store: LocalStoreData, date: Date): DailyStats {
+function computeDailyStats(store: StoreOverview, date: Date): DailyStats {
   const { start, end } = getDateRangeForDay(date);
 
   const dayTransactions = store.transactionEventPlaceholders?.filter((e) => {
@@ -281,8 +272,6 @@ function computeDailyStats(store: LocalStoreData, date: Date): DailyStats {
     };
   });
 
-  const variantMap = new Map(store.variants?.map((v) => [v.id, v]) || []);
-  const productMap = new Map(store.products?.map((p) => [p.id, p]) || []);
   const categoryMap = new Map(store.categories?.map((c) => [c.id, c]) || []);
 
   const categoryRevenue: Record<string, number> = {};
@@ -295,32 +284,6 @@ function computeDailyStats(store: LocalStoreData, date: Date): DailyStats {
     }))
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
-
-  const inventoryAlerts: InventoryAlert[] = [];
-  store.inventory?.forEach((inv) => {
-    const variant = variantMap.get(inv.productVariantId);
-    const product = variant ? productMap.get(variant.productId) : null;
-
-    if (inv.onHand <= 0) {
-      inventoryAlerts.push({
-        productId: product?.id || '',
-        productName: product?.name || 'Unknown',
-        variant: variant?.name || '',
-        alertType: 'out_of_stock',
-        currentQty: 0,
-        reorderPoint: inv.reorderPoint,
-      });
-    } else if (inv.onHand < inv.reorderPoint) {
-      inventoryAlerts.push({
-        productId: product?.id || '',
-        productName: product?.name || 'Unknown',
-        variant: variant?.name || '',
-        alertType: 'below_reorder',
-        currentQty: inv.onHand,
-        reorderPoint: inv.reorderPoint,
-      });
-    }
-  });
 
   const dayCustomerTransactions = new Set<string>();
   dayTransactions.forEach((t) => {
@@ -366,7 +329,7 @@ function computeDailyStats(store: LocalStoreData, date: Date): DailyStats {
     tenderBreakdown,
     employeeMetrics,
     shiftData,
-    inventoryAlerts,
+    inventoryAlerts: store.stockAlerts,
     exceptions,
     topCategories,
     newCustomers,
@@ -389,7 +352,7 @@ function getWeatherInfo(code: number): { condition: string; icon: string; isRain
   return { condition: 'Unknown', icon: '❓', isRaining: false };
 }
 
-export function DailyManagerReport({ store }: { store: LocalStoreData }) {
+export function DailyManagerReport({ store }: { store: StoreOverview }) {
   const today = new Date();
   const [selectedDate, setSelectedDate] = useState(today);
   const [notes, setNotes] = useState('');
@@ -1009,15 +972,15 @@ export function DailyManagerReport({ store }: { store: LocalStoreData }) {
         <div className="bg-white rounded-2xl p-6 mb-6 shadow-sm">
           <h2 className="text-lg font-bold text-zinc-900 mb-4">Inventory Alerts</h2>
           <div className="space-y-2">
-            {stats.inventoryAlerts.slice(0, 8).map((alert) => (
-              <div key={alert.productId} className="flex items-center justify-between p-3 bg-red-50 border border-red-200 rounded-lg">
+            {stats.inventoryAlerts.map((alert) => (
+              <div key={alert.inventoryLevelId} className="flex items-center justify-between p-3 bg-red-50 border border-red-200 rounded-lg">
                 <div>
                   <p className="font-medium text-zinc-900">{alert.productName}</p>
-                  <p className="text-xs text-zinc-600">{alert.variant}</p>
+                  <p className="text-xs text-zinc-600">{alert.variantName}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold text-red-700">
-                    {alert.alertType === 'out_of_stock' ? 'OUT OF STOCK' : `${alert.currentQty} on hand`}
+                    {alert.alertType === 'out_of_stock' ? 'OUT OF STOCK' : `${alert.onHand} on hand`}
                   </p>
                   <p className="text-xs text-zinc-600">Reorder: {alert.reorderPoint}</p>
                 </div>

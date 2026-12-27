@@ -15,18 +15,9 @@ export type SectionKey =
   | "manager_report"
   | "settings";
 
-// Some sections in admin-console.tsx (the inline `/admin` overview)
-// have known production crashes — clicking Catalog / Inventory /
-// Settings throws "Server Components render error" with digest
-// 1167424528 on basicuniformpos.com (root cause not yet recovered
-// from Worker logs; 3 sections share the digest, suggesting a shared
-// SSR throw inside a dynamic import or a stale RSC reference).
-//
-// The dedicated routes `/admin/products`, `/admin/inventory`,
-// `/admin/settings` work correctly. Wire those three sidebar
-// buttons to navigate to the dedicated routes via Next.js Link
-// (full client-side navigation) instead of the broken inline
-// SectionPanel switch. Users get the working pages immediately.
+// Catalog, Inventory and Settings open their own pages. Settings also has an
+// inline panel in admin-console.tsx, which had a production crash (digest
+// 1167424528) and is not reachable from here.
 //
 // Other sections (Dashboard, Staff, Sales, Reports, Finance,
 // Calendar, Daily Report) keep the inline-render path because they
@@ -87,8 +78,7 @@ export function AdminLayout({
                 ? { background: `${section.color}12`, color: section.color, borderLeft: `3px solid ${section.color}` }
                 : { color: 'var(--text-secondary)', borderLeft: '3px solid transparent' };
               // When a section has an `href`, render a Link to the
-              // dedicated route. The inline SectionPanel for that
-              // section is broken in production (digest 1167424528).
+              // dedicated route.
               if (section.href) {
                 return (
                   <Link

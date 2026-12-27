@@ -248,8 +248,8 @@ describe("a practice sale", () => {
     expect(await clockIn(practiceOrg, "Practice Cashier 1")).toBe("/register?notice=Clocked in");
     expect(await openDrawer("150")).not.toContain("error=");
     expect(await one(`SELECT opening_float::float AS cash FROM shifts WHERE organization_id = $1 AND status = 'open'`, [practiceOrg])).toEqual({ cash: 150 });
-    const { readStore } = await import("@/lib/persistence/store");
-    expect((await readStore(practiceOrg)).organization.isPractice).toBe(true);
+    const { readStoreOverview } = await import("@/lib/persistence/store");
+    expect((await readStoreOverview(practiceOrg)).organization.isPractice).toBe(true);
 
     const { checkoutAction } = await import("@/app/register/checkout-action");
     const variant = await one(`SELECT id FROM product_variants WHERE organization_id = $1 AND sku = 'POLO-M'`, [practiceOrg]);

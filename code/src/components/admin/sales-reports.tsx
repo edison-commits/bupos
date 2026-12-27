@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
 
 type DateRange = "today" | "7d" | "30d" | "all";
 
-export function SalesReports({ store }: { store: LocalStoreData }) {
+export function SalesReports({ store }: { store: StoreOverview }) {
   const [dateRange, setDateRange] = useState<DateRange>("today");
   const [hourStart, setHourStart] = useState(0);
   const [hourEnd, setHourEnd] = useState(23);

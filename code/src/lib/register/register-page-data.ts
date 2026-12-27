@@ -17,7 +17,7 @@ type Row = Record<string, unknown>;
 export async function readRegisterPageData(organizationId: string, locationId: string): Promise<RegisterPageData> {
   if (!process.env.USE_POSTGRES) {
     const { readStore } = await import("@/lib/persistence/store");
-    const { organization, categories, customers, promoCodes, bundles, registerConfiguration } = await readStore(organizationId);
+    const { organization, categories, customers, promoCodes, bundles, registerConfiguration } = await readStore();
     return { organization, categories, customers, promoCodes, bundles, registerConfiguration };
   }
 

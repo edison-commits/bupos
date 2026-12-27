@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 
 interface DashboardKPIsProps {
-  store: LocalStoreData;
+  store: StoreOverview;
   locationId: string;
 }
 
@@ -57,8 +57,9 @@ export function DashboardKPIs({ store, locationId }: DashboardKPIsProps) {
     const totalVariance = closedShifts.reduce((s, sh) => s + Math.abs(sh.closingVariance ?? 0), 0);
 
     // Inventory alerts
-    const lowStockCount = (store.inventory ?? []).filter((inv) => inv.locationId === locationId && inv.onHand > 0 && inv.onHand <= inv.reorderPoint).length;
-    const outOfStockCount = (store.inventory ?? []).filter((inv) => inv.locationId === locationId && inv.onHand <= 0).length;
+    const stock = store.stock.find((s) => s.locationId === locationId);
+    const lowStockCount = stock?.lowStock ?? 0;
+    const outOfStockCount = stock?.outOfStock ?? 0;
 
     // Behavior flags (unreviewed)
     const unreviewedFlags = (store.behaviorFlags ?? []).filter((f) => !f.isReviewed).length;

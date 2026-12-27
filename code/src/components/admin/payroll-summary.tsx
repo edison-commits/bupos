@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import type { LocalStoreData } from '@/lib/persistence/types';
+import type { StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
 
@@ -40,7 +40,7 @@ const DEFAULT_HOURLY_RATES: Record<string, number> = {
   owner: 0,
 };
 
-export function PayrollSummary({ store }: { store: LocalStoreData }) {
+export function PayrollSummary({ store }: { store: StoreOverview }) {
   const [selectedPeriod, setSelectedPeriod] = useState<'current_week' | 'previous_week' | 'current_biweekly' | 'custom'>('current_week');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');

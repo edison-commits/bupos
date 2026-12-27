@@ -2,10 +2,10 @@
 
 import { formatCurrency } from "@/lib/format";
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
-import { LocalStoreData } from "@/lib/persistence/types";
+import { StoreOverview } from "@/lib/persistence/types";
 
 interface DashboardChartsProps {
-  store: LocalStoreData;
+  store: StoreOverview;
 }
 
 export function DashboardCharts({ store }: DashboardChartsProps) {
@@ -120,7 +120,7 @@ export function DashboardCharts({ store }: DashboardChartsProps) {
 
 // Helper functions
 
-function prepareSalesTrendData(store: LocalStoreData) {
+function prepareSalesTrendData(store: StoreOverview) {
   const now = new Date();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
@@ -156,7 +156,7 @@ function prepareSalesTrendData(store: LocalStoreData) {
   return result;
 }
 
-function prepareHourlySalesData(store: LocalStoreData) {
+function prepareHourlySalesData(store: StoreOverview) {
   const hourlyTotals: Record<number, number> = {};
 
   store.transactionEventPlaceholders.forEach((event) => {
@@ -184,7 +184,7 @@ function prepareHourlySalesData(store: LocalStoreData) {
   return result;
 }
 
-function prepareTenderTypeData(store: LocalStoreData) {
+function prepareTenderTypeData(store: StoreOverview) {
   const tenderTotals: Record<string, number> = {};
 
   store.transactionTenderPlaceholders.forEach((tender) => {
@@ -198,7 +198,7 @@ function prepareTenderTypeData(store: LocalStoreData) {
   }));
 }
 
-function prepareSalesByEmployeeData(store: LocalStoreData) {
+function prepareSalesByEmployeeData(store: StoreOverview) {
   const employeeSales: Record<string, number> = {};
   const employeeMap = new Map(store.employees.map((e) => [e.id, e.displayName]));
 

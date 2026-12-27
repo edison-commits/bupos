@@ -211,7 +211,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
     }
   } else {
     // JSON fallback path — store.authCredentials has hashes in JSON mode
-    const store = await readStore(organizationId);
+    const store = await readStore();
     for (const cred of store.authCredentials) {
       if (cred.pinHash && await verifySecret(pin, cred.pinHash)) {
         const emp = store.employees.find((e) => e.id === cred.employeeId && e.isActive);

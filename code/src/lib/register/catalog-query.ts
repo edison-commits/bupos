@@ -60,7 +60,7 @@ export async function readCatalogPage(request: CatalogPageRequest): Promise<stri
 /** The JSON-file store used in development without a database: everything in one part. */
 async function readFromJsonStore({ organizationId, locationId }: CatalogScope): Promise<CatalogPage> {
   const { readStore } = await import("@/lib/persistence/store");
-  const store = await readStore(organizationId);
+  const store = await readStore();
   const products = new Map(store.products.map((p) => [p.id, p]));
   const stock = new Map(store.inventory.filter((i) => i.locationId === locationId).map((i) => [i.productVariantId, i.onHand]));
   const rows = store.variants.flatMap((v): CatalogRow[] => {

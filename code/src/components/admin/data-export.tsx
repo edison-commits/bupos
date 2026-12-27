@@ -1,10 +1,12 @@
 "use client";
 
-import type { LocalStoreData } from "@/lib/persistence/types";
+import { authFetch } from "@/lib/api/client";
 import { csvCell } from "@/lib/format/csv-sanitize";
+import type { StoreOverview } from "@/lib/persistence/types";
+import { saveFile } from "@/lib/utils/save-file";
 
 interface DataExportProps {
-  store: LocalStoreData;
+  store: StoreOverview;
 }
 
 // R39-A2-7: delegate to the shared `csvCell` helper so every cell
@@ -18,13 +20,7 @@ function downloadCSV(filename: string, headers: string[], rows: string[][]) {
     headers.map((h) => csvCell(h)).join(","),
     ...rows.map((r) => r.map((cell) => csvCell(cell)).join(",")),
   ].join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(filename, new Blob([csv], { type: "text/csv" }));
 }
 
 export function DataExport({ store }: DataExportProps) {
@@ -73,44 +69,15 @@ export function DataExport({ store }: DataExportProps) {
     );
   };
 
-  const handleExportInventory = () => {
-    const headers = [
-      "SKU",
-      "Product Name",
-      "Variant Name",
-      "On Hand",
-      "Reserved",
-      "Reorder Point",
-      "Retail Value",
-      "Cost Value",
-    ];
-    const rows = store.inventory.map((inv) => {
-      const variant = store.variants.find(
-        (v) => v.id === inv.productVariantId
-      );
-      const product = variant
-        ? store.products.find((p) => p.id === variant.productId)
-        : null;
-      const retailValue = variant ? variant.price * inv.onHand : 0;
-      const costValue = variant?.cost ? variant.cost * inv.onHand : 0;
-
-      return [
-        variant?.sku ?? "unknown",
-        product?.name ?? "Unknown",
-        variant?.name ?? "Unknown",
-        String(inv.onHand),
-        String(inv.reserved),
-        String(inv.reorderPoint),
-        retailValue.toFixed(2),
-        costValue.toFixed(2),
-      ];
-    });
-
-    downloadCSV(
-      `inventory_${new Date().toISOString().split("T")[0]}.csv`,
-      headers,
-      rows
-    );
+  // Made on the server: a store can have tens of thousands of stock rows.
+  const handleExportInventory = async () => {
+    const res = await authFetch("/api/export?type=inventory&location=all").catch(() => null);
+    if (!res?.ok) {
+      const reason = (await res?.json().catch(() => null))?.error;
+      window.alert(reason ?? "The inventory file could not be made. Try again.");
+      return;
+    }
+    saveFile(`inventory_${new Date().toISOString().split("T")[0]}.csv`, await res.blob());
   };
 
   const handleExportTenderSummary = () => {
