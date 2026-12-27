@@ -115,8 +115,13 @@ test("back office lists show the register's work, and scheduled discounts reach 
   });
 
   await test.step("a gift card can be activated and found by its ending", async () => {
-    await page.goto("/admin/gift-cards");
-    await page.getByRole("button", { name: "Activate new gift card" }).click();
+    // The customer was added straight to the database, so the page's saved
+    // copy of the customers may be up to 30 seconds behind.
+    await expect(async () => {
+      await page.goto("/admin/gift-cards");
+      await page.getByRole("button", { name: "Activate new gift card" }).click();
+      await expect(page.getByLabel("Customer (optional)").locator(`option[value="${CUSTOMER}"]`)).toHaveCount(1, { timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
     await page.getByLabel("Card code").fill(CODE);
     await page.getByLabel("Amount ($)").fill("35");
     await page.getByLabel("Customer (optional)").selectOption(CUSTOMER);
