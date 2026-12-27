@@ -10,6 +10,8 @@ import { withDualAuth, withAdminAuth } from '@/lib/api/with-auth';
 import { randomUUID } from '@/lib/uuid';
 import { validateBody, productCreateSchema, productUpdateSchema, productDeleteSchema, productImportSchema } from '@/lib/validation/schemas';
 import { resolveSizeFields } from '@/lib/catalog/variant-size';
+import { barcodeKey } from '@/lib/catalog/barcode';
+import { MAX_CATALOG_ITEMS } from '@/lib/catalog/product-csv';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 
 import { safeErr } from "@/lib/logging/safe-err";
@@ -1067,7 +1069,7 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
       }
 
-      const iv = validateBody(productImportSchema, { action: 'import', rows: body.rows });
+      const iv = validateBody(productImportSchema, { action: 'import', rows: body.rows, rows_after: body.rows_after });
       if (!iv.success) return NextResponse.json({ error: iv.error }, { status: 400 });
       const rows = iv.data.rows;
 
@@ -1134,14 +1136,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       );
       const existingSkus = new Set<string>();
       const existingBarcodes = new Set<string>();
+      let catalogItems = 0;
       for (const v of variantResult.rows as { sku: string; barcode: string | null; is_active: boolean }[]) {
         existingSkus.add(v.sku.toLowerCase());
-        if (v.barcode && v.is_active) existingBarcodes.add(v.barcode.toLowerCase());
+        if (v.is_active) catalogItems++;
+        if (v.barcode && v.is_active) existingBarcodes.add(barcodeKey(v.barcode));
       }
 
       const newCategories: { displayName: string; slug: string }[] = [];
       const newProducts: { id: string; categoryKey: string; name: string; slug: string; description: string | null; imageUrl: string | null; isActive: boolean; defaultVariantId: string }[] = [];
-      const newVariants: { id: string; levelId: string; productId: string; sku: string; barcode: string | null; name: string; size: string | null; color: string | null; price: number; compareAtPrice: number | null; cost: number; isActive: boolean; stock: number; reorderPoint: number }[] = [];
+      const newVariants: { id: string; levelId: string; productId: string; sku: string; barcode: string | null; name: string; size: string | null; waist: string | null; inseam: string | null; color: string | null; price: number; compareAtPrice: number | null; cost: number; isActive: boolean; stock: number; reorderPoint: number }[] = [];
       const batchSkus = new Set<string>();
       const batchBarcodes = new Set<string>();
 
@@ -1150,17 +1154,17 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         const skip = (message: string) => { results.push({ row: rowNum, status: 'skipped', name: row.name, message }); };
 
         const skuKey = row.sku.toLowerCase();
-        const barcodeKey = row.barcode?.toLowerCase();
+        const codeKey = row.barcode ? barcodeKey(row.barcode) : undefined;
         if (row.price <= 0) return skip('Price must be above zero');
         if (existingSkus.has(skuKey)) return skip(`SKU "${row.sku}" already exists. Its price and stock were not changed`);
         if (batchSkus.has(skuKey)) return skip(`SKU "${row.sku}" appears more than once in the file`);
         // One barcode on two items would ring up the wrong one, and the unique
         // index would fail the whole import.
-        if (barcodeKey && (existingBarcodes.has(barcodeKey) || batchBarcodes.has(barcodeKey))) {
+        if (codeKey && (existingBarcodes.has(codeKey) || batchBarcodes.has(codeKey))) {
           return skip(`Barcode "${row.barcode}" is already used by another item`);
         }
         batchSkus.add(skuKey);
-        if (barcodeKey) batchBarcodes.add(barcodeKey);
+        if (codeKey) batchBarcodes.add(codeKey);
 
         const isActive = row.is_active?.toLowerCase() !== 'false';
         const variantId = randomUUID();
@@ -1181,10 +1185,11 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
             isActive, defaultVariantId: variantId,
           });
         }
+        const size = resolveSizeFields({ sizeLabel: row.size });
         newVariants.push({
           id: variantId, levelId: randomUUID(), productId, sku: row.sku, barcode: row.barcode ?? null,
-          name: [row.size, row.color].filter(Boolean).join(' / ') || row.name,
-          size: row.size ?? null, color: row.color ?? null,
+          name: [size.sizeLabel, row.color].filter(Boolean).join(' / ') || row.name,
+          size: size.sizeLabel ?? null, waist: size.waist ?? null, inseam: size.inseam ?? null, color: row.color ?? null,
           price: row.price, compareAtPrice: row.compare_at_price ?? null, cost: row.cost ?? 0, isActive,
           stock: row.stock ?? 0, reorderPoint: row.reorder_point ?? 0,
         });
@@ -1192,6 +1197,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       });
 
       const created = newVariants.length;
+      // Every register loads the whole catalog, so one that is too large would
+      // stop the live register from opening.
+      const catalogAfter = catalogItems + newVariants.filter((v) => v.isActive).length + (iv.data.rows_after ?? 0);
+      if (created > 0 && catalogAfter > MAX_CATALOG_ITEMS) {
+        await client.query('ROLLBACK');
+        return NextResponse.json(
+          { error: `This would bring the catalog to ${catalogAfter.toLocaleString('en-US')} items, and the register can handle ${MAX_CATALOG_ITEMS.toLocaleString('en-US')}. Nothing from this batch was imported. Leave out items you no longer sell.` },
+          { status: 400 },
+        );
+      }
       const skipped = rows.length - created;
       const stockUnits = newVariants.reduce((sum, v) => sum + v.stock, 0);
 
@@ -1230,15 +1245,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       if (newVariants.length > 0) {
         const variantIds = newVariants.map((v) => v.id);
         await client.query(
-          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
-           SELECT t.id, $1, t.product_id, t.sku, t.barcode, t.name, t.size_label, t.color_label, t.price, t.compare_at_price, t.cost, t.is_active, NOW(), NOW()
-             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::boolean[])
-               AS t(id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active)`,
+          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, waist, inseam, created_at, updated_at)
+           SELECT t.id, $1, t.product_id, t.sku, t.barcode, t.name, t.size_label, t.color_label, t.price, t.compare_at_price, t.cost, t.is_active, t.waist, t.inseam, NOW(), NOW()
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::boolean[], $13::text[], $14::text[])
+               AS t(id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, waist, inseam)`,
           [
             orgId, variantIds, newVariants.map((v) => v.productId), newVariants.map((v) => v.sku),
             newVariants.map((v) => v.barcode), newVariants.map((v) => v.name), newVariants.map((v) => v.size),
             newVariants.map((v) => v.color), newVariants.map((v) => v.price), newVariants.map((v) => v.compareAtPrice),
             newVariants.map((v) => v.cost), newVariants.map((v) => v.isActive),
+            newVariants.map((v) => v.waist), newVariants.map((v) => v.inseam),
           ]
         );
 

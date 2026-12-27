@@ -32,12 +32,12 @@ describe("parseNumber", () => {
 });
 
 describe("parseProductCsv", () => {
-  // MARKED GUESS: header names from public descriptions of QuickBooks Desktop
-  // POS, not from the store's file. Replace with a real sample when we have one.
+  // Made-up rows. Item Number, the quantities, the cost and the reorder point
+  // are still guessed header names; the rest match the store's own export.
   const QB = [
     "Item Number,Item Name,Department Name,Attribute,Size,Average Unit Cost,Regular Price,UPC,Qty 1,Qty 2,Reorder Point 1,Vendor Name",
-    '1001,Pique Polo,Boys Tops,Navy,M,"6.25","$1,014.99",012345678905,24,3,6,Acme',
-    "1002,Pique Polo,Boys Tops,Navy,L,6.25,14.99,,-2,0,,Acme",
+    '1001,Pique Polo,Boys Tops,8q,M,"6.25","$1,014.99",012345678905,24,3,6,Acme',
+    "1002,Pique Polo,Boys Tops,8q,L,6.25,14.99,,-2,0,,Acme",
   ].join("\r\n");
 
   it("maps the assumed QuickBooks POS columns, including stock", () => {
@@ -46,10 +46,20 @@ describe("parseProductCsv", () => {
     expect(p.problems).toEqual([]);
     expect(p.rows[0]).toEqual({
       row_number: 2, name: "Pique Polo", sku: "1001", price: 1014.99, category: "Boys Tops", barcode: "012345678905",
-      size: "M", color: "Navy", cost: 6.25, stock: 24, reorder_point: 6,
+      size: "M", cost: 6.25, stock: 24, reorder_point: 6,
     });
     expect(p.stockUnits).toBe(24);
-    expect(p.ignoredColumns).toEqual(["Qty 2", "Vendor Name"]);
+    expect(p.ignoredColumns).toEqual(["Attribute", "Qty 2", "Vendor Name"]);
+  });
+  it("asks for Item Number when a QuickBooks POS export was made without it", () => {
+    const p = parseProductCsv("Item Name,Item Description,Attribute,Size,Regular Price,Tax Code,UPC,Department Name,Vendor Name\nWork Pant,X1,8q,30 32,9.99,Tax,0012345678905,Pants,Acme");
+    expect(p.error).toMatch(/no column for: sku\. In QuickBooks POS, add Item Number/);
+  });
+  it.each([
+    ["48 32", "48x32"], ["34/30", "34x30"], ["32x30", "32x30"],
+    ["34/36", "34/36"], ["8 32", "8 32"], ["16-20", "16-20"], ["2X RG", "2X RG"],
+  ])("reads the size %j as %j", (raw, size) => {
+    expect(parseProductCsv(`name,sku,price,size\nPant,1,5,${raw}`).rows[0].size).toBe(size);
   });
   it("imports negative stock as 0 and says so", () => {
     const p = parseProductCsv(QB);
