@@ -24,7 +24,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 // lockstep because there is exactly one definition; an old register reading
 // a newer store degrades loudly, never recreates (ADR-0002 rule 1).
 import {
-  DB_NAME as BP_IDB_NAME,
+  currentDbName,
   DB_VERSION as BP_IDB_VERSION,
   IDB_STORES as BP_IDB_STORES,
   OP_LOG_INDEX as BP_OP_LOG_INDEX,
@@ -112,7 +112,7 @@ async function probeIdb(): Promise<{ version: number; stores: string[]; ptxIndex
       // Version pinned to BP_IDB_VERSION: on a fresh profile this provisions
       // the canonical stores (same upgrade idb-store.ts runs); on an existing
       // v2 database it is a no-op. Any other shape falls into the checks below.
-      request = indexedDB.open(BP_IDB_NAME, BP_IDB_VERSION);
+      request = indexedDB.open(currentDbName(), BP_IDB_VERSION);
     } catch {
       clearTimeout(timer);
       done({ error: 'IndexedDB open threw immediately' });
