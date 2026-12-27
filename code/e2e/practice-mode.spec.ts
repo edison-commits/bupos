@@ -10,9 +10,27 @@ import { SEED } from "./global-setup";
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
 
+const OWNER_ID = "e2e66666-6666-4666-8666-666666666666";
+// Its own account, with a fresh address per run: sign-in attempts are rate
+// limited per email, and the other specs share the SEED admin's allowance.
+const EMAIL = `e2e-practice-${Date.now()}@bupos.test`;
+
 let pool: Pool;
 test.beforeAll(async () => {
   pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
+  await pool.query(
+    `INSERT INTO employees (id, organization_id, role_key, first_name, last_name, display_name, email, pin_hint, is_active, location_ids)
+     VALUES ($1, $2, 'owner', 'Practice', 'Owner', 'Setup Owner', $3, '', true, ARRAY[$4]::uuid[])
+     ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
+    [OWNER_ID, SEED.orgId, EMAIL, SEED.locationId],
+  );
+  // Same password as the SEED admin.
+  await pool.query(
+    `INSERT INTO auth_credentials (employee_id, email, password_hash)
+     SELECT $1, $2, password_hash FROM auth_credentials WHERE employee_id = $3
+     ON CONFLICT (employee_id) DO UPDATE SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash`,
+    [OWNER_ID, EMAIL, SEED.employeeId],
+  );
   // Practice copies from earlier runs step aside so setup starts clean.
   await pool.query(`UPDATE organizations SET is_active = false WHERE practice_of_organization_id = $1`, [SEED.orgId]);
 });
@@ -38,7 +56,7 @@ test("a manager sets up practice and a cashier rings a sale that changes nothing
   test.setTimeout(180_000);
 
   await page.goto("/login");
-  await page.getByLabel(/email/i).fill(SEED.email);
+  await page.getByLabel(/email/i).fill(EMAIL);
   await page.getByLabel(/password/i).fill(SEED.password);
   await Promise.all([
     page.waitForURL("**/admin", { timeout: 60_000 }),
