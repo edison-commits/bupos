@@ -7,16 +7,19 @@ import { useState } from "react";
 import { sellGiftCardAction } from "@/app/register/gift-card-sale-action";
 import { formatCurrency } from "@/lib/format";
 import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
+import type { PaymentReceipt } from "@/lib/receipt/printable-receipt";
 import { GIFT_CARD_MAX, newGiftCardCode } from "@/lib/register/gift-card-code";
 
 import {
   AmountField, Keypad, MoneyFields, NO_MONEY, PanelError, TextField, cashField, changeFor, moneyProblem, parseAmount, useKeypad,
 } from "./panel-fields";
+import { PaymentSlip, paymentReceipt, type SlipSetup } from "./payment-slip";
 import { WorkPanel } from "./work-panel";
 
 const AMOUNTS = [25, 50, 75, 100];
 
-export function GiftCardPanel({ isOnline, drawerOpen, customerId, onBack }: {
+export function GiftCardPanel({ slip, isOnline, drawerOpen, customerId, onBack }: {
+  slip: SlipSetup;
   isOnline: boolean;
   drawerOpen: boolean;
   customerId?: string;
@@ -29,7 +32,7 @@ export function GiftCardPanel({ isOnline, drawerOpen, customerId, onBack }: {
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [sold, setSold] = useState<{ code: string; amount: number; change: number } | null>(null);
+  const [sold, setSold] = useState<{ code: string; amount: number; change: number; cash: boolean; receipt: PaymentReceipt } | null>(null);
   const keypad = useKeypad({ amount: [text, setText], ...cashField(money, setMoney) }, "amount");
 
   const amount = parseAmount(text);
@@ -46,8 +49,21 @@ export function GiftCardPanel({ isOnline, drawerOpen, customerId, onBack }: {
       const result = await sellGiftCardAction({
         code, amount, tenderType: money.tenderType, cardReference: money.slip.trim() || undefined, customerId, idempotencyKey,
       });
-      if (result.ok) setSold({ code: result.code, amount: result.amount, change: changeFor(money, result.amount) });
-      else setRefusal(result.error);
+      if (result.ok) {
+        slip.printer.clearNotice();
+        const cash = money.tenderType === "cash";
+        setSold({
+          code: result.code, amount: result.amount, change: changeFor(money, result.amount), cash,
+          receipt: paymentReceipt(slip, {
+            title: "GIFT CARD",
+            details: [`Card ${result.code}`, "Keep this code. It is needed to pay with the card."],
+            rows: [
+              { label: cash ? "Paid, cash" : "Paid, card", amount: result.amount },
+              { label: "On the card", amount: result.amount, strong: true },
+            ],
+          }),
+        });
+      } else setRefusal(result.error);
     } catch {
       setRefusal("The connection dropped. Try again: the card is only sold once.");
     } finally {
@@ -64,6 +80,7 @@ export function GiftCardPanel({ isOnline, drawerOpen, customerId, onBack }: {
           <span>Give the customer this code. It is needed to pay with the card.</span>
           {sold.change > 0 && <span className="sp-card__title">Give {formatCurrency(sold.change)} change.</span>}
         </div>
+        <PaymentSlip setup={slip} receipt={sold.receipt} cash={sold.cash} />
         <div className="sp-actions">
           <button type="button" className="bp-btn bp-btn--primary sp-main" onClick={onBack} data-testid="gift-card-done">Done</button>
           <button

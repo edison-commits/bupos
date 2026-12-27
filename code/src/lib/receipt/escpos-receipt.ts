@@ -1,6 +1,6 @@
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { ESCPOSBuilder } from "./escpos";
-import { DEFAULT_RECEIPT_FOOTER, tenderName, type PrintableReceipt } from "./printable-receipt";
+import { DEFAULT_RECEIPT_FOOTER, tenderName, type PaymentReceipt, type PrintableReceipt } from "./printable-receipt";
 
 export type PaperWidth = 80 | 58;
 
@@ -24,6 +24,32 @@ export function wrapText(text: string, width: number): string[] {
     out.push(line);
   }
   return out;
+}
+
+/** A layaway or gift card payment as commands for an ESC/POS printer. */
+export function formatPaymentReceipt(r: PaymentReceipt, paper: PaperWidth = 80): Uint8Array {
+  const width = CHARS_PER_LINE[paper];
+  const b = new ESCPOSBuilder(width);
+  const wrapped = (text: string) => { for (const line of wrapText(text, width)) b.line(line); };
+
+  b.init().align("center");
+  if (r.header) wrapped(r.header);
+  b.doubleHeight(true).bold(true);
+  wrapped(r.storeName);
+  b.doubleHeight(false).bold(false);
+  if (r.locationName !== r.storeName) wrapped(r.locationName);
+  b.line(formatDateTime(r.timestamp));
+  wrapped(`Cashier: ${r.cashierName}`);
+  if (r.customerName) wrapped(`Customer: ${r.customerName}`);
+  b.bold(true);
+  wrapped(r.title);
+  b.bold(false).align("left").separator();
+  for (const detail of r.details) wrapped(detail);
+  b.separator();
+  for (const row of r.rows) b.bold(row.strong === true).columns(row.label, formatCurrency(row.amount));
+  b.bold(false).feed().align("center");
+  wrapped(r.footer || DEFAULT_RECEIPT_FOOTER);
+  return b.cut().build();
 }
 
 /** The receipt as commands for an ESC/POS printer. */

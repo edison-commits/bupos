@@ -3,7 +3,7 @@
 import { randomUUID } from "@/lib/uuid";
 import { readStore, mutateStore } from "@/lib/persistence/store";
 import { hasPermission } from "@/lib/domain/permissions";
-import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { checkRateLimit, clearRateLimit } from "@/lib/auth/rate-limit";
 import { verifySecret } from "@/lib/auth/crypto";
 import { requireRegisterPermission } from "@/lib/authz";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
@@ -347,6 +347,15 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
       });
     });
   }
+
+  // The per-cashier limit counts wrong PINs. A manager who got theirs right
+  // starts it over, so a busy counter doesn't lose approvals after a few sales.
+  // The store-wide limit keeps counting every attempt.
+  const { clearKvRateLimit } = await import("@/lib/auth/kv-rate-limit");
+  const { clearDbRateLimit } = await import("@/lib/auth/db-rate-limit");
+  clearRateLimit(`approval:${locationId}:${cashierEmployeeId}`);
+  const sharedKey = `approval:${organizationId}:${cashierEmployeeId}`;
+  await Promise.allSettled([clearKvRateLimit(sharedKey), ...(isPg() ? [clearDbRateLimit(sharedKey)] : [])]);
 
   return {
     approved: true,

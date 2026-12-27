@@ -8,6 +8,7 @@ import { newGiftCardCode } from "@/lib/register/gift-card-code";
 import { layawayMinimumDeposit } from "@/lib/register/layaway-rules";
 import { PARKED_SALE_TTL_MS, parkedSaleKey, refreshParkedCart, sortParkedSales } from "@/lib/register/parked-sales";
 import { promoSaleTime } from "@/lib/register/promo-rules";
+import { formatPaymentReceipt } from "@/lib/receipt/escpos-receipt";
 import { settledTenderType } from "@/lib/register/deposit-tender";
 
 const NOW = Date.parse("2026-12-27T12:00:00Z");
@@ -118,4 +119,14 @@ it("shows a live sale with a code, a changed price and discounts on the customer
     items: [line({ overridePrice: 18, overrideReason: "Price match", lineDiscount: { mode: "percent", value: 10, reason: "Damaged" } })],
   });
   expect(displayMessageSchema.safeParse({ type: "cart_update", cart: live, appliedPromo: "SAVE", exchangeCredit: null }).success).toBe(true);
+});
+
+it("prints what a layaway customer paid and still owes", () => {
+  const text = new TextDecoder("latin1").decode(formatPaymentReceipt({
+    title: "LAYAWAY PAYMENT", storeName: "Park Supply", locationName: "Torrance", header: "PRACTICE - NOT A REAL SALE",
+    cashierName: "Ana", customerName: "Maria", timestamp: new Date(NOW).toISOString(), details: ["1 x Work Jacket"],
+    rows: [{ label: "Paid today, cash", amount: 20 }, { label: "Still owed", amount: 60, strong: true }],
+  }, 58));
+  expect(text).toContain("PRACTICE - NOT A REAL SALE");
+  expect(text).toMatch(/LAYAWAY PAYMENT[\s\S]*1 x Work Jacket[\s\S]*Paid today, cash +\$20\.00[\s\S]*Still owed +\$60\.00/);
 });

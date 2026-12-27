@@ -19,6 +19,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("server-only", () => ({}));
 
+import { verifyManagerApproval } from "@/app/register/approval-action";
 import { checkoutAction } from "@/app/register/checkout-action";
 import { getCustomerBalancesAction } from "@/app/register/customer-balance-action";
 import { sellGiftCardAction } from "@/app/register/gift-card-sale-action";
@@ -26,6 +27,7 @@ import { lookupGiftCardAction } from "@/app/register/gift-card-lookup-action";
 import { collectLayawayAction, listLayawaysAction, payLayawayAction, startLayawayAction } from "@/app/register/layaway-action";
 import { commitReturnAction } from "@/app/register/return-commit-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
+import { hashSecret } from "@/lib/auth/crypto";
 import { setPriceOverride } from "@/lib/cart/cart";
 import type { Cart, TenderLine } from "@/lib/cart/types";
 import { registerPaymentTotals } from "@/lib/register/register-payments";
@@ -107,6 +109,29 @@ describe("changed prices", () => {
       reason: "wrong_size",
     });
     expect(result).toMatchObject({ ok: true, refundTotal: 20 });
+  });
+});
+
+describe("manager approvals", () => {
+  const ask = (pin: string) => verifyManagerApproval(pin, {
+    actionType: "price_override", triggerAmount: 5, thresholdAmount: 0, details: "Work pant",
+    cashierEmployeeId: store.cashier, locationId: store.location, organizationId: store.org,
+  });
+  beforeEach(async () => {
+    await db.query(
+      `INSERT INTO auth_credentials (employee_id, email, pin_hash) VALUES ($1, $2, $3)
+       ON CONFLICT (employee_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash`,
+      [store.manager, `${store.manager}@bupos.test`, await hashSecret("482913")],
+    );
+  });
+
+  it("doesn't run out while the manager gets the PIN right", async () => {
+    for (let i = 0; i < 6; i++) expect(await ask("482913")).toMatchObject({ approved: true });
+  });
+
+  it("still stops wrong PINs", async () => {
+    for (let i = 0; i < 3; i++) expect(await ask("111111")).toMatchObject({ approved: false, reason: "Invalid manager PIN." });
+    expect(await ask("482913")).toMatchObject({ approved: false, reason: expect.stringMatching(/Too many attempts/) });
   });
 });
 

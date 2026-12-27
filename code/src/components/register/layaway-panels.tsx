@@ -14,11 +14,13 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
 import { layawayMinimumDeposit } from "@/lib/register/layaway-rules";
 import type { LayawaySummary } from "@/lib/register/layaway-service";
+import type { PaymentReceipt } from "@/lib/receipt/printable-receipt";
 import type { RegisterPaymentTender } from "@/lib/register/register-payments";
 
 import {
   AmountField, Keypad, MoneyFields, NO_MONEY, PanelError, TextField, cashField, changeFor, moneyProblem, parseAmount, useKeypad,
 } from "./panel-fields";
+import { PaymentSlip, PickupReceipt, paymentReceipt, type SlipSetup } from "./payment-slip";
 import { WorkPanel } from "./work-panel";
 
 const DROPPED = "The connection dropped. Try again: the payment is only taken once.";
@@ -39,9 +41,12 @@ export interface LayawayInput {
   notes?: string;
 }
 
-export function LayawayStartPanel({ totals, customerName, isOnline, busy, onStart, onDone, onBack }: {
+export function LayawayStartPanel({ totals, customerName, items, slip, isOnline, busy, onStart, onDone, onBack }: {
   totals: CartTotals;
   customerName: string;
+  /** What is being set aside, one line each. */
+  items: string[];
+  slip: SlipSetup;
   isOnline: boolean;
   busy: boolean;
   /** Returns why it was refused, or null once the layaway is saved. */
@@ -55,7 +60,7 @@ export function LayawayStartPanel({ totals, customerName, isOnline, busy, onStar
   const [notes, setNotes] = useState("");
   const [money, setMoney] = useState(NO_MONEY);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ customer: string; paid: number; owed: number; change: number; due: string } | null>(null);
+  const [saved, setSaved] = useState<{ customer: string; paid: number; owed: number; change: number; due: string; cash: boolean; receipt: PaymentReceipt } | null>(null);
   const keypad = useKeypad({ deposit: [depositText, setDepositText], ...cashField(money, setMoney) }, "deposit");
 
   const deposit = parseAmount(depositText);
@@ -72,6 +77,7 @@ export function LayawayStartPanel({ totals, customerName, isOnline, busy, onStar
           <Figures rows={[["Paid today", saved.paid], ["Still owed", saved.owed], ...(saved.change > 0 ? [["Give in change", saved.change] as const] : [])]} />
           <span>Due by {day(saved.due)}. Find it again under Layaways.</span>
         </div>
+        <PaymentSlip setup={slip} receipt={saved.receipt} cash={saved.cash} />
         <div className="sp-actions">
           <button type="button" className="bp-btn bp-btn--primary sp-main" onClick={onDone} data-testid="layaway-done">Next sale</button>
         </div>
@@ -94,9 +100,20 @@ export function LayawayStartPanel({ totals, customerName, isOnline, busy, onStar
       setRefusal(result);
       return;
     }
+    const owed = Math.round((totals.grandTotal - deposit) * 100) / 100;
+    slip.printer.clearNotice();
     setSaved({
-      customer: customerName, paid: deposit, change: changeFor(money, deposit), due,
-      owed: Math.round((totals.grandTotal - deposit) * 100) / 100,
+      customer: customerName, paid: deposit, change: changeFor(money, deposit), due, owed, cash: money.tenderType === "cash",
+      receipt: paymentReceipt(slip, {
+        title: "LAYAWAY",
+        customerName,
+        details: [...items, `Pay the rest by ${day(due)}.`],
+        rows: [
+          { label: "Total", amount: totals.grandTotal },
+          { label: money.tenderType === "cash" ? "Paid today, cash" : "Paid today, card", amount: deposit },
+          { label: "Still owed", amount: owed, strong: true },
+        ],
+      }),
     });
   };
 
@@ -159,11 +176,11 @@ function Figures({ rows }: { rows: (readonly [string, number])[] }) {
 
 // ── Open layaways ───────────────────────────────────────────────────────────
 
-export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack: () => void }) {
+export function LayawaysPanel({ slip, isOnline, onBack }: { slip: SlipSetup; isOnline: boolean; onBack: () => void }) {
   const [layaways, setLayaways] = useState<LayawaySummary[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [collectingId, setCollectingId] = useState<string | null>(null);
 
@@ -192,11 +209,12 @@ export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack:
   }, [layaways, search]);
 
   const collect = async (layaway: LayawaySummary) => {
+    slip.printer.clearNotice();
     setCollectingId(layaway.id);
     setError(null);
     try {
       const result = await collectLayawayAction(layaway.id);
-      if (result.ok) setNotice(`Picked up. Hand the items to ${layaway.customerName}.`);
+      if (result.ok) setDone({ message: `Picked up. Hand the items to ${layaway.customerName}.`, transactionId: result.transactionId });
       else setError(result.error);
       await load();
     } catch {
@@ -216,7 +234,14 @@ export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack:
   return (
     <WorkPanel title="Layaways" onBack={onBack} data-testid="layaways-panel">
       <TextField label="Find by name, phone or item" value={search} onChange={setSearch} data-testid="layaway-search" />
-      {notice && <p className="sp-card" role="status" data-testid="layaway-notice">{notice}</p>}
+      {done && (
+        <div className="sp-card">
+          <p className="sp-card__title" role="status" data-testid="layaway-notice">{done.message}</p>
+          {"receipt" in done
+            ? <PaymentSlip key={done.receipt.timestamp} setup={slip} receipt={done.receipt} cash={done.cash} />
+            : <PickupReceipt key={done.transactionId} setup={slip} transactionId={done.transactionId} />}
+        </div>
+      )}
       <PanelError>{error}</PanelError>
       {layaways === null && !error && <p className="sp-note">Loading.</p>}
       {layaways !== null && shown.length === 0 && (
@@ -239,8 +264,9 @@ export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack:
             {payingId === l.id ? (
               <LayawayPayment
                 layaway={l}
+                slip={slip}
                 onCancel={() => setPayingId(null)}
-                onPaid={(message) => { setPayingId(null); setNotice(message); void load(); }}
+                onPaid={(paid) => { setPayingId(null); setDone(paid); void load(); }}
               />
             ) : (
               <div className="sp-actions">
@@ -249,7 +275,7 @@ export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack:
                     {collectingId === l.id ? "Saving" : "Pick up"}
                   </button>
                 ) : (
-                  <button type="button" className="bp-btn bp-btn--primary" onClick={() => { setPayingId(l.id); setNotice(null); setError(null); }} data-testid="layaway-pay">
+                  <button type="button" className="bp-btn bp-btn--primary" onClick={() => { setPayingId(l.id); setDone(null); setError(null); slip.printer.clearNotice(); }} data-testid="layaway-pay">
                     Take payment
                   </button>
                 )}
@@ -262,10 +288,13 @@ export function LayawaysPanel({ isOnline, onBack }: { isOnline: boolean; onBack:
   );
 }
 
-function LayawayPayment({ layaway, onCancel, onPaid }: {
+type Done = { message: string } & ({ receipt: PaymentReceipt; cash: boolean } | { transactionId: string });
+
+function LayawayPayment({ layaway, slip, onCancel, onPaid }: {
   layaway: LayawaySummary;
+  slip: SlipSetup;
   onCancel: () => void;
-  onPaid: (message: string) => void;
+  onPaid: (done: Done) => void;
 }) {
   const [text, setText] = useState(layaway.balanceDue.toFixed(2));
   const [money, setMoney] = useState(NO_MONEY);
@@ -294,11 +323,26 @@ function LayawayPayment({ layaway, onCancel, onPaid }: {
         return;
       }
       const change = changeFor(money, amount);
-      onPaid([
+      const message = [
         `${formatCurrency(amount)} taken from ${layaway.customerName}.`,
         change > 0 ? `Give ${formatCurrency(change)} change.` : "",
         result.balanceDue > 0 ? `${formatCurrency(result.balanceDue)} is still owed.` : "It is paid in full and ready to pick up.",
-      ].filter(Boolean).join(" "));
+      ].filter(Boolean).join(" ");
+      onPaid({
+        message,
+        cash: money.tenderType === "cash",
+        receipt: paymentReceipt(slip, {
+          title: "LAYAWAY PAYMENT",
+          customerName: layaway.customerName,
+          details: layaway.items.map((i) => `${i.quantity} x ${i.name}`),
+          rows: [
+            { label: "Total", amount: layaway.grandTotal },
+            { label: money.tenderType === "cash" ? "Paid today, cash" : "Paid today, card", amount },
+            { label: "Paid so far", amount: Math.round((layaway.grandTotal - result.balanceDue) * 100) / 100 },
+            { label: "Still owed", amount: result.balanceDue, strong: true },
+          ],
+        }),
+      });
     } catch {
       setRefusal(DROPPED);
     } finally {

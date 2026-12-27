@@ -1136,6 +1136,7 @@ export function usePOSTerminal({
   // ─── Customer ──────────────────────────────────────
 
   const handleAttachCustomer = useCallback((customer: Customer) => {
+    setError(null);
     setCart((prev) => ({
       ...prev,
       customerId: customer.id,

@@ -158,13 +158,15 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     clearPrinterNotice();
     setReceiptPanel(null);
   }, [clearPrinterNotice]);
-  const printable = useMemo(() => receipt && printableFromRegister(receipt, {
+  const receiptInfo = useMemo(() => ({
     storeName,
     locationName: location.name,
     receiptHeader: props.receiptHeader,
     receiptFooter: props.receiptFooter,
     cashierName: employee.displayName,
-  }), [receipt, storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
+  }), [storeName, location.name, props.receiptHeader, props.receiptFooter, employee.displayName]);
+  const printable = useMemo(() => receipt && printableFromRegister(receipt, receiptInfo), [receipt, receiptInfo]);
+  const slip = { printer, practice: props.practice, info: receiptInfo };
 
   // ── View state (presentation only — the cart machine above owns the data) ─
   const [openLineId, setOpenLineId] = useState<string | null>(null);
@@ -465,8 +467,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     const blocked = !isOnline ? OFFLINE_BLOCK_REASONS.layaway : !activeShift ? "Open the cash drawer first." : layawayBlockReason(cart);
     if (blocked) {
       setError(blocked);
+      if (isOnline && activeShift && !cart.customerId && cart.items.length > 0) setWork({ id: "customer" });
       return;
     }
+    setError(null);
     // Discounts and changed prices need the same manager as a normal sale.
     const open = () => setWork({ id: "layaway" });
     if (ensureSaleApproved(open)) open();
@@ -800,6 +804,8 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           <LayawayStartPanel
             totals={totals}
             customerName={cart.customerName ?? "this customer"}
+            slip={slip}
+            items={cart.items.map((i) => `${i.quantity} x ${i.productName}, ${i.variantName}`)}
             isOnline={isOnline}
             busy={processing}
             onStart={startLayaway}
@@ -832,10 +838,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
           />
         )}
 
-        {!paying && work.id === "layaways" && <LayawaysPanel isOnline={isOnline} onBack={showItems} />}
+        {!paying && work.id === "layaways" && <LayawaysPanel slip={slip} isOnline={isOnline} onBack={showItems} />}
 
         {!paying && work.id === "gift-card" && (
-          <GiftCardPanel isOnline={isOnline} drawerOpen={!!activeShift} customerId={cart.customerId} onBack={showItems} />
+          <GiftCardPanel slip={slip} isOnline={isOnline} drawerOpen={!!activeShift} customerId={cart.customerId} onBack={showItems} />
         )}
 
         {/* Sales waiting to sync. Stays mounted because it owns the replay; it

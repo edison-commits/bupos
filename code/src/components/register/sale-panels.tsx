@@ -48,7 +48,7 @@ export function PricePanel({ item, onApply, onClear, onBack }: {
           <p className="sp-note">A manager&apos;s PIN is needed to change a price.</p>
           <div className="sp-actions">
             <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!ready} data-testid="price-apply">
-              Change price
+              {text !== "" && price !== item.unitPrice && reason === null ? "Choose why first" : "Change price"}
             </button>
             {item.overridePrice !== undefined && (
               <button type="button" className="bp-btn" onClick={onClear} data-testid="price-clear">
@@ -171,7 +171,7 @@ export function DiscountPanel({ cart, approvalFrom, onApply, onBack }: {
           <PanelError>{problem}</PanelError>
           <div className="sp-actions">
             <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!ready} data-testid="discount-apply">
-              Apply discount
+              {value > 0 && !problem && reason === null ? "Choose why first" : "Apply discount"}
             </button>
             {current && (
               <button type="button" className="bp-btn" onClick={() => onApply("fixed", 0)} data-testid="discount-clear">

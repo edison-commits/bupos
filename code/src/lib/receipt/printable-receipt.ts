@@ -47,6 +47,21 @@ export interface PrintableReceipt {
   exchangeTotal?: number;
 }
 
+/** What the customer gets for money that isn't a sale: a layaway payment or a gift card. */
+export interface PaymentReceipt {
+  title: string;
+  storeName: string;
+  locationName: string;
+  header?: string;
+  footer?: string;
+  cashierName: string;
+  customerName?: string;
+  timestamp: string;
+  /** What the money was for, one line each. */
+  details: string[];
+  rows: { label: string; amount: number; strong?: boolean }[];
+}
+
 export interface ReceiptStoreInfo {
   storeName?: string;
   locationName: string;
