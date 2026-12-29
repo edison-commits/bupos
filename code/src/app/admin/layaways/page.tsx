@@ -29,14 +29,15 @@ export default async function LayawaysPage() {
   }
 
   const { runWithTimeZone } = await import("@/lib/format");
-  return runWithTimeZone(store.organization?.timezone || "UTC", () => (
+  const timeZone = store.organization?.timezone || "UTC";
+  return runWithTimeZone(timeZone, () => (
     <PageShell
       eyebrow="Customers"
       title="Layaways"
       description="Deposit-now-pay-later workflows: track balances, record payments, and complete orders."
     >
       <TimezoneBootstrap timezone={store.organization?.timezone} />
-      <LayawayManager ledger={ledger} />
+      <LayawayManager ledger={ledger} timeZone={timeZone} />
     </PageShell>
   ));
 }

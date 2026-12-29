@@ -365,7 +365,7 @@ export function AdminConsole({
 
         <div className="grid gap-6 xl:grid-cols-2">
           <SectionCard title="Gift cards" description="Activate, reload, and manage gift card balances.">
-            <GiftCardManager ledger={giftCards} customers={store.customers} />
+            <GiftCardManager ledger={giftCards} customers={store.customers} timeZone={store.organization?.timezone || "UTC"} />
           </SectionCard>
 
           <SectionCard title="Store credit" description="Issue and track store credit balances.">
@@ -377,7 +377,7 @@ export function AdminConsole({
         </div>
 
         <SectionCard title="Layaway orders" description="Deposit-now-pay-later workflows.">
-          <LayawayManager ledger={layaways} />
+          <LayawayManager ledger={layaways} timeZone={store.organization?.timezone || "UTC"} />
         </SectionCard>
 
         <SectionCard title="Loyalty tiers" description="Configure bronze/silver/gold/platinum tiers with escalating earn rates, redemption bonuses, and perks.">

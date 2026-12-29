@@ -36,14 +36,15 @@ export default async function GiftCardsPage({
   }
 
   const { runWithTimeZone } = await import("@/lib/format");
-  return runWithTimeZone(store.organization?.timezone || "UTC", () => (
+  const timeZone = store.organization?.timezone || "UTC";
+  return runWithTimeZone(timeZone, () => (
     <PageShell
       eyebrow="Customers"
       title="Gift cards"
       description="Activate, reload, and manage gift card balances."
     >
       <TimezoneBootstrap timezone={store.organization?.timezone} />
-      <GiftCardManager ledger={ledger} customers={store.customers} />
+      <GiftCardManager ledger={ledger} customers={store.customers} timeZone={timeZone} />
     </PageShell>
   ));
 }
