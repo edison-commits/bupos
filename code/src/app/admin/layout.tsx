@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 import { AdminShell } from "@/components/layout/admin-shell";
 // AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag for admin client surfaces
 // (password-gate step-up prompts). Env read HERE, server-side only.
-import { isAuthBypass } from "@/lib/auth/bypass";
+import { hasSiteAccess, skipsStaffSecrets } from "@/lib/auth/site-access-server";
 import { AuthBypassProvider } from "@/components/auth/auth-bypass-context";
 
 export const metadata: Metadata = {
@@ -27,6 +27,7 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getAdminSession();
   if (!session) {
+    if (await hasSiteAccess()) redirect("/unlock");
     redirect("/?error=Please+sign+in+to+access+admin");
   }
   return (
@@ -35,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       adminRole={session.employee.roleKey}
     >
       {/* AUTH-1 2026-12-15: bypass flag threaded from the server (remove on restore). */}
-      <AuthBypassProvider bypass={isAuthBypass()}>{children}</AuthBypassProvider>
+      <AuthBypassProvider bypass={await skipsStaffSecrets()}>{children}</AuthBypassProvider>
     </AdminShell>
   );
 }

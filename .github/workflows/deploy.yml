@@ -64,6 +64,9 @@ jobs:
           BUPOS_PREVIEW_EMAIL: ${{ secrets.BUPOS_PREVIEW_EMAIL }}
           BUPOS_PREVIEW_PASSWORD: ${{ secrets.BUPOS_PREVIEW_PASSWORD }}
           BUPOS_PREVIEW_SECRET: ${{ secrets.BUPOS_PREVIEW_SECRET }}
+          SITE_ACCESS_CODE: ${{ secrets.SITE_ACCESS_CODE }}
+          # The store's Admin, the same account the smoke test signs in with.
+          SITE_ACCESS_OWNER_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
         run: |
           set -euo pipefail
           if [ -z "${BUPOS_ORG_ID:-}" ] || [ -z "${BUPOS_LOCATION_ID:-}" ]; then
@@ -79,6 +82,25 @@ jobs:
           printf '%s' "$BUPOS_PREVIEW_EMAIL" | npx wrangler secret put BUPOS_PREVIEW_EMAIL
           printf '%s' "$BUPOS_PREVIEW_PASSWORD" | npx wrangler secret put BUPOS_PREVIEW_PASSWORD
           printf '%s' "$BUPOS_PREVIEW_SECRET" | npx wrangler secret put BUPOS_PREVIEW_SECRET
+          # Optional: one shared code in place of staff logins (src/lib/auth/site-access.ts).
+          # Deleting the GitHub secret and deploying again turns normal sign-in back on.
+          if [ -n "${SITE_ACCESS_CODE:-}" ]; then
+            if [ "${#SITE_ACCESS_CODE}" -lt 12 ]; then
+              echo "::error::SITE_ACCESS_CODE must be at least 12 characters"
+              exit 1
+            fi
+            if [ -z "${SITE_ACCESS_OWNER_EMAIL:-}" ]; then
+              echo "::error::SITE_ACCESS_CODE needs SMOKE_ADMIN_EMAIL, to know whose store to open"
+              exit 1
+            fi
+            printf '%s' "$SITE_ACCESS_OWNER_EMAIL" | npx wrangler secret put SITE_ACCESS_OWNER_EMAIL
+            printf '%s' "$SITE_ACCESS_CODE" | npx wrangler secret put SITE_ACCESS_CODE
+          else
+            SECRET_NAMES=$(npx wrangler secret list 2>/dev/null | jq -r '.[].name')
+            if grep -Fxq SITE_ACCESS_CODE <<<"$SECRET_NAMES"; then
+              npx wrangler secret delete SITE_ACCESS_CODE
+            fi
+          fi
 
       # R25-ops-M-2: assert every secret the Worker needs at runtime is
       # actually configured. Without this, a missing CUSTOMER_DISPLAY_
@@ -305,6 +327,7 @@ jobs:
           SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
           SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
           SMOKE_EMPLOYEE_PIN: ${{ secrets.SMOKE_EMPLOYEE_PIN }}
+          SITE_ACCESS_CODE: ${{ secrets.SITE_ACCESS_CODE }}
         run: |
           npx playwright install chromium --with-deps
           node scripts/smoke-test.js

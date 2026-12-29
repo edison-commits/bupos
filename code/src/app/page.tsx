@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getAdminSession } from "@/lib/auth/session";
+import { hasSiteAccess } from "@/lib/auth/site-access-server";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 // R44-FE2: sanitize `?error=` / `?notice=` URL-param content before
@@ -25,6 +26,8 @@ export default async function HomePage({
   if (session) {
     redirect("/admin");
   }
+  // This device already entered the shared access code, so there is no form to fill in.
+  if (await hasSiteAccess()) redirect("/unlock");
 
   const error = sanitizeNotice(params.error) ?? undefined;
   const notice = sanitizeNotice(params.notice) ?? undefined;

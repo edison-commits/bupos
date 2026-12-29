@@ -198,7 +198,7 @@ export function NoReceiptReturn({
             <strong>Cash</strong><span>Manager approval</span>
           </button>
         </div>
-        {refundAs === "cash" && (
+        {refundAs === "cash" && !authBypass && (
           <label className="rf-pin">
             Manager PIN for a cash refund with no receipt
             <input
