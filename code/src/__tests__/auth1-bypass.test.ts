@@ -51,10 +51,10 @@ describe("AUTH-1 surface wiring (source oracles — renames must re-anchor, not 
   const session = read("src/lib/auth/session.ts");
 
   it("S1 manager tap-in: PIN gate wrapped in bypass, structural checks intact", () => {
-    expect(session).toMatch(/if \(!isAuthBypass\(\)\) \{\s*\n\s*const cleanPin = \(pin \?\? ""\)\.trim\(\);/);
+    expect(session).toMatch(/if \(!\(await skipsStaffSecrets\(\)\)\) \{\s*\n\s*const cleanPin = \(pin \?\? ""\)\.trim\(\);/);
     // org bind + permission checks are OUTSIDE the bypass wrap (unchanged, before it)
     const gate = session.indexOf("SEC-AUDIT7-CRIT1: bind to the provisioned terminal's org");
-    const bypassWrap = session.indexOf("if (!isAuthBypass()) {\n        const cleanPin");
+    const bypassWrap = session.indexOf("if (!(await skipsStaffSecrets())) {\n        const cleanPin");
     const orgBind = session.indexOf("e.organization_id = $3::uuid");
     const perm = session.indexOf('hasPermission(roleKey, "register.pin_login")');
     expect(gate).toBeGreaterThan(-1);
@@ -67,10 +67,10 @@ describe("AUTH-1 surface wiring (source oracles — renames must re-anchor, not 
 
   it("S2 approval: bypass resolves SESSION user as approver; audit + threshold intact", () => {
     const action = read("src/app/register/approval-action.ts");
-    expect(action).toMatch(/if \(isAuthBypass\(\)\) \{\s*\n\s*approverEmployee = \{/);
+    expect(action).toMatch(/const skipPin = await skipsStaffSecrets\(\);\s*\n\s*if \(skipPin\) \{\s*\n\s*approverEmployee = \{/);
     expect(action).toMatch(/id: authCtx\.employee\.id/);
     // permission check still runs after the bypass branch
-    const bypass = action.indexOf("if (isAuthBypass()) {");
+    const bypass = action.indexOf("if (skipPin) {");
     const perm = action.indexOf("const requiredPermission = approvalPermissionMap[request.actionType];");
     expect(perm).toBeGreaterThan(bypass);
     // manager_override audit emission untouched
@@ -92,7 +92,7 @@ describe("AUTH-1 surface wiring (source oracles — renames must re-anchor, not 
 
   it("S5 step-up: requireStepUp short-circuits ok under bypass; non-bypass path intact", () => {
     const stepUp = read("src/lib/auth/step-up.ts");
-    expect(stepUp).toMatch(/if \(isAuthBypass\(\)\) \{\s*\n\s*return \{ ok: true \};/);
+    expect(stepUp).toMatch(/if \(await skipsStaffSecrets\(\)\) \{\s*\n\s*return \{ ok: true \};/);
     expect(stepUp).toMatch(/Your password is required to perform this action\./);
   });
 
@@ -121,8 +121,8 @@ describe("AUTH-1 surface wiring (source oracles — renames must re-anchor, not 
     expect(provider).not.toMatch(/process\.env\./);
     // providers are fed from server components
     expect(read("src/app/login/page.tsx")).toMatch(/bypass=\{isAuthBypass\(\)\}/);
-    expect(read("src/app/register/layout.tsx")).toMatch(/bypass=\{isAuthBypass\(\)\}/);
-    expect(read("src/app/admin/layout.tsx")).toMatch(/bypass=\{isAuthBypass\(\)\}/);
+    expect(read("src/app/register/layout.tsx")).toMatch(/bypass=\{await skipsStaffSecrets\(\)\}/);
+    expect(read("src/app/admin/layout.tsx")).toMatch(/bypass=\{await skipsStaffSecrets\(\)\}/);
   });
 
   it("dated restore comments present on server touchpoints", () => {

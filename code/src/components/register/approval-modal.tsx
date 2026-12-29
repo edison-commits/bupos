@@ -192,7 +192,8 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
         )}
 
         {/* PIN entry */}
-        <div className="px-5 py-4">
+        <div className={authBypass && !error ? "hidden" : "px-5 py-4"}>
+          {!authBypass && <>
           <p className="mb-2 text-center text-sm font-medium text-zinc-600">Manager PIN</p>
 
           {/* PIN dots — show 6 to match the new 4-6 digit range. R32-X2. */}
@@ -245,6 +246,7 @@ export function ApprovalModal({ request, onApproved, onDenied }: ApprovalModalPr
               Del
             </button>
           </div>
+          </>}
 
           {error && (
             // R77-FE-M: role="alert" + aria-live so screen-reader

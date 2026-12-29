@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
+import { SITE_ACCESS_COOKIE, isOpenPath, siteAccessCode, verifySiteAccess } from '@/lib/auth/site-access'
 
 function generateNonce(): string {
   const bytes = new Uint8Array(16)
@@ -29,7 +30,27 @@ function resolveSupabaseUrl(): string {
 
 const SUPABASE_URL_FOR_CSP = resolveSupabaseUrl();
 
-export function middleware(request: NextRequest) {
+/**
+ * While the shared access code is on, turn away any request from a device that
+ * has not entered it. Returns null when the request may continue.
+ */
+async function refuseWithoutSiteAccess(request: NextRequest): Promise<NextResponse | null> {
+  const code = siteAccessCode()
+  const { pathname, search } = request.nextUrl
+  if (!code || isOpenPath(pathname)) return null
+  if (await verifySiteAccess(request.cookies.get(SITE_ACCESS_COOKIE)?.value, code)) return null
+
+  if (pathname.startsWith('/api/') || (request.method !== 'GET' && request.method !== 'HEAD')) {
+    return NextResponse.json({ error: 'Enter the site access code first.' }, { status: 401 })
+  }
+  const unlock = new URL('/unlock', request.url)
+  if (pathname !== '/') unlock.searchParams.set('next', pathname + search)
+  const response = NextResponse.redirect(unlock, 307)
+  response.headers.set('Cache-Control', 'no-store')
+  return response
+}
+
+export async function middleware(request: NextRequest) {
   const nonce = generateNonce()
 
   // R38-C-C2: direct-to-origin refusal is handled at the platform
@@ -68,6 +89,9 @@ export function middleware(request: NextRequest) {
     }
     return response;
   }
+
+  const refused = await refuseWithoutSiteAccess(request)
+  if (refused) return refused
 
   // Pass nonce to the app via a custom request header so Next.js can read it
   const requestHeaders = new Headers(request.headers)

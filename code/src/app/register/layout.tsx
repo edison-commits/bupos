@@ -5,7 +5,7 @@ import RegisterThemeShell from './register-theme-shell';
 import { REGISTER_THEME_COOKIE } from './register-theme-cookie';
 // AUTH-1 2026-12-15: server-derived BP_AUTH_BYPASS flag for register client surfaces
 // (clock-in roster, approval modal). Env read HERE, server-side only.
-import { isAuthBypass } from '@/lib/auth/bypass';
+import { skipsStaffSecrets } from '@/lib/auth/site-access-server';
 import { AuthBypassProvider } from '@/components/auth/auth-bypass-context';
 
 // Astryx base layers + the register-scoped BUPOS raw tokens. The bupos/neutral
@@ -33,7 +33,7 @@ export default async function RegisterLayout({ children }: { children: ReactNode
   return (
     <RegisterThemeShell themeSlug={themeSlug}>
       {/* AUTH-1 2026-12-15: bypass flag threaded from the server (remove on restore). */}
-      <AuthBypassProvider bypass={isAuthBypass()}>{children}</AuthBypassProvider>
+      <AuthBypassProvider bypass={await skipsStaffSecrets()}>{children}</AuthBypassProvider>
     </RegisterThemeShell>
   );
 }

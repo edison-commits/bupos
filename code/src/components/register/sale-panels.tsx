@@ -14,6 +14,7 @@ import type { InventoryLevel, ProductBundle, ProductVariant, PromoCode } from "@
 import { formatCurrency } from "@/lib/format";
 import type { ParkedSale } from "@/lib/register/parked-sales";
 
+import { useAuthBypass } from "@/components/auth/auth-bypass-context";
 import { AmountField, Choice, Keypad, PanelError, TextField, parseAmount, useKeypad } from "./panel-fields";
 import { WorkPanel } from "./work-panel";
 
@@ -31,6 +32,7 @@ export function PricePanel({ item, onApply, onClear, onBack }: {
 }) {
   const [text, setText] = useState(item.overridePrice?.toFixed(2) ?? "");
   const [reason, setReason] = useState<string | null>(item.overrideReason ?? null);
+  const pinsOff = useAuthBypass();
   const keypad = useKeypad({ price: [text, setText] }, "price");
   const price = parseAmount(text);
   const ready = text !== "" && price !== item.unitPrice && reason !== null;
@@ -45,7 +47,7 @@ export function PricePanel({ item, onApply, onClear, onBack }: {
         <div className="sp-fields">
           <AmountField label="New price for each" field={keypad.field("price")} data-testid="price-new" />
           <Choice label="Why" options={PRICE_REASONS} value={reason} onChange={setReason} />
-          <p className="sp-note">A manager&apos;s PIN is needed to change a price.</p>
+          {!pinsOff && <p className="sp-note">A manager&apos;s PIN is needed to change a price.</p>}
           <div className="sp-actions">
             <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!ready} data-testid="price-apply">
               {text !== "" && price !== item.unitPrice && reason === null ? "Choose why first" : "Change price"}
@@ -134,6 +136,7 @@ export function DiscountPanel({ cart, approvalFrom, onApply, onBack }: {
   const [mode, setMode] = useState<DiscountMode>(current ? cart.discountMode : "percent");
   const [text, setText] = useState(current ? String(cart.discountAmount) : "");
   const [reason, setReason] = useState<string | null>(cart.discountReason ?? null);
+  const pinsOff = useAuthBypass();
   const keypad = useKeypad({ discount: [text, setText] }, "discount");
 
   const value = parseAmount(text);
@@ -167,7 +170,7 @@ export function DiscountPanel({ cart, approvalFrom, onApply, onBack }: {
             data-testid="discount-value"
           />
           <Choice label="Why" options={DISCOUNT_REASONS} value={reason} onChange={setReason} />
-          <p className="sp-note">Discounts of {formatCurrency(approvalFrom)} or more on one sale need a manager&apos;s PIN.</p>
+          {!pinsOff && <p className="sp-note">Discounts of {formatCurrency(approvalFrom)} or more on one sale need a manager&apos;s PIN.</p>}
           <PanelError>{problem}</PanelError>
           <div className="sp-actions">
             <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!ready} data-testid="discount-apply">

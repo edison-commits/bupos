@@ -7,7 +7,7 @@ import { checkRateLimit, clearRateLimit } from "@/lib/auth/rate-limit";
 import { verifySecret } from "@/lib/auth/crypto";
 import { requireRegisterPermission } from "@/lib/authz";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
-import { isAuthBypass } from "@/lib/auth/bypass";
+import { skipsStaffSecrets } from "@/lib/auth/site-access-server";
 import { TAX_EXEMPT_PERMISSION, taxExemptExceptionCode } from "@/lib/register/tax-exempt";
 import { getRegisterConfig } from "@/lib/config/register-config";
 import type { PermissionKey, RoleKey } from "@/lib/domain/types";
@@ -179,13 +179,37 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   // the audit trail is intact; only the secret compare is relaxed. The two-person
   // self-approval rule (step 3) is skipped while bypassed: with no second PIN holder in the
   // loop there is no second approver to require.
-  if (isAuthBypass()) {
+  const skipPin = await skipsStaffSecrets();
+  if (skipPin) {
     approverEmployee = {
       id: authCtx.employee.id,
       displayName: authCtx.employee.displayName,
       roleKey: authCtx.employee.roleKey,
       isActive: true,
     };
+    // A cashier can't approve in their own name, and with PINs off nobody else
+    // can step in, so the approval goes to the store's owner or manager.
+    const needed = approvalPermissionMap[request.actionType];
+    if (isPg() && needed && !hasPermission(approverEmployee.roleKey, needed)) {
+      const { orgQuery } = await import("@/lib/supabase-rest");
+      const { rows } = await orgQuery(
+        organizationId,
+        `SELECT id, role_key, display_name
+         FROM employees
+         WHERE organization_id = $1 AND is_active = true AND role_key IN ('owner', 'manager')
+         ORDER BY (role_key = 'owner') DESC, created_at, id`,
+        [organizationId],
+      );
+      const lead = rows.find((row) => hasPermission(row.role_key as RoleKey, needed));
+      if (lead) {
+        approverEmployee = {
+          id: lead.id as string,
+          displayName: lead.display_name as string,
+          roleKey: lead.role_key as RoleKey,
+          isActive: true,
+        };
+      }
+    }
   } else if (isPg()) {
     const { pgFindCredentialByPin } = await import("@/lib/persistence/postgres-store");
     const cred = await pgFindCredentialByPin(pin, organizationId);
@@ -244,7 +268,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS relaxes this check (London directive); remove on restore.
   // Under bypass the approver IS the session user, so the different-manager rule has no
   // second person to require — skipped only while the flag is set.
-  if (!isAuthBypass() && approverEmployee.id === cashierEmployeeId && approverEmployee.roleKey !== "owner") {
+  if (!skipPin && approverEmployee.id === cashierEmployeeId && approverEmployee.roleKey !== "owner") {
     return { approved: false, reason: "A different manager must approve this action." };
   }
 
