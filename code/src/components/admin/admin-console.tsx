@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-unused-vars, @next/next/no-img-element */
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { InputHTMLAttributes } from "react";
-import { adminLogoutAction, adjustInventoryAction, createCategoryAction, createEmployeeAction, createProductAction, toggleEmployeeAction, updateOrganizationAction, updateLocationAction, editCategoryAction, deleteCategoryAction, editProductAction, deleteProductAction, editVariantAction, deleteVariantAction } from "@/app/admin/actions";
+import { adminLogoutAction, createEmployeeAction, toggleEmployeeAction, updateOrganizationAction, updateLocationAction } from "@/app/admin/actions";
 // R48: shared double-submit guard. Every `<form action={...Action}>`
 // that mutates server state in this file is wrapped so a fast
 // double-tap can't fire two concurrent invocations.
@@ -22,26 +21,14 @@ import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 
 // Heavy / section-specific components: code-split with next/dynamic so they
 // don't ship on first load. SSR disabled to avoid duplicate render work.
-const BarcodeLabelPrinter = dynamic(() => import("@/components/admin/barcode-label-printer").then(m => ({ default: m.BarcodeLabelPrinter })));
 const BehaviorDashboard = dynamic(() => import("@/components/admin/behavior-dashboard").then(m => ({ default: m.BehaviorDashboard })));
-const BundleManager = dynamic(() => import("@/components/admin/bundle-manager").then(m => ({ default: m.BundleManager })));
 const EmployeeScheduler = dynamic(() => import("@/components/admin/employee-scheduler").then(m => ({ default: m.EmployeeScheduler })));
-const InventoryBrowser = dynamic(() => import("@/components/admin/inventory-browser").then(m => ({ default: m.InventoryBrowser })));
-const BarcodeLookup = dynamic(() => import("@/components/admin/barcode-lookup").then(m => ({ default: m.BarcodeLookup })));
 const GiftCardManager = dynamic(() => import("@/components/admin/gift-card-manager").then(m => ({ default: m.GiftCardManager })));
 const LayawayManager = dynamic(() => import("@/components/admin/layaway-manager").then(m => ({ default: m.LayawayManager })));
-const PurchaseOrderManager = dynamic(() => import("@/components/admin/purchase-order-manager").then(m => ({ default: m.PurchaseOrderManager })));
-const SupplierManager = dynamic(() => import("@/components/admin/supplier-manager").then(m => ({ default: m.SupplierManager })));
-const ReorderSuggestions = dynamic(() => import("@/components/admin/reorder-suggestions").then(m => ({ default: m.ReorderSuggestions })));
-const ReturnsManager = dynamic(() => import("@/components/admin/returns-manager").then(m => ({ default: m.ReturnsManager })));
 const CustomerDatabase = dynamic(() => import("@/components/admin/customer-database").then(m => ({ default: m.CustomerDatabase })));
 const ExpenseTracker = dynamic(() => import("@/components/admin/expense-tracker").then(m => ({ default: m.ExpenseTracker })));
-const StocktakeManager = dynamic(() => import("@/components/admin/stocktake-manager").then(m => ({ default: m.StocktakeManager })));
 const StoreCreditManager = dynamic(() => import("@/components/admin/store-credit-manager").then(m => ({ default: m.StoreCreditManager })));
-const TransferManager = dynamic(() => import("@/components/admin/transfer-manager").then(m => ({ default: m.TransferManager })));
-const LowStockAutoReorder = dynamic(() => import("@/components/admin/low-stock-reorder").then(m => ({ default: m.LowStockAutoReorder })));
 const ProfitMarginDashboard = dynamic(() => import("@/components/admin/profit-margin-dashboard").then(m => ({ default: m.ProfitMarginDashboard })));
-const RecountScheduler = dynamic(() => import("@/components/admin/recount-scheduler").then(m => ({ default: m.RecountScheduler })));
 const TimesheetView = dynamic(() => import("@/components/admin/timesheet-view").then(m => ({ default: m.TimesheetView })));
 const ZReport = dynamic(() => import("@/components/admin/z-report").then(m => ({ default: m.ZReport })));
 const SalesReports = dynamic(() => import("@/components/admin/sales-reports").then(m => ({ default: m.SalesReports })));
@@ -59,8 +46,11 @@ const PayrollSummary = dynamic(() => import("@/components/admin/payroll-summary"
 
 import { canManageEmployeeRole } from "@/lib/authz";
 import { hasPermission, roleDefinitions } from "@/lib/domain/permissions";
+import type { GiftCardLedger, LayawayLedger, StoreCreditLedger } from "@/lib/admin/customer-ledgers";
+import type { WorkedTime } from "@/lib/admin/worked-time-ledger";
 import type { RoleKey } from "@/lib/domain/types";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import type { ScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
+import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
 import {
   SalesSummary as SalesSummaryWidget,
@@ -69,19 +59,27 @@ import {
   CustomerActivity as CustomerActivityWidget,
   CashierExceptions as CashierExceptionsWidget,
   DiscrepancyCorrelation as DiscrepancyCorrelationWidget,
-  InventorySummary as InventorySummaryWidget,
   Metric as MetricWidget,
 } from "@/components/admin/admin-dashboard-widgets";
-import { formatCurrency } from "@/lib/format";
 
 export function AdminConsole({
   store: rawStore,
+  giftCards,
+  layaways,
+  storeCredit,
+  workedTime,
+  scheduledDiscounts,
   adminName,
   adminRole,
   notice,
   error,
 }: {
-  store: LocalStoreData;
+  store: StoreOverview;
+  giftCards: GiftCardLedger;
+  layaways: LayawayLedger;
+  storeCredit: StoreCreditLedger;
+  workedTime: WorkedTime;
+  scheduledDiscounts: ScheduledDiscountList;
   adminName: string;
   adminRole: RoleKey;
   notice?: string;
@@ -90,47 +88,22 @@ export function AdminConsole({
   // Safety: ensure all array fields exist (RSC serialization may drop undefined,
   // and Neon connection drops can produce partial store data)
   const _defaults: Record<string, unknown[]> = {
-    locations: [], employees: [], categories: [], products: [], variants: [],
-    inventory: [], customers: [], modifierGroups: [], modifiers: [],
+    locations: [], employees: [], categories: [], customers: [], modifierGroups: [], modifiers: [],
     authCredentials: [], sessions: [], shifts: [], registerSessions: [],
     payInOuts: [], promoCodes: [], roles: [],
     inventoryAdjustments: [], transactionEventPlaceholders: [],
     transactionTenderPlaceholders: [], transactionExceptionPlaceholders: [],
-    giftCards: [], giftCardTransactions: [], storeCreditLedger: [],
-    behaviorFlags: [], layaways: [], layawayPayments: [],
-    stocktakes: [], stocktakeLines: [], transfers: [], transferLines: [],
+    storeCreditLedger: [],
+    behaviorFlags: [],
+    stock: [], stockAlerts: [],
     timeClockEntries: [], promoRedemptions: [], bundles: [],
     suppliers: [], purchaseOrders: [], registers: [], recountSchedules: [],
   };
   // Strip explicit `undefined` values from rawStore so they don't override defaults
   const cleanRaw = Object.fromEntries(Object.entries(rawStore).filter(([, v]) => v !== undefined));
-  const store = { ..._defaults, ...cleanRaw } as LocalStoreData;
-  const canManageCatalog = hasPermission(adminRole, "catalog.manage");
-  const canAdjustInventory = hasPermission(adminRole, "inventory.adjust");
+  const store = { ..._defaults, ...cleanRaw } as StoreOverview;
   const canManageEmployees = hasPermission(adminRole, "employee.manage");
   const manageableRoles = roleDefinitions.filter((role) => canManageEmployeeRole(adminRole, role.key));
-
-  // Pre-build lookup maps once — avoids O(N*M) .find() calls inside .map() loops
-  const categoriesById = new Map(store.categories.map(c => [c.id, c]));
-  const variantsByProductId = new Map<string, typeof store.variants>();
-  for (const v of store.variants) {
-    const arr = variantsByProductId.get(v.productId);
-    if (arr) arr.push(v); else variantsByProductId.set(v.productId, [v]);
-  }
-  const variantsById = new Map(store.variants.map(v => [v.id, v]));
-  const locationsById = new Map(store.locations.map(l => [l.id, l]));
-
-  const productRows = store.products.map((product) => ({
-    ...product,
-    category: categoriesById.get(product.categoryId),
-    variants: variantsByProductId.get(product.id) ?? [],
-  }));
-
-  const inventoryRows = store.inventory.map((row) => ({
-    ...row,
-    variant: variantsById.get(row.productVariantId),
-    location: locationsById.get(row.locationId),
-  }));
 
   const sidebarHeader = (
     <div className="border-b border-zinc-100 px-3 pb-3">
@@ -153,7 +126,7 @@ export function AdminConsole({
       {/* ━━ Dashboard ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="dashboard">
         <SectionCard title="Dashboard" description="Real-time key performance indicators for today.">
-          <DashboardKPIs store={store} locationId={store.locations[0]?.id ?? ""} />
+          <DashboardKPIs store={store} giftCards={giftCards.totals} layaways={layaways.totals} locationId={store.locations[0]?.id ?? ""} />
         </SectionCard>
 
         <SectionCard title="Sales summary" description="Transaction activity and tender breakdown.">
@@ -170,406 +143,6 @@ export function AdminConsole({
 
         <SectionCard title="Multi-location comparison" description="Compare performance metrics across store locations side by side.">
           <MultiLocationDashboard store={store} />
-        </SectionCard>
-      </SectionPanel>
-
-      {/* ━━ Catalog ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      <SectionPanel sectionKey="catalog">
-        <SectionCard title="Catalog snapshot" description="Categories and products with variant details.">
-          <div className="grid gap-3 md:grid-cols-3">
-            <MetricWidget label="Categories" value={String(store.categories.length)} />
-            <MetricWidget label="Products" value={String(store.products.length)} />
-            <MetricWidget label="Variants" value={String(store.variants.length)} />
-          </div>
-          
-          <div className="mt-6 space-y-3">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-500">Products</h3>
-            {productRows.map((product) => (
-              <div key={product.id} className="rounded-2xl border border-zinc-200 px-4 py-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-1 items-start gap-3">
-                    {product.imageUrl && (
-                      <img src={product.imageUrl} alt={product.name} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
-                    )}
-                    <div>
-                      <h3 className="font-semibold">{product.name}</h3>
-                      <p className="text-sm text-zinc-600">{product.category?.name ?? "Uncategorized"}</p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700">{product.variants.length} variants</span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500">
-                  {product.variants.map((variant) => (
-                    <span key={variant.id} className="rounded-full bg-teal-50 px-3 py-1 text-teal-800">
-                      {variant.sku} · {formatCurrency(variant.price)}
-                    </span>
-                  ))}
-                </div>
-                
-                {canManageCatalog && (
-                  <details className="mt-3 cursor-pointer">
-                    <summary className="text-xs font-semibold text-teal-700 hover:text-teal-800">Edit product</summary>
-                    <div className="mt-3 space-y-3 rounded-xl bg-zinc-50 p-3">
-                      <SubmitGuardForm action={editProductAction} className="grid gap-2">
-                        <input type="hidden" name="productId" value={product.id} />
-                        <Input name="name" label="Product name" defaultValue={product.name} />
-                        <label className="grid gap-1 text-sm font-medium text-zinc-700">
-                          <span>Category</span>
-                          <select name="categoryId" defaultValue={product.categoryId} className="rounded-2xl border border-zinc-300 bg-white px-4 py-3">
-                            {store.categories.map((category) => (
-                              <option key={category.id} value={category.id}>{category.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <Input name="description" label="Description" defaultValue={product.description ?? ""} />
-                        <Input name="imageUrl" label="Image URL" defaultValue={product.imageUrl ?? ""} />
-                        <label className="inline-flex items-center gap-3 text-sm font-medium text-zinc-700">
-                          <input name="isActive" type="checkbox" defaultChecked={product.isActive} className="h-4 w-4 rounded border-zinc-300" />
-                          Active
-                        </label>
-                        <label className="inline-flex items-center gap-3 text-sm font-medium text-zinc-700">
-                          <input name="isTouchFavorite" type="checkbox" defaultChecked={product.isTouchFavorite} className="h-4 w-4 rounded border-zinc-300" />
-                          Touch favorite
-                        </label>
-                        <button className="touch-button rounded-2xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Save product</button>
-                      </SubmitGuardForm>
-                      <SubmitGuardForm action={deleteProductAction}>
-                        <input type="hidden" name="productId" value={product.id} />
-                        <button className="touch-button w-full rounded-2xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Delete product</button>
-                      </SubmitGuardForm>
-                    </div>
-                  </details>
-                )}
-                
-                {product.variants.length > 0 && (
-                  <div className="mt-3 space-y-2">
-                    {product.variants.map((variant) => (
-                      <div key={variant.id} className="border-t border-zinc-200 pt-2">
-                        {canManageCatalog && (
-                          <details className="cursor-pointer">
-                            <summary className="text-xs font-semibold text-teal-700 hover:text-teal-800">Edit {variant.sku}</summary>
-                            <div className="mt-2 space-y-2 rounded-xl bg-zinc-50 p-3">
-                              <PasswordGatedForm
-                                action={editVariantAction}
-                                prompt={{
-                                  title: `Reprice ${variant.sku}?`,
-                                  description:
-                                    "Changing price or cost is fraud-relevant. Confirm with your password — non-pricing edits (SKU, barcode, labels) don't require step-up.",
-                                  confirmLabel: "Save variant",
-                                  confirmVariant: "default",
-                                }}
-                                // R51 (RSC-safe): step-up fires only when price or
-                                // cost actually changes vs. the pre-edit value —
-                                // mirrors editVariantAction's snapshot-compare.
-                                // Expressed as a SERIALIZABLE descriptor because
-                                // admin-console is a SERVER component; a
-                                // `gateCondition` function can't cross the RSC
-                                // server→client boundary. PasswordGatedForm
-                                // evaluates `.value !== .defaultValue` client-side.
-                                gateOnChangedFields={["price", "cost"]}
-                                className="grid gap-2"
-                              >
-                                <input type="hidden" name="variantId" value={variant.id} />
-                                <Input name="name" label="Variant name" defaultValue={variant.name} />
-                                <Input name="sku" label="SKU" defaultValue={variant.sku} />
-                                <Input name="barcode" label="Barcode" defaultValue={variant.barcode ?? ""} />
-                                <Input name="price" label="Price" type="number" step="0.01" defaultValue={String(variant.price)} />
-                                <Input name="cost" label="Cost" type="number" step="0.01" defaultValue={String(variant.cost ?? "")} />
-                                <Input name="sizeLabel" label="Size" defaultValue={variant.sizeLabel ?? ""} />
-                                <Input name="colorLabel" label="Color" defaultValue={variant.colorLabel ?? ""} />
-                                <label className="inline-flex items-center gap-3 text-sm font-medium text-zinc-700">
-                                  <input name="isActive" type="checkbox" defaultChecked={variant.isActive} className="h-4 w-4 rounded border-zinc-300" />
-                                  Active
-                                </label>
-                                <button type="submit" className="touch-button rounded-2xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Save variant</button>
-                              </PasswordGatedForm>
-                              <SubmitGuardForm action={deleteVariantAction}>
-                                <input type="hidden" name="variantId" value={variant.id} />
-                                <button className="touch-button w-full rounded-2xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Delete variant</button>
-                              </SubmitGuardForm>
-                            </div>
-                          </details>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          
-          {canManageCatalog && (
-            <div className="mt-6 space-y-3">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-500">Categories</h3>
-              {store.categories.map((cat) => (
-                <div key={cat.id} className="rounded-2xl border border-zinc-200 px-4 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold text-zinc-700">{cat.name}</span>
-                    <details className="cursor-pointer">
-                      <summary className="text-xs font-semibold text-teal-700 hover:text-teal-800">Edit</summary>
-                      <div className="mt-2 space-y-2 rounded-xl bg-zinc-50 p-3">
-                        <SubmitGuardForm action={editCategoryAction} className="grid gap-2">
-                          <input type="hidden" name="categoryId" value={cat.id} />
-                          <Input name="name" label="Category name" defaultValue={cat.name} />
-                          <Input name="imageUrl" label="Image URL" defaultValue={cat.imageUrl ?? ""} />
-                          <button className="touch-button rounded-2xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white">Save category</button>
-                        </SubmitGuardForm>
-                        <SubmitGuardForm action={deleteCategoryAction}>
-                          <input type="hidden" name="categoryId" value={cat.id} />
-                          <button className="touch-button w-full rounded-2xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Delete category</button>
-                        </SubmitGuardForm>
-                      </div>
-                    </details>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
-
-        <div className="grid gap-6 xl:grid-cols-2">
-          <SectionCard title="Create category" description="Minimal starter form for category structure.">
-            {canManageCatalog ? (
-              <SubmitGuardForm action={createCategoryAction} className="grid gap-3">
-                <Input name="name" label="Category name" placeholder="Outerwear" />
-                <Input name="imageUrl" label="Image URL" placeholder="https://..." />
-                <button className="touch-button rounded-2xl bg-teal-700 px-5 text-sm font-semibold text-white">Add category</button>
-              </SubmitGuardForm>
-            ) : (
-              <LockedMessage message="This role can view catalog structure but cannot change it." />
-            )}
-          </SectionCard>
-
-          <SectionCard title="Create product + starter variant" description="Adds a product, its default variant, and an initial inventory row.">
-            {canManageCatalog ? (
-              <PasswordGatedForm
-                action={createProductAction}
-                prompt={{
-                  title: "Create product + variant?",
-                  description:
-                    "Creating a product always sets a price on the starter variant — same fraud-relevant surface as a reprice. Confirm with your password.",
-                  confirmLabel: "Create product",
-                  confirmVariant: "default",
-                }}
-                className="grid gap-3 md:grid-cols-2"
-              >
-                <Input name="name" label="Product name" placeholder="Classic Zip Hoodie" />
-                <label className="grid gap-1 text-sm font-medium text-zinc-700">
-                  <span>Category</span>
-                  <select name="categoryId" className="rounded-2xl border border-zinc-300 bg-white px-4 py-3">
-                    {store.categories.map((category) => (
-                      <option key={category.id} value={category.id}>{category.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <Input name="sku" label="SKU" placeholder="TOP-HOOD-M-BLK" />
-                <Input name="variantName" label="Variant label" placeholder="Medium / Black" />
-                <Input name="price" label="Price" type="number" step="0.01" placeholder="48" />
-                <Input name="cost" label="Cost" type="number" step="0.01" placeholder="18" />
-                <Input name="barcode" label="Barcode" placeholder="0123456789012" />
-                <Input name="sizeLabel" label="Size" placeholder="M" />
-                <Input name="colorLabel" label="Color" placeholder="Black" />
-                <Input name="openingStock" label="Opening stock" type="number" placeholder="12" />
-                <Input name="reorderPoint" label="Reorder point" type="number" placeholder="4" />
-                <Input name="imageUrl" label="Image URL" placeholder="https://..." />
-                <label className="md:col-span-2 grid gap-1 text-sm font-medium text-zinc-700">
-                  <span>Description</span>
-                  <textarea name="description" className="min-h-28 rounded-2xl border border-zinc-300 bg-white px-4 py-3" placeholder="Touch-friendly featured product for the register grid." />
-                </label>
-                <label className="inline-flex items-center gap-3 text-sm font-medium text-zinc-700 md:col-span-2">
-                  <input name="isTouchFavorite" type="checkbox" className="h-4 w-4 rounded border-zinc-300" />
-                  Mark as touch favorite
-                </label>
-                <button type="submit" className="touch-button rounded-2xl bg-zinc-900 px-5 text-sm font-semibold text-white md:col-span-2">Create product</button>
-              </PasswordGatedForm>
-            ) : (
-              <LockedMessage message="This role cannot create or edit products." />
-            )}
-          </SectionCard>
-        </div>
-
-        <SectionCard title="Product bundles" description="Sell groups of items together at a package price.">
-          <BundleManager
-            bundles={store.bundles ?? []}
-            variants={store.variants}
-            products={store.products}
-          />
-        </SectionCard>
-
-        <SectionCard title="Bulk product import" description="Load products, prices and stock counts from a spreadsheet file.">
-          <Link href="/admin/products" className="touch-button inline-flex items-center rounded-2xl bg-zinc-900 px-5 text-sm font-semibold text-white">
-            Go to Products, then Import CSV
-          </Link>
-        </SectionCard>
-
-        <SectionCard title="Barcode label printing" description="Generate and print barcode labels for products. Uses Code128 barcodes from variant barcodes or SKUs.">
-          <BarcodeLabelPrinter
-            products={store.products}
-            variants={store.variants}
-          />
-        </SectionCard>
-      </SectionPanel>
-
-      {/* ━━ Inventory ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      <SectionPanel sectionKey="inventory">
-        <SectionCard title="Barcode lookup &amp; add product" description="Scan or type a barcode to search your inventory and online UPC databases. Add new products directly from lookup results.">
-          <BarcodeLookup categories={store.categories.map((c) => ({ id: c.id, name: c.name }))} />
-        </SectionCard>
-
-        <SectionCard title="Inventory browser" description="Search, filter, and browse inventory with server-side pagination. Click 'Matrix' on any product to see its size × color grid.">
-          <InventoryBrowser categories={store.categories.map((c) => ({ id: c.id, name: c.name }))} />
-        </SectionCard>
-
-        <SectionCard title="Inventory levels" description="Current stock by variant and location.">
-          <div className="space-y-3">
-            {inventoryRows.map((row) => (
-              <div key={row.id} className="rounded-2xl border border-zinc-200 px-4 py-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold">{row.variant?.name ?? row.productVariantId}</h3>
-                    <p className="text-sm text-zinc-600">{row.variant?.sku ?? "No SKU"} · {row.location?.name}</p>
-                  </div>
-                  <span className="rounded-full bg-zinc-100 px-3 py-1 text-sm font-semibold text-zinc-800">On hand {row.onHand}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-          {canAdjustInventory ? (
-            <PasswordGatedForm
-              action={adjustInventoryAction}
-              prompt={{
-                title: "Confirm large inventory adjustment?",
-                description:
-                  "Large deltas can mint or destroy inventory value. Confirm with your password — small corrections don't require step-up.",
-                confirmLabel: "Record adjustment",
-                confirmVariant: "default",
-              }}
-              // R52-H (RSC-safe): mirror adjustInventoryAction's threshold
-              // (|delta| > 500). SERIALIZABLE descriptor — admin-console is
-              // a SERVER component, so a `gateCondition` function can't
-              // cross the RSC boundary; PasswordGatedForm evaluates the
-              // threshold client-side. The server re-evaluates with the
-              // actor's real role; sub-threshold deltas submit with no prompt.
-              gateOnThreshold={{ field: "delta", gt: 500, abs: true }}
-              className="mt-5 grid gap-3 md:grid-cols-3"
-            >
-              <label className="grid gap-1 text-sm font-medium text-zinc-700 md:col-span-2">
-                <span>Inventory row</span>
-                <select name="inventoryLevelId" className="rounded-2xl border border-zinc-300 bg-white px-4 py-3">
-                  {inventoryRows.map((row) => (
-                    <option key={row.id} value={row.id}>{row.variant?.sku ?? row.id} · on hand {row.onHand}</option>
-                  ))}
-                </select>
-              </label>
-              <Input name="delta" label="Delta" type="number" placeholder="-1" />
-              <label className="grid gap-1 text-sm font-medium text-zinc-700 md:col-span-2">
-                <span>Reason</span>
-                <select name="reason" className="rounded-2xl border border-zinc-300 bg-white px-4 py-3">
-                  <option value="Cycle count correction">Cycle count correction</option>
-                  <option value="Damaged / defective">Damaged / defective</option>
-                  <option value="Received shipment">Received shipment</option>
-                  <option value="Theft / shrinkage">Theft / shrinkage</option>
-                  <option value="Transfer in">Transfer in</option>
-                  <option value="Transfer out">Transfer out</option>
-                  <option value="Return to vendor">Return to vendor</option>
-                  <option value="Other">Other</option>
-                </select>
-              </label>
-              <button type="submit" className="touch-button rounded-2xl bg-amber-600 px-5 text-sm font-semibold text-white md:col-span-3">Record adjustment</button>
-            </PasswordGatedForm>
-          ) : (
-            <div className="mt-5"><LockedMessage message="This role can review inventory but cannot post adjustments." /></div>
-          )}
-          <div className="mt-5 space-y-2">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-500">Recent adjustments</h3>
-            {store.inventoryAdjustments.length === 0 ? (
-              <p className="text-sm text-zinc-600">No inventory adjustments yet.</p>
-            ) : (
-              store.inventoryAdjustments.slice(0, 5).map((entry) => (
-                <div key={entry.id} className="rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
-                  {entry.reason} · {entry.delta > 0 ? "+" : ""}{entry.delta} · resulting {entry.resultingOnHand} · {formatDateTime(entry.createdAt)}
-                </div>
-              ))
-            )}
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Low stock alerts" description="Items at or below their reorder point.">
-          {(() => {
-            const lowStockRows = inventoryRows.filter((row) => row.onHand <= row.reorderPoint);
-            if (lowStockRows.length === 0) {
-              return <p className="text-sm text-zinc-600">All items are above their reorder points.</p>;
-            }
-            return (
-              <div className="space-y-2">
-                {lowStockRows.map((row) => (
-                  <div key={row.id} className={`flex items-center justify-between rounded-2xl px-4 py-3 ${row.onHand === 0 ? "bg-red-50" : "bg-amber-50"}`}>
-                    <div>
-                      <p className="font-semibold">{row.variant?.name ?? row.productVariantId}</p>
-                      <p className="text-xs text-zinc-500">{row.variant?.sku} · {row.location?.name}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className={`text-lg font-bold ${row.onHand === 0 ? "text-red-700" : "text-amber-700"}`}>{row.onHand}</p>
-                      <p className="text-xs text-zinc-500">reorder at {row.reorderPoint}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </SectionCard>
-
-        <SectionCard title="Inventory summary" description="Stock levels, total value, and movement activity.">
-          <InventorySummaryWidget store={store} />
-        </SectionCard>
-
-        <div className="grid gap-6 xl:grid-cols-2">
-          <SectionCard title="Stocktakes" description="Physical inventory counts with expected vs actual comparison.">
-            <StocktakeManager
-              stocktakes={store.stocktakes}
-              lines={store.stocktakeLines}
-              locations={store.locations}
-              variants={store.variants}
-              products={store.products}
-              categories={store.categories}
-              employees={store.employees}
-            />
-          </SectionCard>
-
-          <SectionCard title="Inter-store transfers" description="Move inventory between locations.">
-            <TransferManager
-              transfers={store.transfers}
-              transferLines={store.transferLines}
-              locations={store.locations}
-              variants={store.variants}
-              products={store.products}
-              employees={store.employees}
-            />
-          </SectionCard>
-        </div>
-
-        <SectionCard title="Suppliers" description="Manage your vendors and suppliers. Add contact info, payment terms, and notes.">
-          <SupplierManager />
-        </SectionCard>
-
-        <SectionCard title="Purchase orders" description="Create and track purchase orders from suppliers. Receive shipments to update inventory automatically.">
-          <PurchaseOrderManager />
-        </SectionCard>
-
-        <SectionCard title="Low stock auto-reorder" description="Items below reorder point grouped by supplier. One-click to generate a draft PO.">
-          <ReorderSuggestions />
-        </SectionCard>
-
-        <SectionCard title="Returns &amp; exchanges" description="Process returns, issue refunds or store credit, and automatically restock returned items.">
-          <ReturnsManager />
-        </SectionCard>
-
-        <SectionCard title="Cycle count scheduler" description="Schedule automatic inventory cycle counts on a rotating basis.">
-          <RecountScheduler
-            schedules={store.recountSchedules ?? []}
-            categories={store.categories}
-            locations={store.locations}
-          />
         </SectionCard>
       </SectionPanel>
 
@@ -660,20 +233,16 @@ export function AdminConsole({
           </SectionCard>
         </div>
 
-        <SectionCard title="Employee timesheet" description="Today's time clock activity.">
-          <TimesheetView
-            employees={store.employees}
-            timeClockEntries={store.timeClockEntries}
-            locationId={store.locations[0]?.id ?? ""}
-          />
+        <SectionCard title="Employee timesheet" description="Who has worked today, at every store. Hours start when someone signs in on a register and end when they clock out.">
+          <TimesheetView workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Suspicious behavior dashboard" description="Rule-based monitoring of employee activity patterns.">
           <BehaviorDashboard flags={store.behaviorFlags} employees={store.employees} />
         </SectionCard>
 
-        <SectionCard title="Payroll summary" description="Calculate hours worked, overtime, gross pay from time clock data. Export CSV for payroll processing.">
-          <PayrollSummary store={store} />
+        <SectionCard title="Payroll summary" description="Hours worked, overtime and gross pay for a period, with a spreadsheet file for your payroll service.">
+          <PayrollSummary workedTime={workedTime} />
         </SectionCard>
 
         <SectionCard title="Employee scheduling" description="Plan weekly shifts, assign hours, copy schedules, and publish rosters.">
@@ -719,15 +288,16 @@ export function AdminConsole({
             transactions={store.transactionEventPlaceholders}
             tenders={store.transactionTenderPlaceholders}
             shifts={store.shifts}
-            timeClockEntries={store.timeClockEntries}
+            workedShifts={workedTime.shifts}
             exceptions={store.transactionExceptionPlaceholders}
           />
         </SectionCard>
 
-        <SectionCard title="Discount scheduling" description="Set up time-based promotions that auto-activate — happy hour, weekend sales, clearance events.">
+        <SectionCard title="Discount scheduling" description="Sales that start and stop by themselves, by weekday and time or between two dates.">
           <DiscountScheduler
+            list={scheduledDiscounts}
+            timeZone={store.organization?.timezone || "UTC"}
             categories={store.categories.map((c) => ({ id: c.id, name: c.name }))}
-            products={store.products.map((p) => ({ id: p.id, name: p.name, categoryId: p.categoryId }))}
           />
         </SectionCard>
       </SectionPanel>
@@ -753,12 +323,7 @@ export function AdminConsole({
         </div>
 
         <SectionCard title="Profit margins" description="Margin analysis by product, category, and inventory value.">
-          <ProfitMarginDashboard
-            products={store.products}
-            variants={store.variants}
-            categories={store.categories}
-            inventory={store.inventory}
-          />
+          <ProfitMarginDashboard categories={store.categories} />
         </SectionCard>
 
         <SectionCard title="Data export" description="Download transaction, inventory, and tender data as CSV for accounting software.">
@@ -800,30 +365,19 @@ export function AdminConsole({
 
         <div className="grid gap-6 xl:grid-cols-2">
           <SectionCard title="Gift cards" description="Activate, reload, and manage gift card balances.">
-            <GiftCardManager
-              giftCards={store.giftCards}
-              transactions={store.giftCardTransactions}
-              employees={store.employees}
-              customers={store.customers}
-            />
+            <GiftCardManager ledger={giftCards} customers={store.customers} />
           </SectionCard>
 
           <SectionCard title="Store credit" description="Issue and track store credit balances.">
             <StoreCreditManager
               customers={store.customers}
-              ledger={store.storeCreditLedger}
-              employees={store.employees}
+              ledger={storeCredit}
             />
           </SectionCard>
         </div>
 
         <SectionCard title="Layaway orders" description="Deposit-now-pay-later workflows.">
-          <LayawayManager
-            layaways={store.layaways}
-            payments={store.layawayPayments}
-            customers={store.customers}
-            employees={store.employees}
-          />
+          <LayawayManager ledger={layaways} />
         </SectionCard>
 
         <SectionCard title="Loyalty tiers" description="Configure bronze/silver/gold/platinum tiers with escalating earn rates, redemption bonuses, and perks.">
@@ -850,7 +404,7 @@ export function AdminConsole({
       {/* ━━ Daily Report ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <SectionPanel sectionKey="manager_report">
         <SectionCard title="Daily manager report" description="End-of-day operations snapshot with sales, staff performance, cash accountability, and action items.">
-          <DailyManagerReport store={store} />
+          <DailyManagerReport store={store} workedShifts={workedTime.shifts} />
         </SectionCard>
       </SectionPanel>
 

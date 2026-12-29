@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/page-shell";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getAdminSession } from "@/lib/auth/session";
-import { readSafeStore } from "@/lib/persistence/safe-read-store";
+import { readLayawayLedger } from "@/lib/admin/customer-ledgers";
+import { readStoreOverview } from "@/lib/persistence/store";
 import { LayawayManager } from "@/components/admin/layaway-manager";
 
 export const metadata: Metadata = {
@@ -15,9 +16,12 @@ export default async function LayawaysPage() {
   const session = await getAdminSession();
   if (!session) redirect("/?error=Please+sign+in+to+continue");
 
-  let store;
+  let store, ledger;
   try {
-    store = await readSafeStore(session.employee.organizationId);
+    [store, ledger] = await Promise.all([
+      readStoreOverview(session.employee.organizationId),
+      readLayawayLedger(session.employee.organizationId),
+    ]);
   } catch (e: unknown) {
     const { safeErr } = await import("@/lib/logging/safe-err");
     console.error("[admin/layaways] readStore failed:", safeErr(e));
@@ -32,12 +36,7 @@ export default async function LayawaysPage() {
       description="Deposit-now-pay-later workflows: track balances, record payments, and complete orders."
     >
       <TimezoneBootstrap timezone={store.organization?.timezone} />
-      <LayawayManager
-        layaways={store.layaways}
-        payments={store.layawayPayments}
-        customers={store.customers}
-        employees={store.employees}
-      />
+      <LayawayManager ledger={ledger} />
     </PageShell>
   ));
 }

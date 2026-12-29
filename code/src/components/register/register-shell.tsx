@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import './register-shell.css';
 
+import { PracticeBanner } from './practice-banner';
+import { PracticeScope } from './practice-scope';
 import { CashierChip, type CashierChipProps } from './cashier-chip';
 import { StorageDegradedBanner, StorageProbeProvider, StorageProbeStateTag } from './storage-probe';
 import { StalenessBanner } from './staleness-banner';
@@ -35,6 +37,7 @@ export default function RegisterShell({
   managerSlot,
   storeName,
   cashier,
+  practice = false,
 }: {
   children: ReactNode;
   /** Register session id — presence arms the storage probe (session-open assertion). */
@@ -50,10 +53,15 @@ export default function RegisterShell({
   storeName?: string;
   /** LAY-2: cashier/shift chip (page passes it for any sessioned surface). */
   cashier?: CashierChipProps;
+  /** Practice mode: permanent banner and frame, separate offline storage. */
+  practice?: boolean;
 }) {
   return (
     <StorageProbeProvider sessionKey={sessionKey} forceUnavailable={probeForce}>
-      <div className="bp-shell" data-testid="register-shell">
+      {/* First in the tree: it picks the offline database for everything below. */}
+      <PracticeScope practice={practice} signedIn={Boolean(sessionKey)} />
+      <div className={practice ? 'bp-shell bp-shell--practice' : 'bp-shell'} data-testid="register-shell">
+        {practice ? <PracticeBanner /> : null}
         <header className="bp-shell__header" data-testid="register-shell-header">
           <div className="bp-shell__identity">
             {/* LAY-2: the brand slot carries the store name when the page knows
@@ -61,13 +69,12 @@ export default function RegisterShell({
             <span className="bp-shell__brand">{storeName ?? 'BasicUniformPOS — Register'}</span>
             {contextLine && !cashier ? <span className="bp-shell__context">{contextLine}</span> : null}
           </div>
+          {/* The sell screen portals its tabs in here (register-nav.tsx). */}
+          <span id="bp-shell-nav-slot" className="bp-shell__nav-slot" />
           <div className="bp-shell__header-right">
             {managerSlot}
             {cashier ? <CashierChip {...cashier} /> : null}
-            {/* LAY-1 (t_ea9d9e66): portal mount for the sell-screen layout
-                toggle — the anchored-mode control lives in the header cluster
-                next to the sync chip instead of overlapping the cart header
-                row. Empty (zero-size) on every non-sell surface. */}
+            {/* The sell screen portals its menu in here. Empty on every other surface. */}
             <span id="bp-shell-header-slot" data-testid="shell-header-slot" />
             <RegisterStatusPill />
             <ShellClock />

@@ -114,6 +114,47 @@ export interface LocalStoreData {
   recountSchedules?: RecountSchedule[];
 }
 
+/** Stock totals for one store location, added up by the database. */
+export interface LocationStock {
+  locationId: string;
+  /** Some left, but at or under the reorder point. */
+  lowStock: number;
+  outOfStock: number;
+  /** At or under the reorder point, with or without any left. */
+  atOrBelowReorder: number;
+  /** Like atOrBelowReorder, after taking off what is reserved. */
+  lowAfterReserved: number;
+  /** Value of what is not reserved, at selling price and at cost. */
+  retailValue: number;
+  costValue: number;
+}
+
+export interface StockAlert {
+  inventoryLevelId: string;
+  productName: string;
+  variantName: string;
+  alertType: "out_of_stock" | "below_reorder";
+  onHand: number;
+  reorderPoint: number;
+}
+
+/**
+ * What the back office pages share. Items are left out on purpose: a store can
+ * have tens of thousands, so pages show totals from `stock` and read items a
+ * page at a time or by searching.
+ */
+export type StoreOverview = Omit<
+  LocalStoreData,
+  "products" | "variants" | "inventory" | "stocktakes" | "stocktakeLines" | "transfers" | "transferLines"
+> & {
+  stock: LocationStock[];
+  /** The few items most in need of attention. */
+  stockAlerts: StockAlert[];
+};
+
+/** How many entries `stockAlerts` holds. */
+export const STOCK_ALERT_LIMIT = 8;
+
 export interface CustomerDisplayBrandingData {
   storeName: string;
   locationName: string;

@@ -7,9 +7,12 @@ import { requireRegisterPermission } from "@/lib/authz";
 import { mutateStore } from "@/lib/persistence/store";
 import { orgTx } from "@/lib/supabase-rest";
 import type { Cart, CheckoutResult, TenderLine } from "@/lib/cart/types";
-import { computeTotals, checkOutCart, lineDiscountAmount } from "@/lib/cart/cart";
+import { computeTotals, checkOutCart, manualDiscountTotal, priceOverrideImpact } from "@/lib/cart/cart";
+import { settleScheduledDiscounts } from "@/lib/register/scheduled-discount-service";
+import { cartPromoFromRow, promoRefusal, promoSaleTime, type PromoRow } from "@/lib/register/promo-rules";
 import { getRegisterConfig, readRegisterConfigWith } from "@/lib/config/register-config";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
+import { takeSoldStock } from "@/lib/inventory/sold-stock";
 import { mintActionReqId, logActionError } from "@/lib/logging/action-log";
 
 const isPg = () => !!process.env.USE_POSTGRES;
@@ -185,6 +188,26 @@ export async function checkoutAction(
     }
   }
 
+  for (const t of tenders) {
+    // Both come off a customer's balance, so there has to be a customer.
+    if ((t.type === "store_credit" || t.type === "loyalty") && !cart.customerId) {
+      redirect("/register?error=Attach+a+customer+to+pay+with+store+credit+or+points");
+    }
+    if (t.type === "gift_card" && !t.metadata?.gift_card_id) {
+      redirect("/register?error=Look+up+the+gift+card+again");
+    }
+    // Only the server adds these, for a layaway or special order pickup.
+    if (t.type === "deposit" || t.type === "split") {
+      redirect("/register?error=Invalid+payment+type");
+    }
+  }
+  if (cart.promo && !/^[0-9a-f-]{36}$/i.test(String(cart.promo.id))) {
+    redirect("/register?error=Invalid+promo+code");
+  }
+  if (cart.promo && cart.items.some((i) => i.promoCodeId)) {
+    redirect("/register?error=Only+one+promo+code+can+be+used+on+a+sale");
+  }
+
   // --- Pre-compute derived cart state (sync, no DB) ---
   // Split cart lines into three categories — each has a distinct
   // validation + pricing path. Done up-front so we can hand id sets to
@@ -197,7 +220,10 @@ export async function checkoutAction(
     ...freeItemLines.map((i) => i.productVariantId),
   ]));
   const bundleIds = bundleLines.map((i) => i.bundleId!);
-  const freePromoIds = Array.from(new Set(freeItemLines.map((i) => i.promoCodeId!)));
+  const promoIds = Array.from(new Set([
+    ...freeItemLines.map((i) => i.promoCodeId!),
+    ...(cart.promo ? [cart.promo.id] : []),
+  ]));
   const allModifierIds = new Set<string>();
   for (const item of cart.items) {
     if (Array.isArray(item.modifierIds)) {
@@ -301,7 +327,7 @@ export async function checkoutAction(
           : Promise.resolve({ rows: [] as { id: string; price: string; is_active: boolean }[] }),
         // Bundle prices + is_active
         // R26-F1: explicit organization_id filters. `postgres` has
-        // BYPASSRLS so the cart's bundleIds / freePromoIds coming
+        // BYPASSRLS so the cart's bundleIds / promoIds coming
         // from client-supplied payload MUST be re-scoped to the
         // authenticated org — otherwise an attacker could include
         // another org's bundle id in their cart and get that bundle's
@@ -323,27 +349,23 @@ export async function checkoutAction(
               [bundleIds, context.employee.organizationId],
             )
           : Promise.resolve({ rows: [] as { bundle_id: string; product_variant_id: string; quantity: number }[] }),
-        // Promo rows for free-item lines (FOR UPDATE: serialize max_redemptions)
-        freePromoIds.length > 0
+        // Promo rows for free-item lines and the sale's own code
+        // (FOR UPDATE: serialize max_redemptions)
+        promoIds.length > 0
           ? client.query(
               // Lock these rows so concurrent checkouts of the same promo
               // code can't both pass the max_redemptions check. The
               // bump-current_redemptions step below serializes on these
               // same rows.
-              `SELECT id, type, status, value, minimum_purchase, max_redemptions,
+              `SELECT id, code, type, status, value, minimum_purchase, max_redemptions,
                       max_redemptions_per_customer,
                       current_redemptions, starts_at, expires_at, free_variant_id
                FROM promo_codes
                WHERE id = ANY($1::uuid[]) AND organization_id = $2
                FOR UPDATE`,
-              [freePromoIds, context.employee.organizationId],
+              [promoIds, context.employee.organizationId],
             )
-          : Promise.resolve({ rows: [] as {
-              id: string; type: string; status: string; value: string;
-              minimum_purchase: string; max_redemptions: number; current_redemptions: number;
-              max_redemptions_per_customer: number | null;
-              starts_at: string; expires_at: string | null; free_variant_id: string | null;
-            }[] }),
+          : Promise.resolve({ rows: [] as PromoRow[] }),
         // Pending exception approvals for this register session.
         // register_session_id proves scope — the HMAC cookie verifies
         // caller possesses this specific session. No org filter needed
@@ -438,41 +460,27 @@ export async function checkoutAction(
         }
       }
 
+      // --- Promo codes: the saved terms replace whatever the register sent ---
+      const dbPromoById = new Map((freePromoRows as PromoRow[]).map((r) => [r.id, r]));
+      if (cart.promo) {
+        const row = dbPromoById.get(cart.promo.id);
+        const terms = row && cartPromoFromRow(row);
+        if (!terms) redirect("/register?error=Unknown+promo+code");
+        cart.promo = terms;
+      }
+
+      const scheduledRefusal = await settleScheduledDiscounts(client, context.employee.organizationId, cart, Date.now());
+      if (scheduledRefusal) redirect(`/register?error=${encodeURIComponent(scheduledRefusal)}`);
+
       // --- Server-side totals + derived money figures ---
       totals = computeTotals(cart);
       const thresholds = regConfig.approvalThresholds;
 
-      // Percent discount applies to (subtotal + modifiers - lineDiscounts),
-      // matching computeTotals() in lib/cart/cart.ts. Computing the threshold
-      // check against subtotal only under-counts the actual dollar discount
-      // whenever the cart has modifier upcharges, letting a cashier bypass the
-      // manager-approval threshold on high-modifier carts.
-      const lineDiscountsTotal = cart.items.reduce((s, i) => s + lineDiscountAmount(i), 0);
-      const discountBase = Math.max(0, totals.subtotal + totals.modifiersTotal - lineDiscountsTotal);
-      // R32-M-clamp: clamp `cart.discountAmount` at 0 BEFORE it enters the
-      // threshold check. `computeTotals` clamps it for the real math
-      // (R30-C4), but this pre-math threshold gate read the raw value. A
-      // tampered client sending `discountAmount: -50` would pass `<=
-      // thresholds.discountOver` trivially (even negative vs. threshold
-      // comparison is ≤), skip manager approval, then have its negative
-      // value clamped back to 0 by computeTotals. Net effect: no fraud,
-      // but the approval gate was bypassed for free. Clamping here makes
-      // the gate see the same value that reaches the grand-total math.
-      // R34-D4: reject Infinity / NaN too. `Number.isFinite` gates both.
-      const rawDiscountAmount = Number(cart.discountAmount) || 0;
-      const clampedDiscountAmount = Number.isFinite(rawDiscountAmount)
-        ? Math.max(0, rawDiscountAmount)
-        : 0;
-      const baseCartDiscountEffective = cart.discountMode === 'percent'
-        ? Number((discountBase * Math.min(100, clampedDiscountAmount) / 100).toFixed(2))
-        : clampedDiscountAmount;
-      // R38-A-F1: include per-line discounts in the approval gate. The
-      // prior shape only measured cart-level `baseCartDiscountEffective`
-      // — a cashier applying 10× $100 items @ 95% line discount took
-      // $950 off with zero approval because each line's discount was
-      // invisible to the threshold check. Sum both surfaces and gate on
-      // the combined dollar impact.
-      const totalDiscountEffective = Number((baseCartDiscountEffective + lineDiscountsTotal).toFixed(2));
+      // The manager gate covers every discount given by hand, line and cart
+      // level together, from the same math that sets the total (negative,
+      // infinite and over-100% values are clamped there). Promo codes were
+      // approved when they were created, so they don't count toward it.
+      const totalDiscountEffective = manualDiscountTotal(cart);
       const baseStoreCreditTendered = tenders.filter((t) => t.type === "store_credit").reduce((s, t) => s + t.amount, 0);
       const totalTendered = tenders.reduce((sum, t) => sum + t.amount, 0);
 
@@ -525,6 +533,10 @@ export async function checkoutAction(
         ? Math.round(loyaltyTendered / loyaltyConfig.redemptionValuePerPoint)
         : 0;
 
+      if (loyaltyTendered > 0 && loyaltyPointsRedeemed < loyaltyConfig.minimumRedemption) {
+        redirect(`/register?error=At+least+${loyaltyConfig.minimumRedemption}+points+are+needed+to+pay+with+points`);
+      }
+
       // R38-A-F2: retain approved_amount alongside exception_code so
       // threshold-gated consumers can verify `applied <= approved`.
       const pendingExceptionRows = excRows as Array<{ exception_code: string; approved_amount: string | number | null }>;
@@ -571,21 +583,7 @@ export async function checkoutAction(
         dbComponentsByBundle.set(r.bundle_id, arr);
       }
 
-      // Promo-code lookup by id (for free-item line validation).
-      interface PromoRow {
-        id: string; type: string; status: string; value: string;
-        minimum_purchase: string; max_redemptions: number; current_redemptions: number;
-        // R28-M6: per-customer cap column (NULL when unlimited).
-        max_redemptions_per_customer: number | null;
-        starts_at: string; expires_at: string | null; free_variant_id: string | null;
-      }
-      const dbPromoById = new Map<string, PromoRow>();
-      for (const row of freePromoRows as PromoRow[]) {
-        dbPromoById.set(row.id, row);
-      }
-
       // Validate regular lines: variant exists + price matches DB.
-      let totalOverrideImpact = 0;
       for (const item of regularLines) {
         const dbPrice = dbPriceByVariant[item.productVariantId];
         if (dbPrice === undefined) {
@@ -611,19 +609,15 @@ export async function checkoutAction(
         if (item.overridePrice !== undefined && item.overridePrice < 0) {
           redirect(`/register?error=Invalid+price+override`);
         }
-        if (item.overridePrice !== undefined && item.overridePrice !== dbPrice) {
-          // R38-A-F2 / AUDIT9: accumulate the DOLLAR IMPACT of this override
-          // (|dbPrice - overridePrice|, abs because overrides go up or down)
-          // and gate the CART AGGREGATE below — not per line.
-          totalOverrideImpact += Math.abs(dbPrice - item.overridePrice);
-        }
       }
       // AUDIT9: price-override approval is amount-scoped and MUST be checked
       // in aggregate across the cart, mirroring discount_threshold. The prior
       // per-line check authorized up to the approved amount on EACH line, so a
       // single $X override approval unlocked $X of markdown on every regular
       // line (N lines = N x the approved amount of unapproved markdown).
-      if (totalOverrideImpact > 0 && !amountApprovedFor("price_override", Number(totalOverrideImpact.toFixed(2)))) {
+      // It counts every unit, so raising the quantity afterwards asks again.
+      const totalOverrideImpact = priceOverrideImpact(cart);
+      if (totalOverrideImpact > 0 && !amountApprovedFor("price_override", totalOverrideImpact)) {
         redirect(`/register?error=Price+override+exceeds+approved+amount`);
       }
 
@@ -642,55 +636,38 @@ export async function checkoutAction(
       // customer-perception was "I spent $21". Now includes modifiers so
       // the threshold behaves like customers expect.
       const nonFreeSubtotal = Number((totals.subtotal + totals.modifiersTotal).toFixed(2));
-      const nowMs = Date.now();
-      for (const line of freeItemLines) {
-        const promo = dbPromoById.get(line.promoCodeId!);
-        if (!promo) {
-          redirect(`/register?error=Unknown+promo+code`);
-        }
-        if (promo.type !== "free_item") {
-          redirect(`/register?error=Promo+code+is+not+a+free-item+promo`);
-        }
-        if (promo.status !== "active") {
-          redirect(`/register?error=Promo+code+is+${promo.status}`);
-        }
-        if (promo.starts_at && new Date(promo.starts_at).getTime() > nowMs) {
-          redirect(`/register?error=Promo+code+is+not+yet+active`);
-        }
-        if (promo.expires_at && new Date(promo.expires_at).getTime() < nowMs) {
-          redirect(`/register?error=Promo+code+has+expired`);
-        }
-        if (promo.max_redemptions > 0 && promo.current_redemptions >= promo.max_redemptions) {
-          redirect(`/register?error=Promo+code+has+reached+maximum+redemptions`);
-        }
-        // R28-M6: per-customer cap. Checks that THIS customer hasn't
-        // already hit their personal limit for this promo. A single
-        // accomplice customer was otherwise able to drain a global
-        // max_redemptions tick by tick.
-        // R29-C2: if the promo has a per-customer cap but the cart has
-        // no customer attached, REFUSE the redemption. Prior shape
-        // `&& cart.customerId` silently skipped the cap whenever no
-        // customer was set — letting the accomplice ring up guest sales
-        // in a loop to drain the free-item quota anyway. Promos with a
-        // per-customer cap therefore require an identified customer.
+      const appliedPromos: PromoRow[] = [];
+      for (const id of promoIds) {
+        const promo = dbPromoById.get(id);
+        if (!promo) redirect("/register?error=Unknown+promo+code");
+        const refusal = promoRefusal(promo, {
+          itemsTotal: nonFreeSubtotal,
+          at: promoSaleTime(cart.updatedAt, Date.now()),
+          hasCustomer: !!cart.customerId,
+        });
+        if (refusal) redirect(`/register?error=${encodeURIComponent(refusal)}`);
+        // R28-M6: per-customer cap. A voided sale gives the use back.
         if (promo.max_redemptions_per_customer) {
-          if (!cart.customerId) {
-            redirect(`/register?error=Promo+requires+an+identified+customer`);
-          }
-          const perCustomerCap = Number(promo.max_redemptions_per_customer);
           const { rows: priorRows } = await client.query(
             `SELECT COUNT(*)::int AS n
                FROM promo_redemptions pr
                JOIN transactions t ON t.id = pr.transaction_id
               WHERE pr.promo_code_id = $1
                 AND t.customer_id = $2
-                AND t.organization_id = $3`,
+                AND t.organization_id = $3
+                AND t.status <> 'voided'`,
             [promo.id, cart.customerId, context.employee.organizationId],
           );
-          const prior = Number(priorRows[0]?.n ?? 0);
-          if (prior >= perCustomerCap) {
-            redirect(`/register?error=You+have+reached+the+per-customer+limit+for+this+promo`);
+          if (Number(priorRows[0]?.n ?? 0) >= Number(promo.max_redemptions_per_customer)) {
+            redirect("/register?error=This+customer+has+already+used+this+code");
           }
+        }
+        appliedPromos.push(promo);
+      }
+      for (const line of freeItemLines) {
+        const promo = dbPromoById.get(line.promoCodeId!)!;
+        if (promo.type !== "free_item") {
+          redirect(`/register?error=Promo+code+is+not+a+free-item+promo`);
         }
         if (promo.free_variant_id !== line.productVariantId) {
           redirect(`/register?error=Promo+free+variant+mismatch`);
@@ -701,9 +678,6 @@ export async function checkoutAction(
         // inventory to the promo.
         if (dbActiveByVariant[line.productVariantId] === false) {
           redirect(`/register?error=Free+item+is+no+longer+available`);
-        }
-        if (nonFreeSubtotal < Number(promo.minimum_purchase)) {
-          redirect(`/register?error=Cart+does+not+meet+minimum+purchase+for+promo`);
         }
         // unitPrice should reflect the variant's real price for display
         // (receipts, audit) — but we intentionally DON'T reject a mismatch
@@ -891,14 +865,10 @@ export async function checkoutAction(
         ],
       );
 
-      // 4. Decrement inventory (batched) — with row lock + stock check to prevent oversell
+      // 4. Take the items out of stock. Never refuses: see takeSoldStock.
       if (cart.items.length > 0) {
-        // IMPORTANT: the SAME variant can appear on multiple cart lines
-        // (same SKU with different modifiers → addItem keeps them separate
-        // by modifier signature). PostgreSQL's UPDATE...FROM with two
-        // delta rows matching the same inventory_levels row only applies
-        // ONE of them and silently discards the other → oversell. Aggregate
-        // by variant BEFORE touching the DB.
+        // The SAME variant can appear on multiple cart lines (same SKU with
+        // different modifiers), so add the lines up per variant first.
         //
         // Bundle lines: each bundle is a single cart line whose *components*
         // each consume inventory. We fold those into the same per-variant
@@ -931,71 +901,12 @@ export async function checkoutAction(
             (totalsByVariant.get(line.productVariantId) ?? 0) + Number(line.quantity),
           );
         }
-        const aggVariantIds = Array.from(totalsByVariant.keys());
-        const aggDecrements = aggVariantIds.map((id) => -(totalsByVariant.get(id) ?? 0));
-
-        // Lock rows in product_variant order to avoid deadlocks.
-        // R26-F1: explicit organization_id filter — location_id comes
-        // from ctx but inventory_levels.organization_id is the DB-level
-        // guarantee against cross-tenant inventory manipulation.
-        const { rows: locked } = await client.query(
-          `SELECT il.product_variant_id, il.on_hand
-           FROM inventory_levels il
-           WHERE il.product_variant_id = ANY($1::uuid[])
-             AND il.location_id = $2
-             AND il.organization_id = $3
-           ORDER BY il.product_variant_id
-           FOR UPDATE`,
-          [aggVariantIds, context.location.id, context.employee.organizationId],
-        );
-
-        const onHandByVariant: Record<string, number> = {};
-        for (const row of locked) {
-          onHandByVariant[row.product_variant_id] = Number(row.on_hand);
-        }
-
-        // Check AGGREGATE stock per variant so two lines of qty=1 against
-        // onHand=1 reject correctly.
-        for (const [variantId, aggQty] of totalsByVariant) {
-          const onHand = onHandByVariant[variantId] ?? 0;
-          if (onHand < aggQty) {
-            // R26-F1: variantId came from the client cart; filter by org.
-            const { rows: skuRows } = await client.query(
-              `SELECT sku FROM product_variants WHERE id = $1 AND organization_id = $2`,
-              [variantId, context.employee.organizationId],
-            );
-            const sku = skuRows[0]?.sku ?? variantId;
-            // R36-H2: no pre-redirect ROLLBACK. redirect() throws
-            // NEXT_REDIRECT; the outer catch's guarded ROLLBACK handles
-            // the tx cleanup. A pre-ROLLBACK without `.catch()` would
-            // clobber the NEXT_REDIRECT with a db error and show the
-            // user a generic 500.
-            redirect(`/register?error=Insufficient+inventory+for+SKU+${sku}`);
-          }
-        }
-
-        // Combined UPDATE-and-audit in one round-trip. See offline-sync for
-        // the rationale — saves ~50ms per checkout.
-        // R26-F1: explicit organization_id filter on the inventory
-        // UPDATE. Without it, a crafted cart referencing another org's
-        // variant_id at the same location would decrement that tenant's
-        // inventory.
-        await client.query(
-          `WITH updated AS (
-             UPDATE inventory_levels il
-             SET on_hand = GREATEST(0, il.on_hand + delta.qty), updated_at = now()
-             FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
-             WHERE il.product_variant_id = delta.variant_id
-               AND il.location_id = $3
-               AND il.organization_id = $5
-             RETURNING il.id AS inventory_level_id, il.product_variant_id, il.on_hand, delta.qty AS delta_qty
-           )
-           INSERT INTO inventory_adjustments
-             (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-           SELECT $5, inventory_level_id, product_variant_id, $3, $4, 'sale', delta_qty, on_hand
-           FROM updated`,
-          [aggVariantIds, aggDecrements, context.location.id, context.employee.id, context.employee.organizationId],
-        );
+        await takeSoldStock(client, {
+          organizationId: context.employee.organizationId,
+          locationId: context.location.id,
+          employeeId: context.employee.id,
+          quantities: totalsByVariant,
+        });
       }
 
       // 5. Update register session
@@ -1004,27 +915,30 @@ export async function checkoutAction(
         [transactionId, cart.id, context.registerSession.id],
       );
 
-      // 5c. Record free-item promo redemptions + bump current_redemptions
+      // 5c. Record promo redemptions + bump current_redemptions
       // on each promo. The `promo_codes` rows are already locked (FOR
       // UPDATE above) so the bump is serialized against concurrent
       // checkouts — no TOCTOU gap on max_redemptions. Unique index on
       // (promo_code_id, transaction_id) guards against double-redemption
       // of the same promo on the same transaction (e.g. retry).
-      if (freeItemLines.length > 0) {
-        for (const line of freeItemLines) {
-          const promo = dbPromoById.get(line.promoCodeId!)!;
+      if (appliedPromos.length > 0) {
+        for (const promo of appliedPromos) {
+          const line = freeItemLines.find((l) => l.promoCodeId === promo.id);
           // `discount_amount` on a free-item redemption = the variant's
           // retail price at the time of sale (what we "gave away"). Comes
           // from the cart line's unitPrice (which equals variant.price
           // the moment addFreeItem ran); server didn't re-enforce that
           // above — defensively clamp to the current DB price if that's
           // been updated between cart-add and checkout.
-          const dbPrice = dbPriceByVariant[line.productVariantId] ?? Number(line.unitPrice);
+          // For a whole-sale code it is what the code took off.
+          const discountAmount = line
+            ? dbPriceByVariant[line.productVariantId] ?? Number(line.unitPrice)
+            : totals.promoDiscount ?? 0;
           try {
             await client.query(
               `INSERT INTO promo_redemptions (id, promo_code_id, transaction_id, employee_id, discount_amount, created_at)
                VALUES ($1, $2, $3, $4, $5, now())`,
-              [randomUUID(), promo.id, transactionId, context.employee.id, dbPrice],
+              [randomUUID(), promo.id, transactionId, context.employee.id, discountAmount],
             );
           } catch (e) {
             const err = e as { code?: string };
@@ -1057,8 +971,8 @@ export async function checkoutAction(
               context.employee.id, promo.id,
               JSON.stringify({
                 transaction_id: transactionId,
-                discount_amount: dbPrice.toFixed(2),
-                variant_id: line.productVariantId,
+                discount_amount: discountAmount.toFixed(2),
+                ...(line ? { variant_id: line.productVariantId } : {}),
                 register_session_id: context.registerSession.id,
               }),
             ],
@@ -1291,6 +1205,8 @@ export async function checkoutAction(
       if (!Array.isArray(item.modifierIds) || item.modifierIds.length === 0) {
         item.modifierTotal = 0;
       }
+      // Scheduled discounts live in the database, so here it is one given by hand.
+      if (item.lineDiscount) item.lineDiscount = { ...item.lineDiscount, scheduledId: undefined };
     }
 
     totals = computeTotals(cart);
@@ -1302,17 +1218,7 @@ export async function checkoutAction(
       redirect("/register?error=Cart+already+checked+out");
     }
 
-    const lineDiscountsTotal = cart.items.reduce((s, i) => s + lineDiscountAmount(i), 0);
-    const discountBase = Math.max(0, totals.subtotal + totals.modifiersTotal - lineDiscountsTotal);
-    const rawDiscountAmount = Number(cart.discountAmount) || 0;
-    const clampedDiscountAmount = Number.isFinite(rawDiscountAmount)
-      ? Math.max(0, rawDiscountAmount)
-      : 0;
-    const baseCartDiscountEffective = cart.discountMode === 'percent'
-      ? Number((discountBase * Math.min(100, clampedDiscountAmount) / 100).toFixed(2))
-      : clampedDiscountAmount;
-    // R38-A-F1: same combined-discount gate as the isPg branch.
-    const totalDiscountEffective = Number((baseCartDiscountEffective + lineDiscountsTotal).toFixed(2));
+    const totalDiscountEffective = manualDiscountTotal(cart);
     const baseStoreCreditTendered = tenders.filter((t) => t.type === "store_credit").reduce((s, t) => s + t.amount, 0);
     const totalTendered = tenders.reduce((sum, t) => sum + t.amount, 0);
 

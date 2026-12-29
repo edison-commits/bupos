@@ -9,10 +9,9 @@
  *
  * Tap = shift menu: who/role/where, shift state (opened-at + float — the
  * exact figures the old banner strip carried, verbatim alternate path), and
- * Clock out through the EXISTING `clockAction` server action (the same
- * action the time-clock widget path uses; no new server surface). The
- * register session itself is untouched — clock-out records the time-clock
- * event, it does not end the session.
+ * Clock out through `clockAction`. The register session itself is untouched:
+ * clock-out records the time-clock event, it does not end the session. Someone
+ * back from lunch on the same session gets "Clock in" there instead.
  *
  * The cash drawer items hand over to CashDrawerDesk, which owns the flows.
  *
@@ -22,7 +21,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 
-import { clockAction } from '@/app/register/time-clock-action';
+import { clockAction, clockStateAction } from '@/app/register/time-clock-action';
 import { formatCurrency } from '@/lib/format';
 
 import { requestDrawer, type DrawerRequest } from './cash-drawer-desk';
@@ -46,6 +45,7 @@ const ROLE_LABEL: Record<string, string> = {
 const DRAWER_ITEMS: { request: DrawerRequest; label: string; needsDrawer: boolean }[] = [
   { request: 'pay_in', label: 'Cash in', needsDrawer: true },
   { request: 'pay_out', label: 'Cash out', needsDrawer: true },
+  { request: 'drop', label: 'Cash drop to safe', needsDrawer: true },
   { request: 'close', label: 'Count and close drawer', needsDrawer: true },
   { request: 'switch', label: 'Switch cashier', needsDrawer: false },
 ];
@@ -53,6 +53,7 @@ const DRAWER_ITEMS: { request: DrawerRequest; label: string; needsDrawer: boolea
 export function CashierChip({ name, roleKey, locationName, drawer = false, shift }: CashierChipProps) {
   const [open, setOpen] = useState(false);
   const [clockMsg, setClockMsg] = useState<string | null>(null);
+  const [clockedOut, setClockedOut] = useState(false);
   const [pending, startTransition] = useTransition();
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -72,13 +73,24 @@ export function CashierChip({ name, roleKey, locationName, drawer = false, shift
     };
   }, [open]);
 
-  const clockOut = () => {
+  // Asked each time the menu opens: signing in also starts the hours, and a
+  // forgotten clock-out ends by itself. Offline, "Clock out" stays and says why it fails.
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    clockStateAction().then((state) => { if (current) setClockedOut(state === 'clocked_out'); }, () => {});
+    return () => { current = false; };
+  }, [open]);
+
+  const clock = () => {
     startTransition(async () => {
       try {
-        await clockAction('', '', '', 'clock_out');
-        setClockMsg('Clocked out \u2014 see you next shift.');
-      } catch (e) {
-        setClockMsg(`Clock out failed: ${e instanceof Error ? e.message : 'try again'}`);
+        const result = await clockAction(clockedOut ? 'clock_in' : 'clock_out');
+        if (!result.ok) return setClockMsg(result.error);
+        setClockMsg(clockedOut ? 'Clocked in.' : 'Clocked out. See you next shift.');
+        setClockedOut(!clockedOut);
+      } catch {
+        setClockMsg('That was not saved. Check the connection and try again.');
       }
     });
   };
@@ -129,11 +141,11 @@ export function CashierChip({ name, roleKey, locationName, drawer = false, shift
             className="bp-cashier__item"
             disabled={pending}
             data-testid="cashier-clockout"
-            onClick={clockOut}
+            onClick={clock}
           >
-            Clock out
+            {clockedOut ? 'Clock in' : 'Clock out'}
           </button>
-          {clockMsg ? <p className="bp-cashier__msg">{clockMsg}</p> : null}
+          {clockMsg ? <p className="bp-cashier__msg" role="status">{clockMsg}</p> : null}
         </div>
       )}
     </div>

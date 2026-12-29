@@ -34,6 +34,8 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "no_sale",
   "cart_void_unsent",
   "return",
+  "return_no_receipt",
+  "special_orders",
   "approval_consume",
   "manager_override",
   "z_close",
@@ -41,12 +43,18 @@ const REQUIRED_SURFACES: SurfaceId[] = [
   "customer_display",
   "price_read",
   "stock_read",
+  "customer_attach",
+  "customer_edit",
   "receipt_reprint",
   "receipt_email",
   "session_open",
   "session_close",
   "backoffice_edits",
   "dead_letter_resolution",
+  "promo_code",
+  "layaway",
+  "gift_card_sale",
+  "balance_tender",
 ];
 
 const src = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
@@ -83,7 +91,7 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
 
   it("the canonical surfaces carry the ADR-0003 modes", () => {
     // oplog: works fully offline via the typed queue
-    for (const s of ["sale", "no_sale", "cart_void_unsent", "return", "approval_consume", "manager_override", "z_close"] as const) {
+    for (const s of ["sale", "no_sale", "cart_void_unsent", "return", "approval_consume", "manager_override", "z_close", "promo_code"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("oplog");
     }
     // device-local, no server round trip, no queue
@@ -91,11 +99,11 @@ describe("OFF-5 degradation matrix — the contract is total", () => {
       expect(DEGRADATION_MATRIX[s].mode).toBe("local");
     }
     // degraded read-only on cached projections
-    for (const s of ["price_read", "stock_read", "receipt_reprint"] as const) {
+    for (const s of ["price_read", "stock_read", "customer_attach", "receipt_reprint"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("degraded_readonly");
     }
     // hard-blocked with operator reason
-    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits"] as const) {
+    for (const s of ["receipt_email", "session_open", "session_close", "backoffice_edits", "layaway", "gift_card_sale", "balance_tender", "customer_edit"] as const) {
       expect(DEGRADATION_MATRIX[s].mode).toBe("hard_blocked");
     }
   });
@@ -152,6 +160,9 @@ describe("OFF-5 wiring — the gate is mounted on the surfaces it contracts", ()
     expect(src("src/components/register/shift-close-modal.tsx")).toMatch(/OfflineSurfaceGate\s+surface="session_close"/);
     expect(src("src/components/register/email-receipt-button.tsx")).toMatch(/OfflineSurfaceGate\s+surface="receipt_email"/);
     expect(src("src/components/register/receipt-view.tsx")).toMatch(/useOfflineGate\("receipt_reprint"\)|OfflineSurfaceGate\s+surface="receipt_reprint"/);
+    // The live sell screen renders these two (the pair above belongs to the older register).
+    expect(src("src/components/register/receipt-email-form.tsx")).toMatch(/evaluateOfflineSurface\("receipt_email"/);
+    expect(src("src/components/register/reprint-panel.tsx")).toMatch(/DEGRADATION_MATRIX\.receipt_reprint\.degradedNote/);
   });
 });
 

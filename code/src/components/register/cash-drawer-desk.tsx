@@ -33,11 +33,11 @@ import { formatCurrency } from "@/lib/format";
 import { ApprovalModal } from "./approval-modal";
 import { NumpadInput } from "./numpad-input";
 import { OfflineSurfaceGate } from "./offline-surface-gate";
-import { PayInOutModal, type PayDirection } from "./pay-in-out-modal";
+import { PAY_LABELS, PayInOutModal, type PayDirection } from "./pay-in-out-modal";
 import { ShiftCloseModal } from "./shift-close-modal";
 
 export const DRAWER_EVENT = "bupos:cash-drawer";
-export type DrawerRequest = "pay_in" | "pay_out" | "close" | "switch";
+export type DrawerRequest = PayDirection | "close" | "switch";
 
 export function requestDrawer(detail: DrawerRequest) {
   window.dispatchEvent(new CustomEvent<DrawerRequest>(DRAWER_EVENT, { detail }));
@@ -148,7 +148,7 @@ export function CashDrawerDesk({
   }, [hasShift, isOnline, startClose, switchCashier]);
 
   async function recordPay(pay: PendingPay, approvalId?: string) {
-    const label = pay.direction === "pay_in" ? "Cash in" : "Cash out";
+    const label = PAY_LABELS[pay.direction];
     try {
       const result = await payInOutAction({ ...pay, approvalId });
       if (result.success) {
@@ -252,6 +252,8 @@ export function CashDrawerDesk({
           transactionCount={view.summary.salesCount}
           salesTotal={view.summary.salesTotal}
           tenderBreakdown={view.summary.tenderBreakdown}
+          registerPayments={view.summary.registerPayments}
+          cardTotal={view.summary.cardTotal}
           allowBlindClose={canCloseWithoutCount}
           onConfirm={(declared, note, blind) => void close(view.summary, declared, note, blind)}
           onCancel={dismiss}

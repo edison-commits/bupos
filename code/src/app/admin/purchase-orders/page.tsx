@@ -175,7 +175,7 @@ export default function PurchaseOrdersPage() {
       // R60-B4: active=true filter so soft-deleted products (R58-2
       // shift) don't show up in the PO picker. Creating a PO for an
       // inactive product is a data-integrity hazard.
-      const res = await authFetch(`/api/products?search=${encodeURIComponent(query)}&active=true`);
+      const res = await authFetch(`/api/products?search=${encodeURIComponent(query)}&active=true&page=1&pageSize=50`);
       if (!res.ok) throw new Error('Search failed');
       const data = await res.json();
       // Extract variants from products

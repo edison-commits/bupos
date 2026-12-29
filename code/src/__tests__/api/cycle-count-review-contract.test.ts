@@ -9,7 +9,7 @@ function read(path: string) {
 
 describe("cycle count review workflow contract", () => {
   it("stocktake manager exposes cycle count audit summary and CSV export", () => {
-    const src = read("src/components/admin/stocktake-manager.tsx");
+    const src = read("src/components/admin/stocktake-manager.tsx") + read("src/components/admin/stocktake-lines.tsx");
     expect(src).toContain("Cycle Count Review");
     expect(src).toContain("exportStocktakeCsv");
     expect(src).toContain("High variance");

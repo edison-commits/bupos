@@ -5,10 +5,12 @@
  * here is pure so the "what will be imported" preview and the request body
  * can never disagree.
  *
- * QUICKBOOKS POS COLUMNS ARE A MARKED GUESS. The names tagged "QB POS" below
- * come from public write-ups of the QuickBooks Desktop Point of Sale item
- * list, not from the store's own export. Check them against a real file
- * before the store goes live.
+ * QuickBooks POS columns: "QB POS" marks a header seen in the store's own
+ * export (2026-12-27). "QB POS guess" marks one that export did not include,
+ * taken from public write-ups. Check those against the next export.
+ *
+ * Its Attribute column is not read. In that export it mostly holds the
+ * store's own codes, which would have been saved as colors.
  */
 
 export interface ProductImportRow {
@@ -34,18 +36,18 @@ type Field = Exclude<keyof ProductImportRow, "row_number">;
 /** Accepted headers per field, best match first. Compared without case, spaces or punctuation. */
 const HEADER_ALIASES: Record<Field, string[]> = {
   name: ["name", "productname", "product", "itemname" /* QB POS */],
-  sku: ["sku", "variantsku", "itemnumber" /* QB POS */],
+  sku: ["sku", "variantsku", "itemnumber" /* QB POS guess */],
   price: ["price", "regularprice" /* QB POS */],
-  category: ["category", "categoryname", "departmentname" /* QB POS */, "department" /* QB POS */],
+  category: ["category", "categoryname", "departmentname" /* QB POS */, "department"],
   barcode: ["barcode", "upc" /* QB POS */],
   size: ["size" /* also QB POS */, "sizelabel"],
-  color: ["color", "colorlabel", "attribute" /* QB POS */],
-  cost: ["cost", "averageunitcost" /* QB POS */],
+  color: ["color", "colorlabel"],
+  cost: ["cost", "averageunitcost" /* QB POS guess */],
   stock: [
     "stock", "stockcount", "openingstock", "onhand", "quantityonhand", "qtyonhand",
-    "onhandqty" /* QB POS */, "qty1" /* QB POS, first store */, "quantity", "qty",
+    "onhandqty" /* QB POS guess */, "qty1" /* QB POS guess, first store */, "quantity", "qty",
   ],
-  reorder_point: ["reorderpoint", "reorderpoint1" /* QB POS, first store */, "companyreorderpoint" /* QB POS */],
+  reorder_point: ["reorderpoint", "reorderpoint1" /* QB POS guess, first store */, "companyreorderpoint" /* QB POS guess */],
   description: ["description", "itemdescription" /* QB POS */],
   image_url: ["imageurl"],
   is_active: ["isactive", "active"],
@@ -56,6 +58,12 @@ const MAX_TEXT = 200;
 const MAX_DESCRIPTION = 2000;
 const MAX_MONEY = 1_000_000;
 export const MAX_IMPORT_STOCK = 100_000;
+/**
+ * Most items a store may have on sale, as a safety stop. The import, the
+ * register, practice mode and the back office were measured locally with this
+ * many. A Cloudflare Worker was not measured. Measure again before raising it.
+ */
+export const MAX_CATALOG_ITEMS = 40_000;
 
 export interface ImportProblem {
   row: number;
@@ -120,6 +128,12 @@ export function parseNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * QuickBooks POS writes pants sizes as "48 32" or "34/30", waist then inseam.
+ * Only common inseams count, so a size covering two ("34/36") stays as it is.
+ */
+const pantsSize = (raw: string) => raw.replace(/^([2-8]\d)[ /](28|30|32|34)$/, "$1x$2");
+
 const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export function parseProductCsv(text: string): ParsedProductCsv {
@@ -152,7 +166,8 @@ export function parseProductCsv(text: string): ParsedProductCsv {
 
   const missing = REQUIRED.filter((f) => index[f] === undefined);
   if (missing.length > 0) {
-    out.error = `The file has no column for: ${missing.join(", ")}. Found: ${headers.filter(Boolean).join(", ")}.`;
+    const hint = missing.includes("sku") ? " In QuickBooks POS, add Item Number to the export." : "";
+    out.error = `The file has no column for: ${missing.join(", ")}.${hint} Found: ${headers.filter(Boolean).join(", ")}.`;
     return out;
   }
   if (index.stock === undefined) {
@@ -172,7 +187,7 @@ export function parseProductCsv(text: string): ParsedProductCsv {
     if (!sku) { reject("Missing SKU"); continue; }
 
     const text: Partial<Record<Field, string>> = {
-      name, sku, category: get("category"), barcode: get("barcode"), size: get("size"), color: get("color"),
+      name, sku, category: get("category"), barcode: get("barcode"), size: pantsSize(get("size")), color: get("color"),
       description: get("description"),
     };
     const limit = (f: Field) => (f === "description" ? MAX_DESCRIPTION : MAX_TEXT);
@@ -261,6 +276,8 @@ export interface ImportResponse {
   skipped: number;
   stock_units: number;
   location_name: string;
+  /** Send this with the next request, so one password covers the whole file. */
+  import_grant?: string;
   results: { row: number; status: "created" | "skipped"; name: string; message?: string }[];
 }
 
@@ -277,13 +294,14 @@ export interface ImportOutcome {
 /** Sends every batch in turn and stops at the first failure, keeping what is left. */
 export async function runImport(
   rows: ProductImportRow[],
-  send: (batch: ProductImportRow[]) => Promise<ImportResponse>,
+  /** rowsAfter: how many rows are still to be sent after this batch. */
+  send: (batch: ProductImportRow[], rowsAfter: number) => Promise<ImportResponse>,
 ): Promise<ImportOutcome> {
   const outcome: ImportOutcome = { created: 0, stockUnits: 0, locationName: "", skipped: [], remaining: [], error: null };
   const batches = batchRows(rows);
   for (let i = 0; i < batches.length; i++) {
     try {
-      const res = await send(batches[i]);
+      const res = await send(batches[i], batches.slice(i + 1).flat().length);
       outcome.created += res.created;
       outcome.stockUnits += res.stock_units;
       outcome.locationName = res.location_name;

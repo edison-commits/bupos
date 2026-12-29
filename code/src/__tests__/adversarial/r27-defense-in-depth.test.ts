@@ -183,7 +183,7 @@ describe("R27 defense-in-depth regressions", () => {
   describe("L3 — display-token dev fallback not derived from DATABASE_URL", () => {
     it("getSecret fallback does NOT reference DATABASE_URL", () => {
       const src = read("src/lib/auth/display-token.ts");
-      const fnStart = src.indexOf("function getSecret");
+      const fnStart = src.indexOf("function getTokenSecret");
       expect(fnStart).toBeGreaterThan(-1);
       const body = src.slice(fnStart, fnStart + 800);
       expect(body).not.toMatch(/DATABASE_URL/);

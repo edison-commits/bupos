@@ -73,7 +73,7 @@ export const GET = withDualAuth("inventory.adjust", async (req, ctx) => {
       const lines = await orgQuery(
         orgId,
         `SELECT tl.*,
-                p.name AS product_name,
+                p.name AS product_name, pv.name AS variant_name,
                 pv.sku, pv.barcode,
                 pv.size_label AS size, pv.color_label AS color
          FROM transfer_lines tl

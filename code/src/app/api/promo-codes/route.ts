@@ -150,12 +150,19 @@ export const GET = withDualAuth("catalog.manage", async (req, ctx) => {
     // R30-C3: static org predicate in base SQL; dynamic clause only
     // adds status filter.
     const status = sp.get("status");
-    const andStatus = status ? " AND status = $2" : "";
+    const andStatus = status ? " AND pc.status = $2" : "";
     const params: unknown[] = status ? [orgId, status] : [orgId];
 
     const codes = await orgQuery(
       orgId,
-      `SELECT id, organization_id, code, description, type, value, minimum_purchase, max_redemptions, current_redemptions, status, starts_at, expires_at, free_variant_id, created_at FROM promo_codes WHERE organization_id = $1${andStatus} ORDER BY created_at DESC`,
+      `SELECT pc.id, pc.organization_id, pc.code, pc.description, pc.type, pc.value, pc.minimum_purchase, pc.max_redemptions,
+              pc.current_redemptions, pc.status, pc.starts_at, pc.expires_at, pc.free_variant_id, pc.created_at,
+              CASE WHEN v.id IS NOT NULL THEN json_build_object('name', p.name || ' — ' || v.name, 'isActive', v.is_active) END AS free_item
+         FROM promo_codes pc
+         LEFT JOIN product_variants v ON v.id = pc.free_variant_id AND v.organization_id = $1
+         LEFT JOIN products p ON p.id = v.product_id AND p.organization_id = $1
+        WHERE pc.organization_id = $1${andStatus}
+        ORDER BY pc.created_at DESC`,
       params,
     );
 
@@ -181,6 +188,7 @@ export const GET = withDualAuth("catalog.manage", async (req, ctx) => {
       startsAt: String(r.starts_at),
       expiresAt: r.expires_at ? String(r.expires_at) : undefined,
       freeVariantId: (r.free_variant_id as string) ?? undefined,
+      freeItem: r.free_item ?? null,
       createdAt: String(r.created_at),
     }));
     return NextResponse.json({ promoCodes });

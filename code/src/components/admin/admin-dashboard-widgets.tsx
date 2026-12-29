@@ -1,4 +1,4 @@
-import type { LocalStoreData } from "@/lib/persistence/types";
+import type { StoreOverview } from "@/lib/persistence/types";
 import { formatDateTime } from "@/lib/utils/date";
 import { formatCurrency } from "@/lib/format";
 
@@ -11,7 +11,7 @@ export function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SalesSummary({ store }: { store: LocalStoreData }) {
+export function SalesSummary({ store }: { store: StoreOverview }) {
   const txnEvents = (store.transactionEventPlaceholders ?? []).filter(
     (e) => e.eventKind === "transaction_placeholder" && e.payload?.grand_total && e.transactionId !== "txn_register_shift_placeholder" && e.transactionId !== "txn_inventory_placeholder",
   );
@@ -57,7 +57,7 @@ export function SalesSummary({ store }: { store: LocalStoreData }) {
   );
 }
 
-export function ShiftHistory({ store }: { store: LocalStoreData }) {
+export function ShiftHistory({ store }: { store: StoreOverview }) {
   const closedShifts = store.shifts
     .filter((s) => s.status === "closed")
     .slice(0, 10)
@@ -88,7 +88,7 @@ export function ShiftHistory({ store }: { store: LocalStoreData }) {
   );
 }
 
-export function EmployeeActivity({ store }: { store: LocalStoreData }) {
+export function EmployeeActivity({ store }: { store: StoreOverview }) {
   const employeeStats = store.employees.filter((e) => e.isActive).map((emp) => {
     const empTxns = store.transactionEventPlaceholders.filter(
       (e) => e.actorEmployeeId === emp.id && e.eventKind === "transaction_placeholder" && e.payload?.grand_total && !e.payload?.is_return && e.transactionId !== "txn_register_shift_placeholder",
@@ -119,7 +119,7 @@ export function EmployeeActivity({ store }: { store: LocalStoreData }) {
   );
 }
 
-export function CustomerActivity({ customers }: { customers: LocalStoreData["customers"] }) {
+export function CustomerActivity({ customers }: { customers: StoreOverview["customers"] }) {
   const sorted = [...customers].sort((a, b) => b.totalSpend - a.totalSpend).slice(0, 10);
   if (sorted.length === 0) return <p className="text-sm text-zinc-600">No customers yet.</p>;
   return (
@@ -145,7 +145,7 @@ export function CustomerActivity({ customers }: { customers: LocalStoreData["cus
   );
 }
 
-export function CashierExceptions({ store }: { store: LocalStoreData }) {
+export function CashierExceptions({ store }: { store: StoreOverview }) {
   const exceptions = store.transactionExceptionPlaceholders.map((exc) => {
     const event = store.transactionEventPlaceholders.find((e) => e.transactionId === exc.transactionId);
     const actor = event ? store.employees.find((e) => e.id === event.actorEmployeeId) : null;
@@ -213,7 +213,7 @@ export function CashierExceptions({ store }: { store: LocalStoreData }) {
   );
 }
 
-export function DiscrepancyCorrelation({ store }: { store: LocalStoreData }) {
+export function DiscrepancyCorrelation({ store }: { store: StoreOverview }) {
   const closedShifts = store.shifts.filter((s) => s.status === "closed" && typeof s.closingVariance === "number");
   if (closedShifts.length === 0) return <p className="text-sm text-zinc-600">No closed shifts with variance data yet.</p>;
 
@@ -253,68 +253,6 @@ export function DiscrepancyCorrelation({ store }: { store: LocalStoreData }) {
           </div>
         );
       })}
-    </div>
-  );
-}
-
-export function InventorySummary({ store }: { store: LocalStoreData }) {
-  const inventory = store.inventory ?? [];
-  const variants = store.variants ?? [];
-  const totalOnHand = inventory.reduce((s, i) => s + i.onHand, 0);
-  const totalReserved = inventory.reduce((s, i) => s + i.reserved, 0);
-  const totalRetailValue = inventory.reduce((s, inv) => {
-    const variant = variants.find((v) => v.id === inv.productVariantId);
-    return s + (variant ? variant.price * inv.onHand : 0);
-  }, 0);
-  const totalCostValue = inventory.reduce((s, inv) => {
-    const variant = variants.find((v) => v.id === inv.productVariantId);
-    return s + (variant?.cost ? variant.cost * inv.onHand : 0);
-  }, 0);
-  const lowStockCount = inventory.filter((i) => i.onHand <= i.reorderPoint).length;
-  const outOfStockCount = inventory.filter((i) => i.onHand === 0).length;
-  const adjustments = store.inventoryAdjustments ?? [];
-  const adjustmentCount = adjustments.length;
-  const netAdjustment = adjustments.reduce((s, a) => s + a.delta, 0);
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Metric label="Total on hand" value={String(totalOnHand)} />
-        <Metric label="Reserved" value={String(totalReserved)} />
-        <Metric label="Retail value" value={formatCurrency(totalRetailValue)} />
-        <Metric label="Cost value" value={formatCurrency(totalCostValue)} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Metric label="Low stock items" value={String(lowStockCount)} />
-        <Metric label="Out of stock" value={String(outOfStockCount)} />
-        <Metric label="Adjustments" value={String(adjustmentCount)} />
-        <Metric label="Net adjustment" value={`${netAdjustment >= 0 ? "+" : ""}${netAdjustment}`} />
-      </div>
-      {store.inventory.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Stock by variant</p>
-          {store.inventory.map((inv) => {
-            const variant = store.variants.find((v) => v.id === inv.productVariantId);
-            const product = variant ? store.products.find((p) => p.id === variant.productId) : null;
-            const pct = inv.reorderPoint > 0 ? Math.round((inv.onHand / (inv.reorderPoint * 3)) * 100) : 100;
-            const barColor = inv.onHand === 0 ? "bg-red-500" : inv.onHand <= inv.reorderPoint ? "bg-amber-500" : "bg-emerald-500";
-            return (
-              <div key={inv.id} className="flex items-center gap-3 rounded-xl bg-zinc-50 px-4 py-2 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{product?.name ?? "?"} — {variant?.name ?? inv.productVariantId}</p>
-                  <p className="text-xs text-zinc-500">{variant?.sku}</p>
-                </div>
-                <div className="w-24">
-                  <div className="h-2 rounded-full bg-zinc-200">
-                    <div className={`h-2 rounded-full ${barColor}`} style={{ width: `${Math.min(100, pct)}%` }} />
-                  </div>
-                </div>
-                <span className="w-16 text-right font-semibold">{inv.onHand}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

@@ -55,15 +55,15 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 describe("R75 audit fixes — round 19 (HIGH streak ended)", () => {
   describe("R75-H1 HIGH: register cash layaway deposits write pay_in_outs", () => {
-    const src = read("src/app/register/layaway-action.ts");
-    it("cash branch SELECTs the open shift FOR UPDATE SKIP LOCKED", () => {
-      expect(src).toMatch(/if \(tenderType === "cash"\)[\s\S]{0,600}SELECT id FROM shifts[\s\S]{0,400}FOR UPDATE SKIP LOCKED/);
+    const src = read("src/lib/register/register-payments.ts");
+    it("locks the open shift before taking money", () => {
+      expect(src).toMatch(/SELECT id FROM shifts[\s\S]{0,200}status = 'open'[\s\S]{0,40}FOR UPDATE/);
     });
     it("cash branch INSERTs pay_in_outs direction='pay_in'", () => {
-      expect(src).toMatch(/INSERT INTO pay_in_outs[\s\S]{0,600}'pay_in'[\s\S]{0,500}layaway_payment/);
+      expect(src).toMatch(/tenderType === "cash"[\s\S]{0,100}INSERT INTO pay_in_outs[\s\S]{0,600}"pay_in"/);
     });
-    it("cash branch rejects when no open shift at location", () => {
-      expect(src).toMatch(/Cash layaway deposit requires an open shift/);
+    it("rejects when the drawer is closed", () => {
+      expect(src).toMatch(/shifts\.length === 0[\s\S]{0,60}RegisterPaymentError/);
     });
   });
 
@@ -91,10 +91,9 @@ describe("R75 audit fixes — round 19 (HIGH streak ended)", () => {
   });
 
   describe("R75-M: tenderType whitelist on layaway create + payment", () => {
-    it("register createLayawayAction normalizes + whitelists", () => {
-      const src = read("src/app/register/layaway-action.ts");
-      expect(src).toMatch(/const ALLOWED_TENDERS = new Set\(\[[\s\S]{0,200}"cash"[\s\S]{0,200}"store_credit"/);
-      expect(src).toMatch(/!ALLOWED_TENDERS\.has\(tender\)/);
+    it("the register takes cash or card only", () => {
+      const src = read("src/lib/register/register-payments.ts");
+      expect(src).toMatch(/p\.tenderType !== "cash" && p\.tenderType !== "card"/);
     });
     it("admin makeLayawayPaymentAction normalizes + whitelists", () => {
       const src = read("src/app/admin/layaway-actions.ts");
@@ -160,7 +159,7 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
       // password second arg. Allow `(lay.id, pwd)` (or any short
       // additional argument list) to keep the regression check on
       // the try/catch + alert shape without locking the call signature.
-      expect(src).toMatch(/try \{\s*await collectLayawayAction\(lay\.id[^)]*\);[\s\S]{0,300}\} catch \(err\) \{[\s\S]{0,200}window\.alert\([\s\S]{0,100}Collect failed:/);
+      expect(src).toMatch(/try \{\s*orThrow\(await collectLayawayAction\(lay\.id[^)]*\)\);[\s\S]{0,300}\} catch \(err\) \{[\s\S]{0,200}window\.alert\([\s\S]{0,100}Collect failed:/);
     });
     it("stocktake-manager createStocktakeAction surfaces errors + keeps form open", () => {
       const src = read("src/components/admin/stocktake-manager.tsx");

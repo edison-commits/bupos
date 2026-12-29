@@ -6,6 +6,8 @@ export interface LineDiscount {
   mode: DiscountMode;
   value: number; // dollar amount or percentage (0–100)
   reason?: string;
+  /** Set when a scheduled discount put this here by itself. Dollars off are then for the whole line, worked out per unit. */
+  scheduledId?: EntityId;
 }
 
 /**
@@ -43,6 +45,8 @@ export interface CartLineItem {
   sku: string;
   unitPrice: number;
   overridePrice?: number;
+  /** Why the price was changed. Kept with the sale. */
+  overrideReason?: string;
   quantity: number;
   modifierIds: EntityId[];
   modifierTotal: number;
@@ -66,6 +70,20 @@ export interface CartLineItem {
   promoCodeId?: EntityId;
 }
 
+/**
+ * A promo code applied to the whole sale. The register works the discount out
+ * from this for display; checkout reloads the code by id and uses the saved
+ * terms, so a stale or edited copy never sets the price. Free-item codes are
+ * a $0 line instead (`CartLineItem.promoCodeId`).
+ */
+export interface CartPromo {
+  id: EntityId;
+  code: string;
+  type: "fixed" | "percent" | "bogo";
+  value: number;
+  minimumPurchase: number;
+}
+
 export interface CartTotals {
   subtotal: number;
   modifiersTotal: number;
@@ -73,6 +91,8 @@ export interface CartTotals {
   taxTotal: number;
   grandTotal: number;
   itemCount: number;
+  /** The part of discountTotal that came from the promo code. Absent without one. */
+  promoDiscount?: number;
 }
 
 export interface Cart {
@@ -85,6 +105,9 @@ export interface Cart {
   items: CartLineItem[];
   discountAmount: number;
   discountMode: DiscountMode;
+  /** Why the whole-sale discount was given. Kept with the sale. */
+  discountReason?: string;
+  promo?: CartPromo;
   taxRate: number;
   status: 'open' | 'checked_out' | 'voided';
   createdAt: string;

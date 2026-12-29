@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from "react";
 import type { Cart, CartTotals } from "@/lib/cart/types";
+import { lineDiscountAmount } from "@/lib/cart/cart";
 import { CustomerSignupQr } from "./customer-signup-qr";
 import "./customer-display.css";
+import "./practice.css";
 import { formatCurrency } from "@/lib/format";
 
 export interface CustomerDisplayBranding {
@@ -23,6 +25,8 @@ interface CustomerDisplayProps {
   paymentStatus?: "pending" | "processing" | "complete";
   branding?: CustomerDisplayBranding;
   customerSignupUrl?: string;
+  /** Practice mode: say so, and don't offer the real store's sign-up code. */
+  practice?: boolean;
 }
 
 type DisplayMode = "idle" | "active" | "payment" | "receipt";
@@ -41,8 +45,10 @@ export function CustomerDisplay({
   exchangeCredit,
   paymentStatus = "pending",
   branding,
-  customerSignupUrl,
+  customerSignupUrl: signupUrl,
+  practice = false,
 }: CustomerDisplayProps) {
+  const customerSignupUrl = practice ? undefined : signupUrl;
   const [displayMode, setDisplayMode] = useState<DisplayMode>("idle");
 
   // Auto-rotate between idle, active, and payment modes
@@ -61,6 +67,11 @@ export function CustomerDisplay({
   return (
     <div className="flex flex-col h-screen w-full overflow-hidden"
       style={{ background: "var(--cd-bg)", color: "var(--cd-fg)" }}>
+      {practice && (
+        <div className="bp-practice-display" data-testid="practice-display">
+          PRACTICE MODE - NOT A REAL SALE
+        </div>
+      )}
       {displayMode === "idle" && (
         <IdleScreen storeName={storeName} branding={branding} customerSignupUrl={customerSignupUrl} />
       )}
@@ -102,7 +113,7 @@ function IdleScreen({ storeName, branding, customerSignupUrl }: { storeName: str
         <div className="text-7xl font-bold mb-4" style={{ color: accentColor }}>
           ◆
         </div>
-        <h1 className="text-6xl font-bold mb-4 tracking-tight">
+        <h1 className="text-6xl font-bold mb-4 tracking-tight" style={{ color: "var(--cd-fg)" }}>
           {branding?.displayName || storeName}
         </h1>
       </div>
@@ -198,7 +209,7 @@ function ActiveCartScreen({
                 )}
                 {item.lineDiscount && (
                   <div className="text-sm mt-1" style={{ color: "var(--cd-discount)" }}>
-                    -{formatCurr(item.lineDiscount.value)}
+                    -{formatCurr(lineDiscountAmount(item))}
                   </div>
                 )}
               </div>
@@ -270,7 +281,7 @@ function PaymentScreen({ totals }: PaymentScreenProps) {
   return (
     <div className="cd-hero flex-1 flex flex-col items-center justify-center px-8 text-center">
       <p className="mb-6 text-2xl font-semibold uppercase tracking-[0.3em]" style={{ color: "var(--cd-accent-soft)" }}>Payment in progress</p>
-      <h2 className="mb-10 text-6xl font-bold">Almost done</h2>
+      <h2 className="mb-10 text-6xl font-bold" style={{ color: "var(--cd-fg)" }}>Almost done</h2>
       <div className="w-full max-w-xl rounded-3xl border p-12 shadow-2xl" style={{ borderColor: "var(--cd-accent-border)", background: "var(--cd-card)" }}>
         <p className="text-2xl" style={{ color: "var(--cd-fg-soft)" }}>Amount due</p>
         <p className="mt-4 text-7xl font-black" style={{ color: "var(--cd-accent)" }}>{formatCurr(totals.grandTotal)}</p>
@@ -299,7 +310,7 @@ function ReceiptScreen({ storeName, totals, customerName, customerSignupUrl }: R
         <div className="text-8xl mb-8 animate-bounce">
           ✓
         </div>
-        <h1 className="text-6xl font-bold mb-4">
+        <h1 className="text-6xl font-bold mb-4" style={{ color: "var(--cd-fg)" }}>
           {customerName ? `Thank you, ${customerName}!` : "Thank You!"}
         </h1>
         <p className="text-3xl font-semibold" style={{ color: "var(--cd-accent)" }}>
@@ -320,12 +331,7 @@ function ReceiptScreen({ storeName, totals, customerName, customerSignupUrl }: R
           </p>
         </div>
 
-        {customerSignupUrl && (
-          <div className="rounded-3xl border p-4" style={{ borderColor: "var(--cd-glass-line)", background: "var(--cd-glass-bg)" }}>
-            <p className="mb-3 text-lg font-bold">Save your sizes for next time</p>
-            <CustomerSignupQr url={customerSignupUrl} />
-          </div>
-        )}
+        {customerSignupUrl && <CustomerSignupQr url={customerSignupUrl} />}
       </div>
     </div>
   );

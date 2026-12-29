@@ -101,7 +101,8 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
       expect(src).toMatch(/collectLayawayAction[\s\S]*?"owner"[\s\S]*?"manager"[\s\S]*?manager authority/);
     });
     it("writes audit_events INSIDE tx before COMMIT", () => {
-      expect(src).toMatch(/INSERT INTO audit_events[\s\S]*?'layaway_collected'[\s\S]*?COMMIT/);
+      expect(src).toMatch(/await collectLayaway\(\s*client[\s\S]*?COMMIT/);
+      expect(read("src/lib/register/layaway-service.ts")).toMatch(/await audit\(client[^)]*"layaway_collected"/);
     });
   });
 

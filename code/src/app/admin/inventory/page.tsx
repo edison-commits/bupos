@@ -124,13 +124,13 @@ export default function InventoryPage() {
   };
 
   const getStockColor = (quantity: number): string => {
-    if (quantity === 0) return 'text-red-600 bg-red-50';
+    if (quantity <= 0) return 'text-red-600 bg-red-50';
     if (quantity <= 5) return 'text-amber-600 bg-amber-50';
     return 'text-emerald-600 bg-emerald-50';
   };
 
   const getStockBadgeColor = (quantity: number): string => {
-    if (quantity === 0) return 'bg-red-100 text-red-800';
+    if (quantity <= 0) return 'bg-red-100 text-red-800';
     if (quantity <= 5) return 'bg-amber-100 text-amber-800';
     return 'bg-emerald-100 text-emerald-800';
   };
@@ -306,20 +306,21 @@ export default function InventoryPage() {
               </div>
             </div>
 
-            {/* Export Buttons */}
+            {/* Plain links for the files: a Link fetches its page ahead of a
+                click, which built both exports each time this page opened. */}
             <div className="flex gap-3 pt-4 border-t border-slate-200">
-              <Link
+              <a
                 href="/api/export?type=inventory"
                 className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition font-medium text-sm"
               >
                 Export Inventory CSV
-              </Link>
-              <Link
+              </a>
+              <a
                 href="/api/export?type=products"
                 className="px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition font-medium text-sm"
               >
                 Export Products CSV
-              </Link>
+              </a>
               <Link
                 href="/admin/inventory/adjustments"
                 className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition font-medium text-sm"

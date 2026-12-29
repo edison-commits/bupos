@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { useState, useEffect } from "react";
 import type { Cart, CartTotals } from "@/lib/cart/types";
 import type { TenderEntry } from "./tender-panel";
@@ -340,6 +341,7 @@ function formatTenderLabel(type: string): string {
     loyalty: "Loyalty Points",
     gift_card: "Gift Card",
     split: "Split",
+    deposit: "Paid earlier",
   };
   return map[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
 }
@@ -374,7 +376,7 @@ function EmailReceiptRow({
     if (!email.trim() || !email.includes("@")) return;
     setStatus("sending");
     try {
-      const res = await fetch("/api/email-receipt", {
+      const res = await registerFetch("/api/email-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

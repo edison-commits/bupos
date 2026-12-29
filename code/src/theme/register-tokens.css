@@ -530,85 +530,10 @@
   );
 }
 
-/* UX-1 P1.5: flat surfaces — the decorative card shadow is retired; cards
-   separate by the 1px hairline token only. */
-.bp-theme-qbpos .bp-cartbox:not(#\#):not(#\#):not(#\#),
-.bp-theme-qbpos .bp-totalbox:not(#\#):not(#\#):not(#\#) {
-  box-shadow: none;
-}
-
 /* ── UX-1 P1.2/P1.4 qbpos structure additions (card t_34560e00) ─────────── */
 
-/* Secondary actions demote to quiet outline buttons: 1px hairline, surface
-   ink, no fill. Geometry stays >= the 44px floor (the house touch floor
-   above still applies; these only restyle). Scoped to the action row + the
-   Z-draft link row so product tiles keep their own idiom. */
-.bp-theme-qbpos .bp-cartactions .bp-button.bp-button--tile:not(#\#):not(#\#):not(#\#) {
-  background: transparent;
-  border: 1px solid var(--color-border-emphasized);
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.bp-theme-qbpos .bp-cartactions .bp-button.bp-button--tile:hover:not(#\#):not(#\#):not(#\#):not(:disabled) {
-  background: var(--bp-tilehover);
-}
-
-/* Type/density ramp (P1.4): cart lines 16px/500; money tabular right
-   16px/600 (tiles 20px/700); section headers 13px/700 tracked. The shared
-   type scale tokens are untouched — these are qbpos-scope reads. */
-.bp-theme-qbpos .bp-cartcell:not(#\#):not(#\#):not(#\#) {
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.bp-theme-qbpos .bp-qtybox:not(#\#):not(#\#):not(#\#) {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.bp-theme-qbpos .bp-money:not(#\#):not(#\#):not(#\#) {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.bp-theme-qbpos .bp-money-strong:not(#\#):not(#\#):not(#\#) {
-  font-weight: 700;
-}
-
-.bp-theme-qbpos .bp-tileprice:not(#\#):not(#\#):not(#\#) {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-}
-
-.bp-theme-qbpos .bp-carthead:not(#\#):not(#\#):not(#\#),
-.bp-theme-qbpos .bp-label:not(#\#):not(#\#):not(#\#) {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.bp-theme-qbpos .bp-label:not(#\#):not(#\#):not(#\#) {
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
-/* Zebra list rows: odd data rows take the stripe; the selected-row state and
-   the tile hover/pressed surfaces keep their own tokens (data-selected and
-   bp-controls hover outrank these where they apply). Cart rows: child 1 is
-   the header row, so odd children = data rows 2, 4, 6... */
-.bp-theme-qbpos .bp-cartrow:nth-child(odd):not([data-selected="true"]) {
-  background: var(--bp-row-alt);
-}
-
-/* Outbox entry rows zebra the same way (stripes compose over the tone panel). */
+/* Outbox entry rows zebra (stripes compose over the tone panel). */
 .bp-theme-qbpos .bp-tone-entry:nth-child(even) {
-  background-color: var(--bp-row-alt);
-}
-
-/* Product grid: even tiles take the stripe (buttons keep hover semantics via
-   bp-controls, which outranks this on :hover). */
-.bp-theme-qbpos .bp-tilebtn:nth-child(even):not(#\#):not(#\#):not(#\#) {
   background-color: var(--bp-row-alt);
 }
 
@@ -632,11 +557,6 @@
 .bp-theme-qbpos .bp-landing__extras-title {
   color: var(--color-text-primary);
   font-weight: 700;
-}
-
-.bp-theme-qbpos .bp-totalamount:not(#\#):not(#\#):not(#\#) {
-  font-size: 52px;
-  letter-spacing: -0.01em;
 }
 
 /* ── LAY-3 Lightspeed X-Series variant (card t_6c273a76) ────────────────────

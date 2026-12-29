@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useCallback } from 'react';
-import type { LocalStoreData } from '@/lib/persistence/types';
+import type { StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
 
 type DateRange = 'today' | 'week' | 'month' | 'custom';
@@ -24,7 +24,7 @@ interface LocationMetrics {
   margin: number;
 }
 
-export function MultiLocationDashboard({ store }: { store: LocalStoreData }) {
+export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
   const [selectedLocations, setSelectedLocations] = useState<Set<string>>(
     new Set(store.locations.map((l) => l.id))
   );
@@ -110,23 +110,10 @@ export function MultiLocationDashboard({ store }: { store: LocalStoreData }) {
         return sum + (s.closingVariance ?? 0);
       }, 0);
 
-      const inventoryAtLocation = store.inventory.filter((i) => i.locationId === locationId);
-      let inventoryRetailValue = 0;
-      let inventoryCostValue = 0;
-      let lowStockCount = 0;
-
-      for (const item of inventoryAtLocation) {
-        const variant = store.variants.find((v) => v.id === item.productVariantId);
-        if (!variant) continue;
-
-        const available = item.onHand - item.reserved;
-        inventoryRetailValue += available * (variant.price ?? 0);
-        inventoryCostValue += available * (variant.cost ?? 0);
-
-        if (available <= item.reorderPoint) {
-          lowStockCount++;
-        }
-      }
+      const stock = store.stock.find((s) => s.locationId === locationId);
+      const inventoryRetailValue = stock?.retailValue ?? 0;
+      const inventoryCostValue = stock?.costValue ?? 0;
+      const lowStockCount = stock?.lowAfterReserved ?? 0;
 
       const netSales = grossSales - returnAmount;
       const avgTicket = transactionCount > 0 ? netSales / transactionCount : 0;

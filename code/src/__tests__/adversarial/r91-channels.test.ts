@@ -51,9 +51,9 @@ describe("R91: order intake correctness", () => {
   it("resolveSkus filters is_active (SKU is unique only among active variants)", () => {
     expect(read("src/lib/channels/repo.ts")).toMatch(/sku = \$2 AND is_active = true/);
   });
-  it("the online decrement reuses the clamped checkout pattern with reason online_sale", () => {
+  it("the online decrement is clamped and has reason online_sale", () => {
     const src = read("src/lib/channels/repo.ts");
-    expect(src).toMatch(/GREATEST\(0, il\.on_hand \+ delta\.qty\)/);
+    expect(src).toMatch(/GREATEST\(LEAST\(0, il\.on_hand\), il\.on_hand \+ delta\.qty\)/);
     expect(src).toMatch(/'online_sale'/);
   });
 });

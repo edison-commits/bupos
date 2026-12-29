@@ -9,11 +9,12 @@ import { invalidateStoreCache } from "@/lib/persistence/postgres-read-store";
 import { redirect } from "next/navigation";
 import { requireRegisterPermission, hasPermission } from "@/lib/authz";import { getRegisterSession, getAdminSession, signInRegister, signInRegisterByEmployee, signOutRegister, shouldUseSecureCookie } from "@/lib/auth/session";
 import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
+import { SKIP_TIME_CLOCK_COOKIE } from "@/lib/register/time-clock";
 // AUTH-AUDIT6-HIGH1: PIN-login rate-limiting now goes through the shared
 // `enforceRegisterPinRateLimits` gate (imported inline at the call sites),
 // so the bare in-memory `checkRateLimit` is no longer used in this file.
 import { mutateStore } from "@/lib/persistence/store";
-import type { Customer } from "@/lib/domain/types";
+import type { Customer, RoleKey } from "@/lib/domain/types";
 
 import { safeErr } from "@/lib/logging/safe-err";
 // PINLOGIN-LATENCY: audits run via waitUntilOrAwait so they don't block
@@ -150,11 +151,11 @@ export async function registerLoginAction(formData: FormData) {
 /**
  * Shared post-authentication clock-in flow, used by BOTH the PIN path
  * (registerLoginAction) and the no-PIN tap-your-name path (clockInAction):
- * write the login audit, join the register's open drawer if it has one, and
+ * write the login audit, start the person's hours, join the register's open drawer if it has one, and
  * redirect into the register.
  */
 async function finishRegisterClockIn(
-  employee: { id: string; organizationId: string },
+  employee: { id: string; organizationId: string; roleKey: string },
   location: { id: string },
   registerSession: { id: string; deviceId?: string },
   authSessionId: string,
@@ -169,6 +170,21 @@ async function finishRegisterClockIn(
         { location_id: location.id, register_session_id: registerSession.id },
       ).catch((err) => console.error("[finishRegisterClockIn] login audit failed:", safeErr(err))),
     );
+
+    // Hours start with the first sign-in and run until "Clock out", so
+    // switching cashiers during the day changes nothing here. Owners are not
+    // paid by the hour. MUST NOT fail the login.
+    try {
+      const { cookies } = await import("next/headers");
+      if (employee.roleKey !== "owner" && !(await cookies()).get(SKIP_TIME_CLOCK_COOKIE)) {
+        const { pgInsertTimeClockEntry } = await import("@/lib/persistence/postgres-phase3");
+        await pgInsertTimeClockEntry({
+          organizationId: employee.organizationId, employeeId: employee.id, locationId: location.id, eventType: "clock_in",
+        });
+      }
+    } catch (err) {
+      console.error("[finishRegisterClockIn] recording the clock-in failed (login still succeeds):", safeErr(err));
+    }
 
     // Cashiers share the drawer: if this register already has one open, carry
     // on with it. Otherwise nothing opens here and the register asks for the
@@ -235,6 +251,13 @@ export async function clockInAction(formData: FormData) {
   const tokenOrgId = storeToken ? await verifyRegisterStoreToken(storeToken) : null;
   if (!tokenOrgId) {
     redirect("/register?error=This+terminal+isn%27t+set+up.+Ask+your+manager+for+the+store+link.");
+  }
+  // One register cookie per browser: clocking in to practice from an old tab
+  // would silently take over a live real session (and the other way round),
+  // leaving its shift and cart behind. Show the live session instead.
+  const live = await getRegisterSession().catch(() => null);
+  if (live && live.employee.organizationId !== tokenOrgId) {
+    redirect("/register?error=This+register+is+already+signed+in.+Sign+out+first.");
   }
   // Brute-force gate ONLY when a PIN is actually being checked (the
   // manager/owner path). Cashiers have no secret, so no gate. Same shared
@@ -786,10 +809,19 @@ export async function quickSwitchAction(pin: string): Promise<{ success: boolean
     }
     if (!credentialEmployeeId) return { success: false, error: "Invalid PIN" };
 
-    const { readStore } = await import("@/lib/persistence/store");
-    const store = await readStore(context.employee.organizationId);
-    const newEmployee = store.employees.find((e) => e.id === credentialEmployeeId && e.isActive);
-    if (!newEmployee || !newEmployee.locationIds.includes(locationId)) {
+    const { orgQuery } = await import("@/lib/supabase-rest");
+    const { rows: employees } = await orgQuery(
+      context.employee.organizationId,
+      `SELECT id, display_name, role_key FROM employees
+        WHERE id = $1 AND organization_id = $2 AND is_active = true AND $3::uuid = ANY(location_ids)`,
+      [credentialEmployeeId, context.employee.organizationId, locationId],
+    );
+    const newEmployee = employees[0] && {
+      id: employees[0].id as string,
+      displayName: employees[0].display_name as string,
+      roleKey: employees[0].role_key as RoleKey,
+    };
+    if (!newEmployee) {
       return { success: false, error: "Employee not found or not assigned to this location" };
     }
     // AUDIT9: the TARGET role must itself hold register perms — mirror

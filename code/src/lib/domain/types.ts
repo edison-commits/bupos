@@ -36,7 +36,7 @@ export type PermissionKey =
   // prevents approval reuse across unrelated flows.
   | "approval.cash_payout";
 
-export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split";
+export type TenderType = "cash" | "card" | "store_credit" | "loyalty" | "gift_card" | "split" | "deposit";
 
 export type AuditEventKind =
   | "pin_login"
@@ -47,6 +47,7 @@ export type AuditEventKind =
   | "shift_closed"
   | "pay_in"
   | "pay_out"
+  | "cash_drop"
   | "register_session_started"
   | "register_session_ended"
   | "transaction_placeholder"
@@ -81,6 +82,8 @@ export interface Organization extends BaseRecord {
   customerDisplayWelcomeText?: string;
   customerDisplayIdleMessage?: string;
   customerDisplayAccentColor?: string;
+  /** A practice company: the register shows the practice banner (097). */
+  isPractice?: boolean;
 }
 
 export interface Location extends BaseRecord {
@@ -159,7 +162,11 @@ export interface ProductVariant extends BaseRecord {
   sku: string;
   barcode?: string;
   name: string;
+  /** The full size as people read it: "32x30", "L Tall". See lib/catalog/variant-size. */
   sizeLabel?: string;
+  waist?: string;
+  inseam?: string;
+  fit?: string;
   colorLabel?: string;
   price: number;
   compareAtPrice?: number;
@@ -411,6 +418,8 @@ export interface PromoCode extends BaseRecord {
   value: number; // dollar off, percent off, 0 for BOGO, or 0 for free_item (variant's price is the "value")
   minimumPurchase: number;
   maxRedemptions: number;
+  /** Uses allowed for one customer. Absent means no limit. */
+  maxRedemptionsPerCustomer?: number;
   currentRedemptions: number;
   status: PromoCodeStatus;
   startsAt: string;
@@ -522,7 +531,8 @@ export interface PayInOutRecord {
   shiftId: EntityId;
   locationId: EntityId;
   employeeId: EntityId;
-  direction: "pay_in" | "pay_out";
+  /** `drop` is cash moved from the drawer to the safe during a shift. */
+  direction: "pay_in" | "pay_out" | "drop";
   amount: number;
   reason: string;
   note?: string;

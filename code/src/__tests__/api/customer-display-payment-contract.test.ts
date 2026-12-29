@@ -18,8 +18,7 @@ describe("customer display payment status integration", () => {
 
   it("POS terminal hook broadcasts payment_started when tender begins", () => {
     const src = read("src/components/register/usePOSTerminal.ts");
-    expect(src).toContain('type: "payment_started"');
-    expect(src).toContain('screen === "tender"');
+    expect(src).toContain('type: screen === "tender" ? "payment_started" : "cart_update"');
     expect(src).toContain("broadcastCustomerDisplay");
   });
 
@@ -57,7 +56,7 @@ describe("customer display payment status integration", () => {
     expect(page).toContain('setPaymentStatus("complete")');
     expect(component).toContain('paymentStatus?: "pending" | "processing" | "complete"');
     expect(component).toContain("Receipt sent");
-    expect(component).toContain("Save your sizes for next time");
+    expect(read("src/components/register/customer-signup-qr.tsx")).toContain("Save your sizes for next time");
     expect(component).toContain("CustomerSignupQr");
   });
 

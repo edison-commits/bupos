@@ -62,9 +62,7 @@ describe("R51 audit fixes: admin-console PasswordGate wiring", () => {
     });
     it("R84: admin-console uses the serializable descriptors (no server→client function)", () => {
       const ac = read("src/components/admin/admin-console.tsx");
-      expect(ac).toMatch(/gateOnChangedFields=\{\["price", "cost"\]\}/);
       expect(ac).toMatch(/gateOnChangedFields=\{\["taxRate"\]\}/);
-      expect(ac).toMatch(/gateOnThreshold=\{\{ field: "delta", gt: 500, abs: true \}\}/);
       // The old server→client function predicates must be gone.
       expect(ac).not.toMatch(/gateCondition=\{/);
     });
@@ -84,9 +82,6 @@ describe("R51 audit fixes: admin-console PasswordGate wiring", () => {
     });
     it("toggleEmployeeAction form uses <PasswordGatedForm>", () => {
       expect(src).toMatch(/<PasswordGatedForm[\s\S]{0,800}action=\{toggleEmployeeAction\}/);
-    });
-    it("editVariantAction form uses <PasswordGatedForm>", () => {
-      expect(src).toMatch(/<PasswordGatedForm[\s\S]{0,1200}action=\{editVariantAction\}/);
     });
     it("createEmployee form has a descriptive title prompt", () => {
       // Prompt should mention creation and privilege-elevation.
@@ -115,19 +110,14 @@ describe("R51 audit fixes: admin-console PasswordGate wiring", () => {
     });
   });
 
-  describe("R51-4: editVariantAction gating is conditional on price/cost change", () => {
-    const src = read("src/components/admin/admin-console.tsx");
-    it("expresses the price/cost-changed gate as a serializable descriptor (RSC-safe)", () => {
-      // R84: admin-console is a Server Component, so the gate moved from a
-      // `gateCondition` FUNCTION (which can't cross the RSC server→client
-      // boundary) to a serializable `gateOnChangedFields` descriptor. The
-      // `.value !== .defaultValue` change-detection now lives in
-      // PasswordGatedForm, still mirroring editVariantAction's
-      // snapshot-compare; the gate fires when price OR cost changed.
-      expect(src).toMatch(/gateOnChangedFields=\{\["price", "cost"\]\}/);
-      expect(src).not.toMatch(/gateCondition=\{/);
-      const pgf = read("src/components/shared/password-gated-form.tsx");
-      expect(pgf).toMatch(/el\.value !== el\.defaultValue/);
+  describe("R51-4: a price or cost change asks for the password again", () => {
+    it("editVariantAction checks it on the server, and the home page no longer has that form", () => {
+      // The form sat in a Catalog panel nobody could open; /admin/products is
+      // where prices are edited. The server check is what protects the action.
+      expect(read("src/components/admin/admin-console.tsx")).not.toMatch(/editVariantAction/);
+      const actions = read("src/app/admin/actions.ts");
+      const body = actions.slice(actions.indexOf("export async function editVariantAction"));
+      expect(body.slice(0, body.indexOf("\nexport async function", 10))).toMatch(/requireStepUp\(/);
     });
   });
 });

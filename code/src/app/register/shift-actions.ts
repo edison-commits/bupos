@@ -1,5 +1,6 @@
 "use server";
 
+import type { RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 // R85-fix: bust readStore cache so /register page reflects shift
@@ -20,7 +21,8 @@ const isPg = () => !!process.env.USE_POSTGRES;
 // ── Pay in / Pay out ──────────────────────────────────────
 
 export interface PayInOutInput {
-  direction: "pay_in" | "pay_out";
+  /** `drop` moves cash from the drawer to the safe. */
+  direction: "pay_in" | "pay_out" | "drop";
   amount: number;
   reason: string;
   note: string;
@@ -43,8 +45,8 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
     return { success: false, error: "No active shift" };
   }
 
-  if (input.direction !== "pay_in" && input.direction !== "pay_out") {
-    return { success: false, error: "Choose cash in or cash out" };
+  if (!["pay_in", "pay_out", "drop"].includes(input.direction)) {
+    return { success: false, error: "Choose cash in, cash out or cash drop" };
   }
 
   // Bound + sanitize amount. Mirrors the /api/cash-drawer REST guards; without
@@ -60,7 +62,7 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
     return { success: false, error: "Reason is required" };
   }
 
-  // Manager approval at or over the limit, in both directions, with the same
+  // Manager approval at or over the limit, whichever way it moves, with the same
   // rule and approval type as /api/cash-drawer: a made-up cash-in paired with a
   // cash-out would otherwise hide a shortage.
   const isManager = hasPermission(context.employee.roleKey, "approval.cash_payout");
@@ -85,6 +87,9 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
       error: `Too many cash movements in a row. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
     };
   }
+
+  // The event name /api/cash-drawer already uses for a drop.
+  const eventKind = input.direction === "drop" ? "cash_drop" : input.direction;
 
   if (isPg()) {
     const client = await orgTx(context.employee.organizationId);
@@ -141,7 +146,8 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
          VALUES ($1, $2, $3, $4, 'shift', $5, $6, $7, now())`,
         [
           randomUUID(), context.employee.organizationId, context.location.id,
-          context.employee.id, context.activeShift!.id, input.direction,
+          context.employee.id, context.activeShift!.id,
+          eventKind,
           JSON.stringify({
             shift_id: context.activeShift!.id,
             direction: input.direction,
@@ -184,9 +190,9 @@ export async function payInOutAction(rawInput: PayInOutInput): Promise<PayInOutR
     store.transactionEventPlaceholders.unshift({
       id: randomUUID(),
       transactionId: "txn_register_shift_placeholder",
-      eventKind: input.direction,
+      eventKind,
       actorEmployeeId: context.employee.id,
-      notes: `${input.direction === "pay_in" ? "Pay in" : "Pay out"}: ${formatCurrency(input.amount)} — ${input.reason}`,
+      notes: `${{ pay_in: "Pay in", pay_out: "Pay out", drop: "Cash drop" }[input.direction]}: ${formatCurrency(input.amount)} — ${input.reason}`,
       payload: {
         shift_id: context.activeShift!.id,
         direction: input.direction,
@@ -436,6 +442,10 @@ export interface DrawerSummary {
   salesCount: number;
   salesTotal: number;
   tenderBreakdown: { type: string; total: number; count: number }[];
+  /** Layaway payments, gift cards sold and deposits taken into this drawer. */
+  registerPayments: RegisterPaymentTotal[];
+  /** What the card terminal's batch should come to. */
+  cardTotal: number;
 }
 
 /** What the open drawer should hold right now, from every cashier who used it. */
@@ -444,7 +454,7 @@ export async function getDrawerSummaryAction(): Promise<{ summary?: DrawerSummar
   if (!context.activeShift) return { error: "No drawer is open." };
   if (!isPg()) {
     const { openingFloat } = context.activeShift;
-    return { summary: { expectedCash: openingFloat, openingFloat, salesCount: 0, salesTotal: 0, tenderBreakdown: [] } };
+    return { summary: { expectedCash: openingFloat, openingFloat, salesCount: 0, salesTotal: 0, tenderBreakdown: [], registerPayments: [], cardTotal: 0 } };
   }
   const { buildZReport } = await import("@/app/api/shift-close/route");
   const report = await buildZReport(context.employee.organizationId, context.activeShift.id);
@@ -455,6 +465,8 @@ export async function getDrawerSummaryAction(): Promise<{ summary?: DrawerSummar
       salesCount: report.salesCount,
       salesTotal: report.salesAmount,
       tenderBreakdown: report.tenderBreakdown.map((t) => ({ type: t.type, total: t.amount, count: t.count })),
+      registerPayments: report.registerPayments,
+      cardTotal: report.cardTotal,
     },
   };
 }

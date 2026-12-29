@@ -1,4 +1,5 @@
  
+import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { NextResponse } from 'next/server';
 import { randomUUID } from '@/lib/uuid';
 import { orgQuery, orgTx } from '@/lib/supabase-rest';
@@ -217,7 +218,8 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
     const origItems: Array<{ productVariantId: string; unitPrice: number; quantity: number; isFree: boolean }> =
       ((origSnapshot as { items?: Array<{ productVariantId?: string; variantId?: string; unitPrice: number; quantity: number; promoCodeId?: string; overridePrice?: number }> })?.items ?? []).map((i) => ({
         productVariantId: i.productVariantId ?? (i as { variantId?: string }).variantId ?? '',
-        unitPrice: Number(i.unitPrice) || 0,
+        // What was paid: a changed price replaces the shelf price.
+        unitPrice: Number(i.overridePrice ?? i.unitPrice) || 0,
         quantity: Number(i.quantity) || 0,
         isFree: !!i.promoCodeId || Number(i.overridePrice ?? i.unitPrice) === 0,
       }));
@@ -356,7 +358,7 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
            FROM transaction_tenders tt
            JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
           WHERE tt.transaction_id = $1
-            AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')`,
+            AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')`,
         [transaction_id, orgId],
       );
       const cashTendered = Math.max(0, Number(capRows[0]?.cash_tendered ?? 0));
@@ -626,12 +628,12 @@ export const PUT = withAdminAuth('approval.void_transaction', async (request, ct
         let effectiveMethod: string = refundMethod;
         if (refundMethod === 'original_tender') {
           const { rows: origTenderRows } = await client.query(
-            `SELECT tt.tender_type, SUM(tt.amount)::numeric AS total
+            `SELECT ${SETTLED_TENDER_SQL} AS tender_type, SUM(tt.amount)::numeric AS total
                FROM transaction_tenders tt
                JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
               WHERE tt.transaction_id = $1 AND tt.amount > 0
-                AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')
-              GROUP BY tt.tender_type
+                AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')
+              GROUP BY 1
               ORDER BY total DESC
               LIMIT 1`,
             [retRow.transaction_id, orgId],
@@ -663,7 +665,7 @@ export const PUT = withAdminAuth('approval.void_transaction', async (request, ct
                  FROM transaction_tenders tt
                  JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
                 WHERE tt.transaction_id = $1
-                  AND tt.tender_type NOT IN ('gift_card', 'store_credit', 'loyalty')`,
+                  AND ${SETTLED_TENDER_SQL} NOT IN ('gift_card', 'store_credit', 'loyalty')`,
               [retRow.transaction_id, orgId],
             );
             const remainingCap = Math.max(0, Number(capRecheckRows[0]?.cash_tendered ?? 0));

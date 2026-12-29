@@ -3,18 +3,19 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import RegisterShell from "@/components/register/register-shell";
 import { RoleLanding } from "@/components/register/role-landing";
-import { SellScreen } from "@/components/register/sell-screen";
+import { RegisterSellScreen } from "@/components/register/register-sell-screen";
 import { ManagerMenu } from "@/components/register/manager-menu";
+import { PracticeClockInNote, PracticeEntry } from "@/components/register/practice-entry";
 import { CashDrawerDesk } from "@/components/register/cash-drawer-desk";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
 import { listAvailableDrawers, type OpenDrawer } from "@/lib/register/shared-drawer";
 import { REGISTER_STORE_COOKIE } from "@/lib/register/store-cookie";
-import { readStore } from "@/lib/persistence/store";
-import type { LocalStoreData } from "@/lib/persistence/types";
+import { readRegisterPageData, type RegisterPageData } from "@/lib/register/register-page-data";
 import { hasPermission } from "@/lib/domain/permissions";
 import type { RoleKey } from "@/lib/domain/types";
+import type { RegisterCompany } from "@/lib/practice/practice-company";
 
 import { safeErr } from "@/lib/logging/safe-err";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
@@ -123,14 +124,13 @@ export default async function RegisterPage({
     }
   }
 
-  // Lightweight: only load full store when logged in. Unauthenticated: just
-  // the roster path below.
-  let store: LocalStoreData | null = null;
+  // Only when signed in. Signed out, the page needs just the roster below.
+  let store: RegisterPageData | null = null;
   if (session) {
     try {
-      store = await readStore(session.employee.organizationId);
+      store = await readRegisterPageData(session.employee.organizationId, session.location.id);
     } catch (e: unknown) {
-      console.error("[register/page] readStore failed:", safeErr(e));
+      console.error("[register/page] readRegisterPageData failed:", safeErr(e));
       // Redirect to login instead of looping back to /register
       redirect("/register?error=Failed+to+load+store+data");
     }
@@ -160,6 +160,25 @@ export default async function RegisterPage({
   }
   const stores: RosterStore[] = session || !tokenOrgId ? [] : await getStoresWithRoster(tokenOrgId);
   const validStoreToken = tokenOrgId ? storeToken : "";
+
+  // Practice mode is a separate company (migration 097). Logged out, the store
+  // link says which company this is; a real one may offer a way into practice.
+  let linkCompany: RegisterCompany | null = null;
+  let practiceToken = "";
+  if (tokenOrgId) {
+    try {
+      const { getRegisterCompany } = await import("@/lib/practice/practice-company");
+      linkCompany = await getRegisterCompany(tokenOrgId);
+      if (linkCompany?.practiceOrgId) {
+        const { signRegisterStoreToken } = await import("@/lib/auth/device-cookie");
+        practiceToken = await signRegisterStoreToken(linkCompany.practiceOrgId);
+      }
+    } catch (e: unknown) {
+      // Clocking in to the real store must still work without practice.
+      console.error("[register/page] practice lookup failed:", safeErr(e));
+    }
+  }
+  const practice = session ? store?.organization.isPractice === true : linkCompany?.isPractice === true;
 
   const usesDrawer = session !== null && hasPermission(session.employee.roleKey, "register.open");
   let availableDrawers: OpenDrawer[] = [];
@@ -195,6 +214,7 @@ export default async function RegisterPage({
       probeForce={params.probe_force === "1"}
       managerSlot={session ? <ManagerMenu roleKey={session.employee.roleKey} /> : undefined}
       storeName={store?.organization.name}
+      practice={practice}
       cashier={
         session
           ? {
@@ -245,29 +265,25 @@ export default async function RegisterPage({
           tz={orgTz}
           sell={
             session && store && hasPermission(session.employee.roleKey, "register.open") ? (
-              /*
-               * WEB-5 (t_2283264c): the sell screen on live sandbox data —
-               * catalog grid / cart / totals from this org's store snapshot,
-               * every cart mutation through the existing usePOSTerminal
-               * machine. Commit pad + tender flow stay WEB-6 (disabled
-               * skeletons inside SellScreen).
-               */
-              <SellScreen
-                products={store.products}
-                variants={store.variants}
+              // The items are not here: the browser loads them itself, because
+              // a full product list is too large to render with the page.
+              <RegisterSellScreen
+                key={session.location.id}
+                renderedAt={new Date().toISOString()}
                 categories={store.categories}
-                inventory={store.inventory}
                 customers={store.customers}
                 bundles={store.bundles ?? []}
-                transactionEvents={store.transactionEventPlaceholders}
-                transactionTenders={store.transactionTenderPlaceholders}
+                transactionEvents={[]}
+                transactionTenders={[]}
                 employee={session.employee}
                 location={session.location}
                 registerSession={session.registerSession}
                 activeShift={session.activeShift}
                 registerConfig={store.registerConfiguration}
-                giftCards={store.giftCards}
+                giftCards={[]}
                 promoCodes={store.promoCodes}
+                scheduledDiscounts={store.scheduledDiscounts}
+                timeZone={store.organization.timezone}
                 storeName={store.organization.name}
                 receiptHeader={store.organization.receiptHeader}
                 receiptFooter={store.organization.receiptFooter}
@@ -277,6 +293,7 @@ export default async function RegisterPage({
                   idleMessage: store.organization.customerDisplayIdleMessage,
                 }}
                 commitNotice={error}
+                practice={practice}
               />
             ) : undefined
           }
@@ -284,7 +301,11 @@ export default async function RegisterPage({
       ) : (
         <div className="register-login-slot">
           <section className="register-login-card">
-            <StoreClockIn stores={stores} storeToken={validStoreToken} />
+            {practice ? <PracticeClockInNote retired={linkCompany?.isActive === false} /> : null}
+            {practice && linkCompany?.isActive === false ? null : (
+              <StoreClockIn stores={stores} storeToken={validStoreToken} />
+            )}
+            {practiceToken ? <PracticeEntry practiceToken={practiceToken} storeToken={validStoreToken} /> : null}
             {sessionEnded ? (
               <p className="register-login-note" role="status" data-testid="session-ended-notice">
                 Your register session ended. Enter your name to sign in again.

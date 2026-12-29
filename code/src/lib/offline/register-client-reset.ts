@@ -39,6 +39,7 @@
  * supported.
  */
 
+import { deleteCatalogCopy } from "./catalog-copy";
 import { getPendingTransactions, removePendingTransaction, clearCatalog, clearDayProjection } from "./idb-store";
 
 export async function clearLocalRegisterState(): Promise<void> {
@@ -52,7 +53,7 @@ export async function clearLocalRegisterState(): Promise<void> {
   // rotation doesn't serve the previous tenant's products / prices /
   // inventory to the next cashier in offline mode. Best-effort.
   try {
-    await clearCatalog();
+    await Promise.all([clearCatalog(), deleteCatalogCopy("real")]);
   } catch {
     // IDB blocked or module failed; best-effort.
   }

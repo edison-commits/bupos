@@ -3,11 +3,12 @@
 import { randomUUID } from "@/lib/uuid";
 import { readStore, mutateStore } from "@/lib/persistence/store";
 import { hasPermission } from "@/lib/domain/permissions";
-import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { checkRateLimit, clearRateLimit } from "@/lib/auth/rate-limit";
 import { verifySecret } from "@/lib/auth/crypto";
 import { requireRegisterPermission } from "@/lib/authz";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see @/lib/auth/bypass).
 import { skipsStaffSecrets } from "@/lib/auth/site-access-server";
+import { TAX_EXEMPT_PERMISSION, taxExemptExceptionCode } from "@/lib/register/tax-exempt";
 import { getRegisterConfig } from "@/lib/config/register-config";
 import type { PermissionKey, RoleKey } from "@/lib/domain/types";
 
@@ -15,7 +16,7 @@ const isPg = () => !!process.env.USE_POSTGRES;
 
 export interface ApprovalRequest {
   /** The action that requires approval */
-  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "store_credit_threshold" | "cash_payout";
+  actionType: "discount_threshold" | "item_void" | "transaction_void" | "store_credit" | "price_override" | "return" | "return_no_receipt" | "store_credit_threshold" | "cash_payout" | "tax_exempt";
   /** Amount that triggered the threshold */
   triggerAmount: number;
   /** Threshold value that was exceeded */
@@ -30,6 +31,8 @@ export interface ApprovalRequest {
   reasonCode?: string;
   /** Additional context */
   details?: string;
+  /** Who a `tax_exempt` approval is for. Required for that action. */
+  customerId?: string;
 }
 
 export interface ApprovalResult {
@@ -49,7 +52,9 @@ const approvalPermissionMap: Record<string, PermissionKey> = {
   store_credit_threshold: "approval.store_credit",
   price_override: "approval.price_override",
   return: "approval.void_transaction", // returns use void_transaction permission
+  return_no_receipt: "approval.void_transaction",
   cash_payout: "approval.cash_payout",
+  tax_exempt: TAX_EXEMPT_PERMISSION,
 };
 
 /**
@@ -58,8 +63,9 @@ const approvalPermissionMap: Record<string, PermissionKey> = {
  * checkout-action.ts checks (e.g. "discount_threshold", "price_override",
  * "store_credit_threshold").
  */
-function exceptionCodeFor(actionType: ApprovalRequest["actionType"]): string {
+function exceptionCodeFor({ actionType, customerId }: ApprovalRequest): string {
   switch (actionType) {
+    case "tax_exempt": return taxExemptExceptionCode(customerId ?? "");
     case "store_credit": return "store_credit_threshold";
     default: return actionType;
   }
@@ -68,7 +74,7 @@ function exceptionCodeFor(actionType: ApprovalRequest["actionType"]): string {
 /**
  * Which threshold field on `ApprovalThresholds` applies to a given action.
  * Returns null for actions that always need approval regardless of amount
- * (item voids, transaction voids, returns).
+ * (item voids, transaction voids, returns, tax exemption).
  */
 function thresholdForAction(
   actionType: ApprovalRequest["actionType"],
@@ -78,7 +84,9 @@ function thresholdForAction(
     case "discount_threshold": return thresholds.discountOver;
     case "store_credit":
     case "store_credit_threshold": return thresholds.storeCreditIssuanceOver;
-    case "price_override": return thresholds.manualPriceOverrideOver;
+    // Checkout refuses any changed price without an approval, so a small change
+    // has to be approvable too.
+    case "price_override": return null;
     case "return": return thresholds.returnWithoutManagerOver;
     case "item_void": return thresholds.itemVoidOver;
     case "transaction_void": return thresholds.transactionVoidOver;
@@ -150,6 +158,10 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
     // Fail-open on DB error — the mem + KV layers above still gate.
   }
 
+  if (request.actionType === "tax_exempt" && !request.customerId) {
+    return { approved: false, reason: "Choose the customer first." };
+  }
+
   // 1. Resolve the PIN to an employee.
   // PG path: targeted SELECT instead of the full-store RPC — the previous
   // `readStore(organizationId)` call parsed the entire org store (~all
@@ -175,6 +187,29 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
       roleKey: authCtx.employee.roleKey,
       isActive: true,
     };
+    // A cashier can't approve in their own name, and with PINs off nobody else
+    // can step in, so the approval goes to the store's owner or manager.
+    const needed = approvalPermissionMap[request.actionType];
+    if (isPg() && needed && !hasPermission(approverEmployee.roleKey, needed)) {
+      const { orgQuery } = await import("@/lib/supabase-rest");
+      const { rows } = await orgQuery(
+        organizationId,
+        `SELECT id, role_key, display_name
+         FROM employees
+         WHERE organization_id = $1 AND is_active = true AND role_key IN ('owner', 'manager')
+         ORDER BY (role_key = 'owner') DESC, created_at, id`,
+        [organizationId],
+      );
+      const lead = rows.find((row) => hasPermission(row.role_key as RoleKey, needed));
+      if (lead) {
+        approverEmployee = {
+          id: lead.id as string,
+          displayName: lead.display_name as string,
+          roleKey: lead.role_key as RoleKey,
+          isActive: true,
+        };
+      }
+    }
   } else if (isPg()) {
     const { pgFindCredentialByPin } = await import("@/lib/persistence/postgres-store");
     const cred = await pgFindCredentialByPin(pin, organizationId);
@@ -200,7 +235,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
     }
   } else {
     // JSON fallback path — store.authCredentials has hashes in JSON mode
-    const store = await readStore(organizationId);
+    const store = await readStore();
     for (const cred of store.authCredentials) {
       if (cred.pinHash && await verifySecret(pin, cred.pinHash)) {
         const emp = store.employees.find((e) => e.id === cred.employeeId && e.isActive);
@@ -256,7 +291,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
   //    queries this table with status='pending' and (expires_at IS NULL OR expires_at > now()).
   const exceptionId = randomUUID();
   const timestamp = new Date().toISOString();
-  const exceptionCode = exceptionCodeFor(request.actionType);
+  const exceptionCode = exceptionCodeFor(request);
   // Approvals are valid for 10 minutes — plenty of time to finish the checkout.
   const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
   const registerSessionId = authCtx.registerSession.id;
@@ -277,6 +312,7 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
         request.actionType === "store_credit" ||
         request.actionType === "store_credit_threshold" ||
         request.actionType === "price_override" ||
+        request.actionType === "return_no_receipt" ||
         request.actionType === "cash_payout";
       const approvedAmount = amountScoped ? request.triggerAmount : null;
       await client.query(
@@ -337,6 +373,15 @@ export async function verifyManagerApproval(pin: string, request: ApprovalReques
       });
     });
   }
+
+  // The per-cashier limit counts wrong PINs. A manager who got theirs right
+  // starts it over, so a busy counter doesn't lose approvals after a few sales.
+  // The store-wide limit keeps counting every attempt.
+  const { clearKvRateLimit } = await import("@/lib/auth/kv-rate-limit");
+  const { clearDbRateLimit } = await import("@/lib/auth/db-rate-limit");
+  clearRateLimit(`approval:${locationId}:${cashierEmployeeId}`);
+  const sharedKey = `approval:${organizationId}:${cashierEmployeeId}`;
+  await Promise.allSettled([clearKvRateLimit(sharedKey), ...(isPg() ? [clearDbRateLimit(sharedKey)] : [])]);
 
   return {
     approved: true,

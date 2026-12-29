@@ -1,7 +1,18 @@
 /**
  * Sales tax rate lookup by city/state.
  * Rates are combined district + city + county + state rates.
- * Updated as of 2026. Verify before use — rates change quarterly.
+ * Verify before use — rates change quarterly.
+ *
+ * Los Angeles County rows: CDTFA rates operative October 1, 2026, also
+ * unchanged in CDTFA's January 1, 2027 list. The countywide rate is 10.25%;
+ * cities with their own district tax are higher.
+ *   https://cdtfa.ca.gov/formspubs/l1037.pdf
+ *   https://cdtfa.ca.gov/formspubs/cdtfa95.pdf
+ * All other rows have not been checked against an official source.
+ *
+ * These are only suggestions shown in Admin > Settings. Sales are taxed at the
+ * rate saved on the location (locations.tax_rate), so changing a rate here
+ * does not change what a store charges.
  */
 
 export interface TaxRateEntry {
@@ -55,28 +66,28 @@ export const US_STATES = [
 ];
 
 const CA_TAX_RATES: TaxRateEntry[] = [
-  { city: "Los Angeles",       state: "CA", rate: 0.0975, description: "LA County + City" },
-  { city: "Long Beach",        state: "CA", rate: 0.1025, description: "LA County + Long Beach" },
-  { city: "Pasadena",         state: "CA", rate: 0.1025, description: "LA County + Pasadena" },
-  { city: "Burbank",           state: "CA", rate: 0.1025, description: "LA County + Burbank" },
-  { city: "Glendale",          state: "CA", rate: 0.1025, description: "LA County + Glendale" },
-  { city: "Santa Clarita",    state: "CA", rate: 0.0975, description: "LA County" },
-  { city: "Lancaster",         state: "CA", rate: 0.0975, description: "LA County" },
-  { city: "Palmdale",         state: "CA", rate: 0.0975, description: "LA County" },
-  { city: "Malibu",           state: "CA", rate: 0.0975, description: "LA County + Malibu" },
-  { city: "West Hollywood",   state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Santa Monica",     state: "CA", rate: 0.1025, description: "LA County + Santa Monica" },
-  { city: "Inglewood",        state: "CA", rate: 0.1025, description: "LA County + Inglewood" },
-  { city: "Compton",          state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Torrance",         state: "CA", rate: 0.1025, description: "LA County + Torrance" },
-  { city: "El Segundo",       state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Manhattan Beach",  state: "CA", rate: 0.1025, description: "LA County" },
+  { city: "Los Angeles",       state: "CA", rate: 0.1025, description: "LA County + City" },
+  { city: "Long Beach",        state: "CA", rate: 0.1100, description: "LA County + Long Beach" },
+  { city: "Pasadena",         state: "CA", rate: 0.1100, description: "LA County + Pasadena" },
+  { city: "Burbank",           state: "CA", rate: 0.1100, description: "LA County + Burbank" },
+  { city: "Glendale",          state: "CA", rate: 0.1100, description: "LA County + Glendale" },
+  { city: "Santa Clarita",    state: "CA", rate: 0.1025, description: "LA County" },
+  { city: "Lancaster",         state: "CA", rate: 0.1175, description: "LA County" },
+  { city: "Palmdale",         state: "CA", rate: 0.1175, description: "LA County" },
+  { city: "Malibu",           state: "CA", rate: 0.1075, description: "LA County + Malibu" },
+  { city: "West Hollywood",   state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Santa Monica",     state: "CA", rate: 0.1125, description: "LA County + Santa Monica" },
+  { city: "Inglewood",        state: "CA", rate: 0.1075, description: "LA County + Inglewood" },
+  { city: "Compton",          state: "CA", rate: 0.1125, description: "LA County" },
+  { city: "Torrance",         state: "CA", rate: 0.1075, description: "LA County + Torrance" },
+  { city: "El Segundo",       state: "CA", rate: 0.1075, description: "LA County" },
+  { city: "Manhattan Beach",  state: "CA", rate: 0.1075, description: "LA County" },
   { city: "Hermosa Beach",    state: "CA", rate: 0.1025, description: "LA County" },
   { city: "Redondo Beach",    state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Hawthorne",        state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Culver City",      state: "CA", rate: 0.1025, description: "LA County" },
+  { city: "Hawthorne",        state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Culver City",      state: "CA", rate: 0.1125, description: "LA County" },
   { city: "Beverly Hills",    state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Westlake Village", state: "CA", rate: 0.0975, description: "Ventura County" },
+  { city: "Westlake Village", state: "CA", rate: 0.1025, description: "LA County" },
   { city: "Thousand Oaks",    state: "CA", rate: 0.0975, description: "Ventura County" },
   { city: "Oxnard",           state: "CA", rate: 0.0975, description: "Ventura County + Oxnard" },
   { city: "Ventura",          state: "CA", rate: 0.0975, description: "Ventura County" },
@@ -155,19 +166,20 @@ const CA_TAX_RATES: TaxRateEntry[] = [
   { city: "Rancho Mirage",    state: "CA", rate: 0.0875, description: "Riverside County" },
   { city: "La Quinta",        state: "CA", rate: 0.0875, description: "Riverside County" },
   { city: "Chino",            state: "CA", rate: 0.0875, description: "San Bernardino County" },
-  { city: "Pomona",           state: "CA", rate: 0.0975, description: "LA County + Pomona" },
-  { city: "West Covina",       state: "CA", rate: 0.0975, description: "LA County + West Covina" },
-  { city: "Downey",           state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Norwalk",          state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Bellflower",        state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Lakewood",         state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Carson",           state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Arcadia",          state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Monrovia",         state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Azusa",            state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Covina",           state: "CA", rate: 0.1025, description: "LA County" },
+  { city: "Pomona",           state: "CA", rate: 0.1100, description: "LA County + Pomona" },
+  { city: "West Covina",       state: "CA", rate: 0.1025, description: "LA County + West Covina" },
+  { city: "Downey",           state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Norwalk",          state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Bellflower",        state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "El Monte",         state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Lakewood",         state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Carson",           state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Arcadia",          state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Monrovia",         state: "CA", rate: 0.1100, description: "LA County" },
+  { city: "Azusa",            state: "CA", rate: 0.1125, description: "LA County" },
+  { city: "Covina",           state: "CA", rate: 0.1125, description: "LA County" },
   { city: "San Dimas",        state: "CA", rate: 0.1025, description: "LA County" },
-  { city: "Glendora",         state: "CA", rate: 0.1025, description: "LA County" },
+  { city: "Glendora",         state: "CA", rate: 0.1125, description: "LA County" },
   { city: "Diamond Bar",      state: "CA", rate: 0.1025, description: "LA County" },
   { city: "Walnut",           state: "CA", rate: 0.1025, description: "LA County" },
 ];

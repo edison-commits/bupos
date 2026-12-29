@@ -1,0 +1,150 @@
+/* Practice mode. The amber matches the approved mockups' warning colours. */
+
+.bp-shell--practice {
+  --bp-practice-h: 48px;
+  box-sizing: border-box;
+  padding-top: var(--bp-practice-h);
+}
+
+/* An amber frame round the whole window, so the mode shows at a glance even
+   when the eye is on the cart. */
+.bp-shell--practice::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  border: 4px solid #b45309;
+  pointer-events: none;
+}
+
+/* Full-screen dialogs start below the banner instead of behind it. */
+.bp-shell--practice [role="dialog"][aria-modal="true"] {
+  top: var(--bp-practice-h);
+}
+
+.bp-practice {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 201;
+  box-sizing: border-box;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: #ffe3a3;
+  border-bottom: 2px solid #b45309;
+  color: #14201e;
+}
+
+.bp-practice__title {
+  flex: none;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #6b2e00;
+}
+
+.bp-practice__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.bp-practice__leave {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #6b2e00;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bp-practice__leave:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.bp-practice__leave:focus-visible {
+  outline: 3px solid #14201e;
+  outline-offset: -3px;
+}
+
+/* Clock-in screen. Plain CSS because the register's reset stylesheet strips
+   the utility classes' borders, padding and backgrounds from buttons. */
+.bp-practice-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border);
+}
+
+.bp-practice-entry__text {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.bp-practice-entry__btn {
+  flex: none;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 2px solid #b45309;
+  border-radius: 10px;
+  background: #ffe3a3;
+  color: #6b2e00;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bp-practice-entry__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bp-practice-note {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 2px solid #b45309;
+  border-radius: 10px;
+  background: #ffe3a3;
+  color: #14201e;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.bp-practice-return {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* Customer-facing screen. */
+.bp-practice-display {
+  flex: none;
+  padding: 10px 16px;
+  background: #ffe3a3;
+  border-bottom: 3px solid #b45309;
+  color: #6b2e00;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: center;
+}

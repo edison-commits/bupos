@@ -108,12 +108,12 @@ export const POST = withAdminAuth("inventory.adjust", async (request, ctx) => {
       const { rows } = await client.query(
         `INSERT INTO special_orders (
            id, organization_id, location_id, customer_id, supplier_id,
-           request_notes, deposit_due, deposit_paid, needed_by, created_by_employee_id
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           request_notes, deposit_due, needed_by, created_by_employee_id
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
         [
           randomUUID(), orgId, locationId, data.customer_id, data.supplier_id ?? null,
-          data.request_notes ?? null, data.deposit_due ?? 0, data.deposit_paid ?? 0,
+          data.request_notes ?? null, data.deposit_due ?? 0,
           data.needed_by ?? null, employee.id,
         ],
       );
@@ -165,6 +165,11 @@ export const PATCH = withAdminAuth("inventory.adjust", async (request, ctx) => {
       if (allowedLocations !== null && !allowedLocations.includes(order.location_id as string)) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'Special order not found' }, { status: 404 });
+      }
+
+      if (order.status === 'fulfilled' || order.status === 'cancelled') {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: `This order is already ${order.status}` }, { status: 409 });
       }
 
       if (action === "generate_po") {
@@ -227,6 +232,15 @@ export const PATCH = withAdminAuth("inventory.adjust", async (request, ctx) => {
       }
 
       const nextStatus = status ?? 'requested';
+      // These two move money: the balance or the refund has to go through a drawer.
+      if (nextStatus === 'fulfilled' || (nextStatus === 'cancelled' && Number(order.deposit_paid) > 0)) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({
+          error: nextStatus === 'fulfilled'
+            ? 'Finish the pickup at the register, so the balance and the sale are recorded'
+            : 'This order has a deposit. Cancel it at the register, so the refund is recorded',
+        }, { status: 409 });
+      }
       const { rows } = await client.query(
         `UPDATE special_orders
             SET status = $1, updated_at = now()

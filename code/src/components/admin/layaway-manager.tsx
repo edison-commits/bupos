@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { cancelLayawayAction, collectLayawayAction, makeLayawayPaymentAction, type LayawayCancelDisposition } from "@/app/admin/layaway-actions";
-import type { Layaway, LayawayPayment, Customer, Employee } from "@/lib/domain/types";
-import { formatCurrency } from "@/lib/format";
+import type { LayawayLedger } from "@/lib/admin/customer-ledgers";
+import { orThrow } from "@/lib/admin/or-throw";
+import { formatCurrency, formatDate } from "@/lib/format";
 // R52-J: step-up <PasswordGate> prompts for makeLayawayPayment
 // (server bucketKey:'layaway-payment-stepup') and cancelLayaway on
 // refund dispositions (bucketKey:'layaway-cancel-stepup'). Prior
@@ -20,17 +21,8 @@ const STATUS_COLORS: Record<string, string> = {
   forfeited: "bg-red-100 text-red-800",
 };
 
-export function LayawayManager({
-  layaways,
-  payments,
-  customers,
-  employees,
-}: {
-  layaways: Layaway[];
-  payments: LayawayPayment[];
-  customers: Customer[];
-  employees: Employee[];
-}) {
+export function LayawayManager({ ledger }: { ledger: LayawayLedger }) {
+  const { layaways, totals } = ledger;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [cancelId, setCancelId] = useState<string | null>(null);
@@ -38,45 +30,34 @@ export function LayawayManager({
   const [cancelDisposition, setCancelDisposition] = useState<LayawayCancelDisposition>("refund_cash");
   const [promptPassword, passwordGate] = usePasswordGate();
 
-  const custMap = new Map(customers.map((c) => [c.id, c]));
-  const empMap = new Map(employees.map((e) => [e.id, e]));
-
-  const activeCount = layaways.filter((l) => l.status === "active" || l.status === "partially_paid").length;
-  const totalBalanceDue = layaways
-    .filter((l) => l.status === "active" || l.status === "partially_paid")
-    .reduce((s, l) => s + l.balanceDue, 0);
-
   return (
     <div className="space-y-4">
       {/* Summary */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-          <p className="text-xs text-zinc-500">Total layaways</p>
-          <p className="mt-1 text-2xl font-semibold">{layaways.length}</p>
+          <p className="text-xs text-zinc-500">Open layaways</p>
+          <p className="mt-1 text-2xl font-semibold">{totals.open}</p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-          <p className="text-xs text-zinc-500">Active</p>
-          <p className="mt-1 text-2xl font-semibold">{activeCount}</p>
+          <p className="text-xs text-zinc-500">Ready for pickup</p>
+          <p className="mt-1 text-2xl font-semibold">{totals.readyForPickup}</p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
           <p className="text-xs text-zinc-500">Balance outstanding</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(totalBalanceDue)}</p>
+          <p className="mt-1 text-2xl font-semibold">{formatCurrency(totals.balanceDue)}</p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-          <p className="text-xs text-zinc-500">Payments recorded</p>
-          <p className="mt-1 text-2xl font-semibold">{payments.length}</p>
+          <p className="text-xs text-zinc-500">Paid so far</p>
+          <p className="mt-1 text-2xl font-semibold">{formatCurrency(totals.paidOnOpen)}</p>
         </div>
       </div>
 
       {/* Layaway list */}
       {layaways.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-500">No layaways yet. Layaways are created from the register during checkout.</p>
+        <p className="py-6 text-center text-sm text-zinc-500">No layaways yet. Start one at the register.</p>
       ) : (
         <div className="space-y-2">
           {layaways.map((lay) => {
-            const customer = custMap.get(lay.customerId);
-            const employee = empMap.get(lay.employeeId);
-            const layPayments = payments.filter((p) => p.layawayId === lay.id);
             const isExpanded = selectedId === lay.id;
 
             return (
@@ -88,15 +69,16 @@ export function LayawayManager({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold">
-                        {customer ? `${customer.firstName} ${customer.lastName}` : "Unknown customer"}
+                        {lay.customerName}
                       </span>
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[lay.status]}`}>
                         {lay.status.replace(/_/g, " ")}
                       </span>
                     </div>
                     <p className="text-xs text-zinc-500">
-                      Total: {formatCurrency(lay.grandTotal)} · Paid: {formatCurrency(lay.depositPaid)} · Due: {formatCurrency(lay.balanceDue)}
-                      {lay.dueDate ? ` · Due: ${lay.dueDate}` : ""}
+                      Total {formatCurrency(lay.grandTotal)} · Paid {formatCurrency(lay.paid)}
+                      {lay.dueDate ? ` · Due by ${formatDate(lay.dueDate)}` : ""}
+                      {lay.customerPhone ? ` · ${lay.customerPhone}` : ""}
                     </p>
                   </div>
                   <span className="text-lg font-semibold">{formatCurrency(lay.balanceDue)}</span>
@@ -105,24 +87,29 @@ export function LayawayManager({
                 {isExpanded && (
                   <div className="border-t border-zinc-100 px-4 py-3 space-y-3">
                     <div className="text-xs text-zinc-500">
-                      Created by {employee?.displayName ?? "?"} on {new Date(lay.createdAt).toLocaleDateString()}
+                      Started{lay.startedBy ? ` by ${lay.startedBy}` : ""} on {formatDate(lay.createdAt)}
+                      {lay.storeName ? ` at ${lay.storeName}` : ""}
+                      {lay.notes ? `. ${lay.notes}` : ""}
                     </div>
 
+                    <ul className="space-y-1 text-sm text-zinc-700">
+                      {lay.items.map((item, i) => (
+                        <li key={i}>{item.quantity} × {item.name}{item.variant ? `, ${item.variant}` : ""}</li>
+                      ))}
+                    </ul>
+
                     {/* Payment history */}
-                    {layPayments.length > 0 && (
+                    {lay.payments.length > 0 && (
                       <div className="space-y-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Payments</p>
-                        {layPayments.map((p) => {
-                          const pEmp = empMap.get(p.employeeId);
-                          return (
-                            <div key={p.id} className="flex items-center justify-between text-sm">
-                              <span className="text-zinc-600">
-                                {p.tenderType} · {pEmp?.displayName ?? "?"} · {new Date(p.createdAt).toLocaleDateString()}
-                              </span>
-                              <span className="font-medium text-emerald-700">{formatCurrency(p.amount)}</span>
-                            </div>
-                          );
-                        })}
+                        {lay.payments.map((p) => (
+                          <div key={p.id} className="flex items-center justify-between text-sm">
+                            <span className="text-zinc-600">
+                              {p.tenderType.replace(/_/g, " ")}{p.takenBy ? ` · ${p.takenBy}` : ""} · {formatDate(p.createdAt)}
+                            </span>
+                            <span className="font-medium text-emerald-700">{formatCurrency(p.amount)}</span>
+                          </div>
+                        ))}
                       </div>
                     )}
 
@@ -151,7 +138,8 @@ export function LayawayManager({
                             fd.set("actorPassword", pwd);
                             startTransition(async () => {
                               try {
-                                await makeLayawayPaymentAction(fd);
+                                orThrow(await makeLayawayPaymentAction(fd));
+                                form.reset();
                               } catch (err) {
                                 window.alert(err instanceof Error ? err.message : "Failed to record payment");
                               }
@@ -160,8 +148,8 @@ export function LayawayManager({
                           className="flex items-center gap-2"
                         >
                           <input type="hidden" name="layawayId" value={lay.id} />
-                          <input name="amount" type="number" step="0.01" min="0.01" max={lay.balanceDue} placeholder="Amount $" className="w-24 rounded-lg border border-zinc-300 px-2 py-1 text-xs" />
-                          <select name="tenderType" className="rounded-lg border border-zinc-300 px-2 py-1 text-xs">
+                          <input name="amount" aria-label="Payment amount" type="number" step="0.01" min="0.01" max={lay.balanceDue} placeholder="Amount $" className="w-24 rounded-lg border border-zinc-300 px-2 py-1 text-xs" />
+                          <select name="tenderType" aria-label="Paid with" className="rounded-lg border border-zinc-300 px-2 py-1 text-xs">
                             <option value="cash">Cash</option>
                             <option value="card">Card</option>
                             <option value="store_credit">Store credit</option>
@@ -193,7 +181,7 @@ export function LayawayManager({
                             // inventory-missing errors.
                             startTransition(async () => {
                               try {
-                                await collectLayawayAction(lay.id, pwd);
+                                orThrow(await collectLayawayAction(lay.id, pwd));
                               } catch (err) {
                                 window.alert(
                                   `Collect failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -215,6 +203,7 @@ export function LayawayManager({
                                 has to land somewhere. Defaults to cash refund (most
                                 common). */}
                             <select
+                              aria-label="What happens to the money paid"
                               value={cancelDisposition}
                               onChange={(e) => setCancelDisposition(e.target.value as LayawayCancelDisposition)}
                               className="rounded-lg border border-zinc-300 px-2 py-1 text-xs"
@@ -257,7 +246,7 @@ export function LayawayManager({
                                 }
                                 startTransition(async () => {
                                   try {
-                                    await cancelLayawayAction(lay.id, cancelReason, cancelDisposition, pwd);
+                                    orThrow(await cancelLayawayAction(lay.id, cancelReason, cancelDisposition, pwd));
                                     setCancelId(null);
                                     setCancelReason("");
                                     setCancelDisposition("refund_cash");

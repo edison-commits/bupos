@@ -96,7 +96,8 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
     for (const row of rows as BundleItemRow[]) {
       const qty = Number(row.component_qty);
       const onHand = Number(row.on_hand);
-      const buildable = qty > 0 ? Math.floor(onHand / qty) : 0;
+      // The count can be below zero after a sale of an item that showed none left.
+      const buildable = qty > 0 ? Math.max(0, Math.floor(onHand / qty)) : 0;
       const existing = byBundle.get(row.bundle_id);
       const componentLabel = (row.product_name ? `${row.product_name} — ` : "") + row.variant_name;
       if (existing) {

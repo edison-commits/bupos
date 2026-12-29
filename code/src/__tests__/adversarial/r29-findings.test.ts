@@ -36,7 +36,9 @@ describe("R29 findings", () => {
   describe("C2 per-customer promo cap requires identified customer", () => {
     const src = read("src/app/register/checkout-action.ts");
     it("refuses the promo when customerId is absent", () => {
-      expect(src).toMatch(/Promo\+requires\+an\+identified\+customer/);
+      // The rule is shared with the register, so the cashier hears it before payment too.
+      expect(src).toMatch(/promoRefusal\(promo, \{[\s\S]{0,200}hasCustomer: !!cart\.customerId/);
+      expect(read("src/lib/register/promo-rules.ts")).toMatch(/max_redemptions_per_customer && !use\.hasCustomer/);
     });
     it("cap check no longer short-circuits on missing customer", () => {
       // Old shape: `if (promo.max_redemptions_per_customer && cart.customerId)`

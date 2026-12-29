@@ -9,6 +9,11 @@ import { invalidateProductsCache, invalidateVariantsCache } from '@/lib/persiste
 import { withDualAuth, withAdminAuth } from '@/lib/api/with-auth';
 import { randomUUID } from '@/lib/uuid';
 import { validateBody, productCreateSchema, productUpdateSchema, productDeleteSchema, productImportSchema } from '@/lib/validation/schemas';
+import { resolveSizeFields } from '@/lib/catalog/variant-size';
+import { barcodeKey } from '@/lib/catalog/barcode';
+import { IMPORT_GRANT_MS, checkImportGrant, mintImportGrant } from '@/lib/auth/import-grant';
+import { refreshItemStatistics } from '@/lib/catalog/item-statistics';
+import { MAX_CATALOG_ITEMS } from '@/lib/catalog/product-csv';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 
 import { safeErr } from "@/lib/logging/safe-err";
@@ -151,6 +156,9 @@ export const GET = withDualAuth("catalog.manage", async (request, ctx) => {
           pv.barcode,
           pv.name as variant_name,
           pv.size_label,
+          pv.waist,
+          pv.inseam,
+          pv.fit,
           pv.color_label,
           pv.price,
           pv.compare_at_price,
@@ -231,6 +239,9 @@ export const GET = withDualAuth("catalog.manage", async (request, ctx) => {
           barcode: row.barcode,
           name: row.variant_name,
           size_label: row.size_label,
+          waist: row.waist,
+          inseam: row.inseam,
+          fit: row.fit,
           color_label: row.color_label,
           price: parseFloat(row.price as string),
           compare_at_price: row.compare_at_price ? parseFloat(row.compare_at_price as string) : null,
@@ -375,7 +386,10 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
 
     // Handle variant creation
     if (body.product_id && body.variant) {
-      const { sku, barcode, name, size_label, color_label, price: rawPrice, compare_at_price, cost: rawCost } = body.variant;
+      const { sku, barcode, name, color_label, price: rawPrice, compare_at_price, cost: rawCost } = body.variant;
+      const size = resolveSizeFields({
+        sizeLabel: body.variant.size_label, waist: body.variant.waist, inseam: body.variant.inseam, fit: body.variant.fit,
+      });
       if (!sku) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'SKU is required for variants' }, { status: 400 });
@@ -498,10 +512,10 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
         return NextResponse.json({ error: 'compare_at_price must be a non-negative number' }, { status: 400 });
       }
       const result = await client.query(
-        `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, NOW(), NOW())
-         RETURNING id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active`,
-        [orgId, body.product_id, sku, barcode, name, size_label, color_label, priceNum, compareAtPriceNum, costNum]
+        `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, waist, inseam, fit, is_active, created_at, updated_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, NOW(), NOW())
+         RETURNING id, sku, barcode, name, size_label, waist, inseam, fit, color_label, price, compare_at_price, cost, is_active`,
+        [orgId, body.product_id, sku, barcode, name, size.sizeLabel, color_label, priceNum, compareAtPriceNum, costNum, size.waist, size.inseam, size.fit]
       );
       // R56-A2: audit the variant creation — prior shape had no
       // audit row, making the variant unattributable post-creation.
@@ -1046,19 +1060,34 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         );
       }
 
-      const { requireStepUp } = await import('@/lib/auth/step-up');
-      const stepUp = await requireStepUp({
-        actorId: employee.id,
-        orgId,
-        actorPassword: (body as { actorPassword?: string })?.actorPassword,
-        bucketKey: 'variant-price-stepup',
+      const iv = validateBody(productImportSchema, {
+        action: 'import', rows: body.rows, rows_after: body.rows_after, import_grant: body.import_grant,
       });
-      if (!stepUp.ok) {
-        return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
-      }
-
-      const iv = validateBody(productImportSchema, { action: 'import', rows: body.rows });
       if (!iv.success) return NextResponse.json({ error: iv.error }, { status: 400 });
+
+      // A large file takes more requests than the password check allows tries.
+      // The first request checks the password; its answer carries a grant for
+      // the rest of that file, for this person's session and location only.
+      const rowsAfter = iv.data.rows_after ?? 0;
+      const grantFor = { orgId, employeeId: employee.id, sessionId: ctx.session.id, locationId: locationId ?? '' };
+      let grantExpiresAt = iv.data.import_grant
+        ? await checkImportGrant(iv.data.import_grant, grantFor, iv.data.rows.length + rowsAfter)
+        : null;
+      if (!grantExpiresAt) {
+        const { requireStepUp } = await import('@/lib/auth/step-up');
+        const stepUp = await requireStepUp({
+          actorId: employee.id,
+          orgId,
+          actorPassword: (body as { actorPassword?: string })?.actorPassword,
+          bucketKey: 'variant-price-stepup',
+        });
+        if (!stepUp.ok) {
+          return NextResponse.json({ error: stepUp.error }, { status: stepUp.status });
+        }
+        grantExpiresAt = Date.now() + IMPORT_GRANT_MS;
+      }
+      // Made before anything is saved, so a failure here loses nothing.
+      const importGrant = rowsAfter > 0 ? await mintImportGrant(grantFor, rowsAfter, grantExpiresAt) : undefined;
       const rows = iv.data.rows;
 
       // Stock belongs to a location. Refuse rather than import a catalog whose
@@ -1097,19 +1126,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       // import can't resurrect a deleted product by adding active variants to
       // it. A row with that name creates a fresh product instead.
       const existingResult = await client.query(
-        `SELECT id, name, category_id FROM products WHERE organization_id = $1 AND is_active = true`,
+        `SELECT id, name, slug, is_active FROM products WHERE organization_id = $1`,
         [orgId]
       );
-      const productsByName = new Map<string, string>(existingResult.rows.map((r: { id: string; name: string }) => [r.name.toLowerCase(), r.id]));
+      const existingProducts = existingResult.rows as { id: string; name: string; slug: string; is_active: boolean }[];
+      const productsByName = new Map(existingProducts.filter((p) => p.is_active).map((p) => [p.name.toLowerCase(), p.id]));
 
       // Slugs are unique per org INCLUDING deleted products, and distinct names
       // can share one ("Polo - Navy" / "Polo Navy"), so pick free ones here
       // instead of letting one collision fail the whole file.
-      const productSlugResult = await client.query(
-        `SELECT slug FROM products WHERE organization_id = $1`,
-        [orgId]
-      );
-      const productSlugs = new Set<string>(productSlugResult.rows.map((r: { slug: string }) => r.slug));
+      const productSlugs = new Set(existingProducts.map((p) => p.slug));
       const freeSlug = (name: string, taken: Set<string>) => {
         const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'item';
         let slug = base;
@@ -1124,14 +1150,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       );
       const existingSkus = new Set<string>();
       const existingBarcodes = new Set<string>();
+      let catalogItems = 0;
       for (const v of variantResult.rows as { sku: string; barcode: string | null; is_active: boolean }[]) {
         existingSkus.add(v.sku.toLowerCase());
-        if (v.barcode && v.is_active) existingBarcodes.add(v.barcode.toLowerCase());
+        if (v.is_active) catalogItems++;
+        if (v.barcode && v.is_active) existingBarcodes.add(barcodeKey(v.barcode));
       }
 
       const newCategories: { displayName: string; slug: string }[] = [];
       const newProducts: { id: string; categoryKey: string; name: string; slug: string; description: string | null; imageUrl: string | null; isActive: boolean; defaultVariantId: string }[] = [];
-      const newVariants: { id: string; levelId: string; productId: string; sku: string; barcode: string | null; name: string; size: string | null; color: string | null; price: number; compareAtPrice: number | null; cost: number; isActive: boolean; stock: number; reorderPoint: number }[] = [];
+      const newVariants: { id: string; levelId: string; productId: string; sku: string; barcode: string | null; name: string; size: string | null; waist: string | null; inseam: string | null; color: string | null; price: number; compareAtPrice: number | null; cost: number; isActive: boolean; stock: number; reorderPoint: number }[] = [];
       const batchSkus = new Set<string>();
       const batchBarcodes = new Set<string>();
 
@@ -1140,17 +1168,17 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
         const skip = (message: string) => { results.push({ row: rowNum, status: 'skipped', name: row.name, message }); };
 
         const skuKey = row.sku.toLowerCase();
-        const barcodeKey = row.barcode?.toLowerCase();
+        const codeKey = row.barcode ? barcodeKey(row.barcode) : undefined;
         if (row.price <= 0) return skip('Price must be above zero');
         if (existingSkus.has(skuKey)) return skip(`SKU "${row.sku}" already exists. Its price and stock were not changed`);
         if (batchSkus.has(skuKey)) return skip(`SKU "${row.sku}" appears more than once in the file`);
         // One barcode on two items would ring up the wrong one, and the unique
         // index would fail the whole import.
-        if (barcodeKey && (existingBarcodes.has(barcodeKey) || batchBarcodes.has(barcodeKey))) {
+        if (codeKey && (existingBarcodes.has(codeKey) || batchBarcodes.has(codeKey))) {
           return skip(`Barcode "${row.barcode}" is already used by another item`);
         }
         batchSkus.add(skuKey);
-        if (barcodeKey) batchBarcodes.add(barcodeKey);
+        if (codeKey) batchBarcodes.add(codeKey);
 
         const isActive = row.is_active?.toLowerCase() !== 'false';
         const variantId = randomUUID();
@@ -1171,10 +1199,11 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
             isActive, defaultVariantId: variantId,
           });
         }
+        const size = resolveSizeFields({ sizeLabel: row.size });
         newVariants.push({
           id: variantId, levelId: randomUUID(), productId, sku: row.sku, barcode: row.barcode ?? null,
-          name: [row.size, row.color].filter(Boolean).join(' / ') || row.name,
-          size: row.size ?? null, color: row.color ?? null,
+          name: [size.sizeLabel, row.color].filter(Boolean).join(' / ') || row.name,
+          size: size.sizeLabel ?? null, waist: size.waist ?? null, inseam: size.inseam ?? null, color: row.color ?? null,
           price: row.price, compareAtPrice: row.compare_at_price ?? null, cost: row.cost ?? 0, isActive,
           stock: row.stock ?? 0, reorderPoint: row.reorder_point ?? 0,
         });
@@ -1182,6 +1211,15 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       });
 
       const created = newVariants.length;
+      // Checked against the whole file before any of it is saved.
+      const catalogAfter = catalogItems + newVariants.filter((v) => v.isActive).length + rowsAfter;
+      if (created > 0 && catalogAfter > MAX_CATALOG_ITEMS) {
+        await client.query('ROLLBACK');
+        return NextResponse.json(
+          { error: `This would bring the catalog to ${catalogAfter.toLocaleString('en-US')} items, and the register can handle ${MAX_CATALOG_ITEMS.toLocaleString('en-US')}. Nothing from this batch was imported. Leave out items you no longer sell.` },
+          { status: 400 },
+        );
+      }
       const skipped = rows.length - created;
       const stockUnits = newVariants.reduce((sum, v) => sum + v.stock, 0);
 
@@ -1220,15 +1258,16 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       if (newVariants.length > 0) {
         const variantIds = newVariants.map((v) => v.id);
         await client.query(
-          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
-           SELECT t.id, $1, t.product_id, t.sku, t.barcode, t.name, t.size_label, t.color_label, t.price, t.compare_at_price, t.cost, t.is_active, NOW(), NOW()
-             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::boolean[])
-               AS t(id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active)`,
+          `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, waist, inseam, created_at, updated_at)
+           SELECT t.id, $1, t.product_id, t.sku, t.barcode, t.name, t.size_label, t.color_label, t.price, t.compare_at_price, t.cost, t.is_active, t.waist, t.inseam, NOW(), NOW()
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::boolean[], $13::text[], $14::text[])
+               AS t(id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, waist, inseam)`,
           [
             orgId, variantIds, newVariants.map((v) => v.productId), newVariants.map((v) => v.sku),
             newVariants.map((v) => v.barcode), newVariants.map((v) => v.name), newVariants.map((v) => v.size),
             newVariants.map((v) => v.color), newVariants.map((v) => v.price), newVariants.map((v) => v.compareAtPrice),
             newVariants.map((v) => v.cost), newVariants.map((v) => v.isActive),
+            newVariants.map((v) => v.waist), newVariants.map((v) => v.inseam),
           ]
         );
 
@@ -1289,9 +1328,10 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       );
 
       await client.query('COMMIT');
+      if (created > 0) await refreshItemStatistics(client);
       invalidateProductsCache(orgId);
       invalidateVariantsCache(orgId);
-      return NextResponse.json({ created, skipped, total: rows.length, stock_units: stockUnits, location_name: locationName, results });
+      return NextResponse.json({ created, skipped, total: rows.length, stock_units: stockUnits, location_name: locationName, import_grant: importGrant, results });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

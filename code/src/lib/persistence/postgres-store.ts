@@ -70,6 +70,9 @@ function toVariant(row: Record<string, unknown>): ProductVariant {
     barcode: (row.barcode as string) ?? undefined,
     name: row.name as string,
     sizeLabel: (row.size_label as string) ?? undefined,
+    waist: (row.waist as string) ?? undefined,
+    inseam: (row.inseam as string) ?? undefined,
+    fit: (row.fit as string) ?? undefined,
     colorLabel: (row.color_label as string) ?? undefined,
     price: Number(row.price),
     compareAtPrice: row.compare_at_price != null ? Number(row.compare_at_price) : undefined,
@@ -290,7 +293,7 @@ export async function pgReadVariants(organizationId: string): Promise<ProductVar
   const cached = _variantsCache.get(organizationId);
   if (cached && Date.now() < cached.expiresAt) return cached.data;
   const { rows } = await pool.query(
-    `SELECT id, organization_id, product_id, sku, barcode, name, size_label, color_label,
+    `SELECT id, organization_id, product_id, sku, barcode, name, size_label, waist, inseam, fit, color_label,
             price, compare_at_price, cost, is_active, created_at, updated_at
      FROM product_variants WHERE organization_id = $1 ORDER BY name`,
     [organizationId],
@@ -314,15 +317,16 @@ export function invalidateVariantsCache(orgId?: string): void {
 
 export async function pgCreateVariant(data: {
   id: string; organizationId: string; productId: string; sku: string; barcode?: string;
-  name: string; sizeLabel?: string; colorLabel?: string; price: number; cost?: number;
+  name: string; sizeLabel?: string; waist?: string; inseam?: string; fit?: string;
+  colorLabel?: string; price: number; cost?: number;
   compareAtPrice?: number; isActive: boolean;
 }): Promise<ProductVariant> {
   const ts = new Date().toISOString();
   try {
     const { rows } = await pool.query(
-      `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13) RETURNING *`,
-      [data.id, data.organizationId, data.productId, data.sku, data.barcode ?? null, data.name, data.sizeLabel ?? null, data.colorLabel ?? null, data.price, data.compareAtPrice ?? null, data.cost ?? null, data.isActive, ts],
+      `INSERT INTO product_variants (id, organization_id, product_id, sku, barcode, name, size_label, color_label, price, compare_at_price, cost, is_active, created_at, updated_at, waist, inseam, fit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, $16) RETURNING *`,
+      [data.id, data.organizationId, data.productId, data.sku, data.barcode ?? null, data.name, data.sizeLabel ?? null, data.colorLabel ?? null, data.price, data.compareAtPrice ?? null, data.cost ?? null, data.isActive, ts, data.waist ?? null, data.inseam ?? null, data.fit ?? null],
     );
     invalidateVariantsCache(data.organizationId);
     return toVariant(rows[0]);
@@ -522,7 +526,9 @@ export async function pgAdjustInventory(inventoryLevelId: string, delta: number,
     );
     if (!lockedRows[0]) throw new Error('Inventory row not found');
     const priorOnHand = Number(lockedRows[0].on_hand) || 0;
-    const newOnHand = Math.max(0, priorOnHand + delta);
+    // An adjustment can't push the count below zero, but a sale can. When it is
+    // already below zero, stop at where it is instead of jumping up to zero.
+    const newOnHand = Math.max(Math.min(0, priorOnHand), priorOnHand + delta);
     const appliedDelta = newOnHand - priorOnHand;
 
     const { rows: invRows } = await client.query(

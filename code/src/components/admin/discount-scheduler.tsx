@@ -1,757 +1,364 @@
-'use client';
+"use client";
 
-import React, { useState, useMemo } from 'react';
-import { ChevronDown, Plus, Trash2, Edit2, Check } from 'lucide-react';
-import { formatCurrency } from "@/lib/format";
-interface Category {
-  id: string;
-  name: string;
+import { useEffect, useState, useTransition } from "react";
+import {
+  deleteScheduledDiscountAction,
+  saveScheduledDiscountAction,
+  setScheduledDiscountActiveAction,
+} from "@/app/admin/scheduled-discount-actions";
+import type { ActionResult } from "@/lib/admin/action-result";
+import { usePasswordGate } from "@/components/shared/password-gate";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { useItemSearch } from "@/lib/hooks/use-item-search";
+import type { ScheduledDiscountList } from "@/lib/register/scheduled-discount-service";
+import { isRunning, storeClock, type DiscountSchedule, type ScheduledDiscount } from "@/lib/register/scheduled-discounts";
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const FIELD = "w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm";
+
+const amountOf = (d: Pick<ScheduledDiscount, "mode" | "value">) =>
+  d.mode === "percent" ? `${d.value}% off` : `${formatCurrency(d.value)} off each`;
+
+function clockTime(time: string): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 }
 
-interface Product {
-  id: string;
-  name: string;
-  categoryId: string;
-}
-
-interface RecurringSchedule {
-  type: 'recurring';
-  daysOfWeek: number[]; // 0-6 (Sun-Sat)
-  startTime: string; // HH:mm
-  endTime: string; // HH:mm
-}
-
-interface DateRangeSchedule {
-  type: 'dateRange';
-  startDate: string; // YYYY-MM-DD
-  endDate: string; // YYYY-MM-DD
-}
-
-type Schedule = RecurringSchedule | DateRangeSchedule;
-
-interface ScheduledDiscount {
-  id: string;
-  name: string;
-  discountType: 'percent' | 'fixed';
-  discountValue: number;
-  schedule: Schedule;
-  scope: 'all' | 'category' | 'products';
-  scopeValue?: string | string[]; // categoryId or productIds
-  active: boolean;
-  createdAt: Date;
-}
-
-interface DiscountSchedulerProps {
-  categories: Category[];
-  products: Product[];
-}
-
-const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-function isDiscountActive(discount: ScheduledDiscount): boolean {
-  const now = new Date();
-  const currentDay = now.getDay();
-  const currentTime = now.getHours().toString().padStart(2, '0') + ':' +
-                      now.getMinutes().toString().padStart(2, '0');
-
-  if (!discount.active) return false;
-
-  if (discount.schedule.type === 'recurring') {
-    const schedule = discount.schedule as RecurringSchedule;
-    if (!schedule.daysOfWeek.includes(currentDay)) return false;
-    return currentTime >= schedule.startTime && currentTime <= schedule.endTime;
-  } else {
-    const schedule = discount.schedule as DateRangeSchedule;
-    const today = now.toISOString().split('T')[0];
-    return today >= schedule.startDate && today <= schedule.endDate;
+function whenOf(schedule: DiscountSchedule): string {
+  if (schedule.type === "dates") {
+    // A date has no time zone, so it is read and shown in the same one.
+    const day = (date: string) => formatDate(`${date}T00:00:00Z`, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    return schedule.from === schedule.to ? day(schedule.from) : `${day(schedule.from)} to ${day(schedule.to)}`;
   }
+  const days = schedule.days.length === 7 ? "Every day" : schedule.days.map((d) => DAYS[d].slice(0, 3)).join(", ");
+  const allDay = schedule.from === "00:00" && schedule.to === "23:59";
+  return allDay ? `${days}, all day` : `${days}, ${clockTime(schedule.from)} to ${clockTime(schedule.to)}`;
 }
 
-function getWeeklyPreview(schedule: Schedule): string[] {
-  const preview: string[] = [];
-
-  if (schedule.type === 'recurring') {
-    const s = schedule as RecurringSchedule;
-    s.daysOfWeek.forEach(day => {
-      preview.push(`${DAYS_OF_WEEK[day]} ${s.startTime}-${s.endTime}`);
-    });
-  } else {
-    const s = schedule as DateRangeSchedule;
-    preview.push(`${s.startDate} to ${s.endDate}`);
-  }
-
-  return preview;
+interface Draft extends Omit<ScheduledDiscount, "id" | "value"> {
+  replacesId: string | null;
+  value: string;
 }
 
-export function DiscountScheduler({ categories, products }: DiscountSchedulerProps) {
-  const [discounts, setDiscounts] = useState<ScheduledDiscount[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+const NEW_DRAFT: Draft = {
+  replacesId: null, name: "", mode: "percent", value: "", scope: "all", categoryId: null, productIds: [],
+  schedule: { type: "weekly", days: [1, 2, 3, 4, 5], from: "00:00", to: "23:59" }, isActive: true,
+};
 
-  // Form state
-  const [formData, setFormData] = useState<Partial<ScheduledDiscount>>({
-    name: '',
-    discountType: 'percent',
-    discountValue: 0,
-    schedule: { type: 'recurring', daysOfWeek: [1, 2, 3, 4, 5], startTime: '00:00', endTime: '23:59' } as RecurringSchedule,
-    scope: 'all',
-    active: true,
-  });
+export function DiscountScheduler({
+  list,
+  categories,
+  timeZone,
+}: {
+  list: ScheduledDiscountList;
+  categories: { id: string; name: string }[];
+  timeZone: string;
+}) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const [promptPassword, passwordGate] = usePasswordGate();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
-
-  const activeDiscounts = useMemo(() => discounts.filter(isDiscountActive), [discounts]);
-
-  const handleAddDiscount = () => {
-    setEditingId(null);
-    setFormData({
-      name: '',
-      discountType: 'percent',
-      discountValue: 0,
-      schedule: { type: 'recurring', daysOfWeek: [1, 2, 3, 4, 5], startTime: '00:00', endTime: '23:59' } as RecurringSchedule,
-      scope: 'all',
-      active: true,
+  const submit = (work: () => Promise<ActionResult>, onSaved?: () => void) => {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await work();
+        if (!result.ok) setError(result.error);
+        else onSaved?.();
+      } catch {
+        setError("Could not reach the server. Check the connection and try again.");
+      }
     });
-    setSelectedProducts([]);
-    setSelectedCategory('');
-    setShowForm(true);
   };
 
-  const handleEditDiscount = (discount: ScheduledDiscount) => {
-    setEditingId(discount.id);
-    setFormData(discount);
-
-    if (discount.scope === 'category') {
-      setSelectedCategory(discount.scopeValue as string);
-    } else if (discount.scope === 'products') {
-      setSelectedProducts(discount.scopeValue as string[]);
-    }
-
-    setShowForm(true);
+  const save = async (d: Draft) => {
+    const { replacesId, value, ...rest } = d;
+    const amount = Number(value);
+    if (!d.name.trim()) return setError("Give the discount a name.");
+    if (!(amount > 0)) return setError("Enter how much to take off.");
+    const password = await promptPassword({
+      title: `Save ${d.name.trim()}?`,
+      description: `The register will take ${amountOf({ mode: d.mode, value: amount })} by itself, with no manager needed. Confirm with your password.`,
+      confirmLabel: "Save discount",
+      confirmVariant: "default",
+    });
+    if (!password) return;
+    submit(() => saveScheduledDiscountAction({ ...rest, value: amount }, replacesId, password), () => setDraft(null));
   };
 
-  const handleSaveDiscount = () => {
-    if (!formData.name || !formData.discountValue) {
-      alert('Please fill in all required fields');
-      return;
-    }
-
-    let scopeValue: string | string[] | undefined;
-    if (formData.scope === 'category') {
-      scopeValue = selectedCategory;
-      if (!scopeValue) {
-        alert('Please select a category');
-        return;
-      }
-    } else if (formData.scope === 'products') {
-      if (selectedProducts.length === 0) {
-        alert('Please select at least one product');
-        return;
-      }
-      scopeValue = selectedProducts;
-    }
-
-    const newDiscount: ScheduledDiscount = {
-      id: editingId || Date.now().toString(),
-      name: formData.name!,
-      discountType: formData.discountType || 'percent',
-      discountValue: formData.discountValue!,
-      schedule: formData.schedule!,
-      scope: formData.scope || 'all',
-      scopeValue,
-      active: formData.active !== false,
-      createdAt: new Date(),
-    };
-
-    if (editingId) {
-      setDiscounts(discounts.map(d => d.id === editingId ? newDiscount : d));
-    } else {
-      setDiscounts([...discounts, newDiscount]);
-    }
-
-    setShowForm(false);
-    setEditingId(null);
+  const setActive = async (d: ScheduledDiscount) => {
+    if (d.isActive) return submit(() => setScheduledDiscountActiveAction(d.id, false));
+    const password = await promptPassword({
+      title: `Turn on ${d.name}?`,
+      description: "The register will use it again on its days. Confirm with your password.",
+      confirmLabel: "Turn on",
+      confirmVariant: "default",
+    });
+    if (password) submit(() => setScheduledDiscountActiveAction(d.id, true, password));
   };
 
-  const handleDeleteDiscount = (id: string) => {
-    if (confirm('Are you sure you want to delete this discount?')) {
-      setDiscounts(discounts.filter(d => d.id !== id));
-    }
-  };
-
-  const handleToggleActive = (id: string) => {
-    setDiscounts(discounts.map(d =>
-      d.id === id ? { ...d, active: !d.active } : d
-    ));
-  };
-
-  const handleScheduleTypeChange = (type: 'recurring' | 'dateRange') => {
-    if (type === 'recurring') {
-      setFormData({
-        ...formData,
-        schedule: { type: 'recurring', daysOfWeek: [1, 2, 3, 4, 5], startTime: '00:00', endTime: '23:59' },
-      });
-    } else {
-      setFormData({
-        ...formData,
-        schedule: { type: 'dateRange', startDate: new Date().toISOString().split('T')[0], endDate: new Date().toISOString().split('T')[0] },
-      });
-    }
-  };
-
-  const handleDayToggle = (day: number) => {
-    const schedule = formData.schedule as RecurringSchedule;
-    const days = schedule.daysOfWeek;
-    if (days.includes(day)) {
-      setFormData({
-        ...formData,
-        schedule: {
-          ...schedule,
-          daysOfWeek: days.filter(d => d !== day),
-        },
-      });
-    } else {
-      setFormData({
-        ...formData,
-        schedule: {
-          ...schedule,
-          daysOfWeek: [...days, day].sort(),
-        },
-      });
-    }
+  const appliesTo = (d: ScheduledDiscount) => {
+    if (d.scope === "all") return "all products";
+    if (d.scope === "category") return categories.find((c) => c.id === d.categoryId)?.name ?? "a removed category";
+    const names = d.productIds.map((id) => list.productNames[id]).filter(Boolean);
+    return names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-6">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-zinc-900">Discount Scheduler</h1>
-            <p className="text-zinc-600 mt-1">Create and manage automated promotions</p>
-          </div>
-          <button
-            onClick={handleAddDiscount}
-            className="touch-button flex items-center gap-2 px-6 py-3 bg-teal-700 hover:bg-teal-800 text-white font-medium rounded-2xl transition-colors"
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm text-zinc-600">
+          The register takes these off by itself. If two cover the same item, the customer gets the bigger one. Bundles,
+          free items and items with a changed price are left out.
+        </p>
+        <button
+          type="button"
+          onClick={() => { setError(null); setDraft(draft ? null : NEW_DRAFT); }}
+          className="rounded-2xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white"
+        >
+          {draft ? "Cancel" : "New discount"}
+        </button>
+      </div>
+
+      {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+
+      {draft && (
+        <DraftForm
+          draft={draft}
+          onChange={setDraft}
+          onSave={() => void save(draft)}
+          categories={categories}
+          productNames={list.productNames}
+          today={storeClock(now ?? 0, timeZone).date}
+          isPending={isPending}
+        />
+      )}
+
+      {list.discounts.length === 0 ? (
+        !draft && <p className="py-6 text-center text-sm text-zinc-500">No scheduled discounts yet.</p>
+      ) : (
+        <ul className="space-y-2">
+          {list.discounts.map((d) => {
+            const running = now !== null && isRunning(d, now, timeZone);
+            return (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{d.name}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${running ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-600"}`}>
+                      {!d.isActive ? "Off" : running ? "Running now" : "Not running now"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-500">{amountOf(d)} {appliesTo(d)} · {whenOf(d.schedule)}</p>
+                </div>
+                <div className="flex gap-2 text-xs font-medium">
+                  <button type="button" disabled={isPending} onClick={() => void setActive(d)} className="rounded-lg border border-zinc-300 px-3 py-1">
+                    {d.isActive ? "Turn off" : "Turn on"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      const { id, value, ...rest } = d;
+                      setError(null);
+                      setDraft({ ...rest, value: String(value), replacesId: id });
+                    }}
+                    className="rounded-lg border border-zinc-300 px-3 py-1"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      if (window.confirm(`Delete ${d.name}?`)) submit(() => deleteScheduledDiscountAction(d.id));
+                    }}
+                    className="rounded-lg border border-red-300 px-3 py-1 text-red-700"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {passwordGate}
+    </div>
+  );
+}
+
+function DraftForm({
+  draft,
+  onChange,
+  onSave,
+  categories,
+  productNames,
+  today,
+  isPending,
+}: {
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+  onSave: () => void;
+  categories: { id: string; name: string }[];
+  productNames: Record<string, string>;
+  today: string;
+  isPending: boolean;
+}) {
+  const [searchText, setSearchText] = useState("");
+  const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
+  const { items, searching, failed } = useItemSearch(searchText);
+  const found = new Map(items.map((item) => [item.productId, item.productName]));
+  const { schedule } = draft;
+
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); onSave(); }}
+      className="space-y-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4"
+      aria-label={draft.replacesId ? "Edit discount" : "New discount"}
+    >
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="grid gap-1 text-sm font-medium">
+          Name
+          <input value={draft.name} maxLength={80} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Weekend sale" className={FIELD} />
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          Kind
+          <select value={draft.mode} onChange={(e) => onChange({ ...draft, mode: e.target.value as Draft["mode"] })} className={FIELD}>
+            <option value="percent">Percent off</option>
+            <option value="fixed">Dollars off each item</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          {draft.mode === "percent" ? "Percent" : "Dollars"}
+          <input
+            type="number" min="0.01" step="0.01" max={draft.mode === "percent" ? 100 : 10_000}
+            value={draft.value} onChange={(e) => onChange({ ...draft, value: e.target.value })} className={FIELD}
+          />
+        </label>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="grid gap-1 text-sm font-medium">
+          When
+          <select
+            value={schedule.type}
+            onChange={(e) => onChange({
+              ...draft,
+              schedule: e.target.value === "weekly" ? NEW_DRAFT.schedule : { type: "dates", from: today, to: today },
+            })}
+            className={FIELD}
           >
-            <Plus className="w-5 h-5" />
-            New Discount
-          </button>
-        </div>
+            <option value="weekly">Every week</option>
+            <option value="dates">Between two dates</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          {schedule.type === "weekly" ? "From" : "First day"}
+          <input
+            type={schedule.type === "weekly" ? "time" : "date"} required value={schedule.from}
+            onChange={(e) => onChange({ ...draft, schedule: { ...schedule, from: e.target.value } })} className={FIELD}
+          />
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          {schedule.type === "weekly" ? "Until" : "Last day"}
+          <input
+            type={schedule.type === "weekly" ? "time" : "date"} required value={schedule.to}
+            onChange={(e) => onChange({ ...draft, schedule: { ...schedule, to: e.target.value } })} className={FIELD}
+          />
+        </label>
+      </div>
 
-        {/* Active Discounts Summary */}
-        {activeDiscounts.length > 0 && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
-            <p className="text-emerald-900 font-medium">
-              {activeDiscounts.length} discount{activeDiscounts.length !== 1 ? 's' : ''} currently active
-            </p>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {activeDiscounts.map(d => (
-                <span key={d.id} className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-sm font-medium">
-                  {d.name}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Form */}
-        {showForm && (
-          <div className="bg-zinc-50 border-2 border-zinc-200 rounded-2xl p-6">
-            <h2 className="text-xl font-bold text-zinc-900 mb-6">
-              {editingId ? 'Edit Discount' : 'Create New Discount'}
-            </h2>
-
-            <div className="space-y-6">
-              {/* Name and Discount Type Row */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                    Discount Name *
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Happy Hour, Weekend Sale"
-                    value={formData.name || ''}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                    Discount Type *
-                  </label>
-                  <select
-                    value={formData.discountType || 'percent'}
-                    onChange={(e) => setFormData({ ...formData, discountType: e.target.value as 'percent' | 'fixed' })}
-                    className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                  >
-                    <option value="percent">Percentage Off</option>
-                    <option value="fixed">Fixed Dollar Off</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Discount Value */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                    Discount Value * {formData.discountType === 'percent' ? '(%)' : '($)'}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step={formData.discountType === 'percent' ? '1' : '0.01'}
-                    max={formData.discountType === 'percent' ? '100' : undefined}
-                    value={formData.discountValue || ''}
-                    onChange={(e) => setFormData({ ...formData, discountValue: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                    Status
-                  </label>
-                  <button
-                    onClick={() => setFormData({ ...formData, active: !formData.active })}
-                    className={`touch-button w-full px-4 py-3 rounded-lg font-medium transition-colors text-white ${
-                      formData.active ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-zinc-400 hover:bg-zinc-500'
-                    }`}
-                  >
-                    {formData.active ? 'Active' : 'Inactive'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Schedule Type Selection */}
-              <div>
-                <label className="block text-sm font-semibold text-zinc-700 mb-3">
-                  Schedule Type *
-                </label>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => handleScheduleTypeChange('recurring')}
-                    className={`touch-button flex-1 px-4 py-3 rounded-lg font-medium transition-colors ${
-                      formData.schedule?.type === 'recurring'
-                        ? 'bg-teal-700 text-white'
-                        : 'bg-white border-2 border-zinc-300 text-zinc-700 hover:border-teal-700'
-                    }`}
-                  >
-                    Recurring (Weekly)
-                  </button>
-                  <button
-                    onClick={() => handleScheduleTypeChange('dateRange')}
-                    className={`touch-button flex-1 px-4 py-3 rounded-lg font-medium transition-colors ${
-                      formData.schedule?.type === 'dateRange'
-                        ? 'bg-teal-700 text-white'
-                        : 'bg-white border-2 border-zinc-300 text-zinc-700 hover:border-teal-700'
-                    }`}
-                  >
-                    Date Range
-                  </button>
-                </div>
-              </div>
-
-              {/* Recurring Schedule */}
-              {formData.schedule?.type === 'recurring' && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-zinc-700 mb-3">
-                      Days of Week *
-                    </label>
-                    <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
-                      {DAYS_OF_WEEK.map((day, index) => (
-                        <button
-                          key={index}
-                          onClick={() => handleDayToggle(index)}
-                          className={`touch-button py-2 px-1 rounded-lg font-medium text-sm transition-colors ${
-                            (formData.schedule as RecurringSchedule).daysOfWeek.includes(index)
-                              ? 'bg-teal-700 text-white'
-                              : 'bg-white border-2 border-zinc-300 text-zinc-700 hover:border-teal-700'
-                          }`}
-                        >
-                          {day.slice(0, 3)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                        Start Time *
-                      </label>
-                      <input
-                        type="time"
-                        value={(formData.schedule as RecurringSchedule).startTime}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            schedule: {
-                              ...(formData.schedule as RecurringSchedule),
-                              startTime: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                        End Time *
-                      </label>
-                      <input
-                        type="time"
-                        value={(formData.schedule as RecurringSchedule).endTime}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            schedule: {
-                              ...(formData.schedule as RecurringSchedule),
-                              endTime: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Date Range Schedule */}
-              {formData.schedule?.type === 'dateRange' && (
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                      Start Date *
-                    </label>
-                    <input
-                      type="date"
-                      value={(formData.schedule as DateRangeSchedule).startDate}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          schedule: {
-                            ...(formData.schedule as DateRangeSchedule),
-                            startDate: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-zinc-700 mb-2">
-                      End Date *
-                    </label>
-                    <input
-                      type="date"
-                      value={(formData.schedule as DateRangeSchedule).endDate}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          schedule: {
-                            ...(formData.schedule as DateRangeSchedule),
-                            endDate: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full px-4 py-3 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Scope Selection */}
-              <div>
-                <label className="block text-sm font-semibold text-zinc-700 mb-3">
-                  Applies To *
-                </label>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-3 cursor-pointer touch-button p-3 rounded-lg hover:bg-zinc-100 transition-colors">
-                    <input
-                      type="radio"
-                      name="scope"
-                      value="all"
-                      checked={formData.scope === 'all'}
-                      onChange={(e) => {
-                        setFormData({ ...formData, scope: e.target.value as 'all' | 'category' | 'products' });
-                        setSelectedCategory('');
-                        setSelectedProducts([]);
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-zinc-700 font-medium">All Products</span>
-                  </label>
-
-                  <label className="flex items-center gap-3 cursor-pointer touch-button p-3 rounded-lg hover:bg-zinc-100 transition-colors">
-                    <input
-                      type="radio"
-                      name="scope"
-                      value="category"
-                      checked={formData.scope === 'category'}
-                      onChange={(e) => {
-                        setFormData({ ...formData, scope: e.target.value as 'all' | 'category' | 'products' });
-                        setSelectedProducts([]);
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-zinc-700 font-medium">Specific Category</span>
-                  </label>
-
-                  {formData.scope === 'category' && (
-                    <select
-                      value={selectedCategory}
-                      onChange={(e) => setSelectedCategory(e.target.value)}
-                      className="w-full ml-7 px-4 py-2 rounded-lg border border-zinc-300 focus:border-teal-700 focus:outline-none text-zinc-700"
-                    >
-                      <option value="">Select a category...</option>
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  <label className="flex items-center gap-3 cursor-pointer touch-button p-3 rounded-lg hover:bg-zinc-100 transition-colors">
-                    <input
-                      type="radio"
-                      name="scope"
-                      value="products"
-                      checked={formData.scope === 'products'}
-                      onChange={(e) => {
-                        setFormData({ ...formData, scope: e.target.value as 'all' | 'category' | 'products' });
-                        setSelectedCategory('');
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-zinc-700 font-medium">Specific Products</span>
-                  </label>
-
-                  {formData.scope === 'products' && (
-                    <div className="ml-7 space-y-2 max-h-64 overflow-y-auto">
-                      {products.map((prod) => (
-                        <label
-                          key={prod.id}
-                          className="flex items-center gap-3 cursor-pointer touch-button p-2 rounded-lg hover:bg-zinc-100 transition-colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedProducts.includes(prod.id)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedProducts([...selectedProducts, prod.id]);
-                              } else {
-                                setSelectedProducts(selectedProducts.filter((id) => id !== prod.id));
-                              }
-                            }}
-                            className="w-4 h-4"
-                          />
-                          <span className="text-zinc-700">{prod.name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Form Actions */}
-              <div className="flex gap-3 pt-4 border-t border-zinc-200">
-                <button
-                  onClick={() => {
-                    setShowForm(false);
-                    setEditingId(null);
-                  }}
-                  className="touch-button flex-1 px-4 py-3 rounded-lg border-2 border-zinc-300 text-zinc-700 font-medium hover:bg-zinc-100 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveDiscount}
-                  className="touch-button flex-1 px-4 py-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-medium transition-colors flex items-center justify-center gap-2"
-                >
-                  <Check className="w-4 h-4" />
-                  {editingId ? 'Update' : 'Create'} Discount
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Discounts List */}
-        <div className="space-y-3">
-          {discounts.length === 0 ? (
-            <div className="bg-zinc-50 border-2 border-dashed border-zinc-300 rounded-2xl p-12 text-center">
-              <p className="text-zinc-600 font-medium mb-3">No discounts scheduled yet</p>
+      {schedule.type === "weekly" && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Days">
+          {DAYS.map((name, day) => {
+            const on = schedule.days.includes(day);
+            return (
               <button
-                onClick={handleAddDiscount}
-                className="touch-button inline-flex items-center gap-2 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-medium rounded-lg transition-colors"
+                key={name} type="button" aria-label={name} aria-pressed={on}
+                onClick={() => onChange({
+                  ...draft,
+                  schedule: { ...schedule, days: on ? schedule.days.filter((d) => d !== day) : [...schedule.days, day].sort() },
+                })}
+                className={`rounded-lg border px-3 py-2 text-sm font-medium ${on ? "border-teal-700 bg-teal-700 text-white" : "border-zinc-300 bg-white"}`}
               >
-                <Plus className="w-4 h-4" />
-                Create First Discount
+                {name.slice(0, 3)}
               </button>
-            </div>
-          ) : (
-            discounts.map((discount) => {
-              const isActive = isDiscountActive(discount);
-              const preview = getWeeklyPreview(discount.schedule);
+            );
+          })}
+        </div>
+      )}
 
-              return (
-                <div
-                  key={discount.id}
-                  className={`rounded-2xl border-2 transition-all ${
-                    isActive
-                      ? 'border-emerald-300 bg-emerald-50'
-                      : 'border-zinc-200 bg-white'
-                  }`}
-                >
-                  {/* Card Header */}
-                  <div className="p-4 flex items-center justify-between cursor-pointer touch-button"
-                    onClick={() => setExpandedId(expandedId === discount.id ? null : discount.id)}>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3">
-                        <div>
-                          <h3 className="font-bold text-lg text-zinc-900">
-                            {discount.name}
-                          </h3>
-                          <div className="flex flex-wrap gap-2 mt-1">
-                            <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
-                              discount.discountType === 'percent'
-                                ? 'bg-blue-100 text-blue-700'
-                                : 'bg-purple-100 text-purple-700'
-                            }`}>
-                              {discount.discountType === 'percent'
-                                ? `${discount.discountValue}% off`
-                                : `${formatCurrency(discount.discountValue)} off`}
-                            </span>
-                            {isActive && (
-                              <span className="inline-block px-3 py-1 rounded-full text-sm font-medium bg-emerald-100 text-emerald-700">
-                                Active Now
-                              </span>
-                            )}
-                            {!discount.active && (
-                              <span className="inline-block px-3 py-1 rounded-full text-sm font-medium bg-zinc-100 text-zinc-700">
-                                Disabled
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="grid gap-1 text-sm font-medium">
+          Applies to
+          <select value={draft.scope} onChange={(e) => onChange({ ...draft, scope: e.target.value as Draft["scope"] })} className={FIELD}>
+            <option value="all">All products</option>
+            <option value="category">One category</option>
+            <option value="products">Chosen products</option>
+          </select>
+        </label>
+        {draft.scope === "category" && (
+          <label className="grid gap-1 text-sm font-medium">
+            Category
+            <select value={draft.categoryId ?? ""} onChange={(e) => onChange({ ...draft, categoryId: e.target.value || null })} className={FIELD}>
+              <option value="">Choose a category</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
+        {draft.scope === "products" && (
+          <label className="grid gap-1 text-sm font-medium">
+            Find products
+            <input
+              type="search" value={searchText} onChange={(e) => setSearchText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+              placeholder="Name or SKU" className={FIELD}
+            />
+          </label>
+        )}
+      </div>
 
-                    <div className="flex items-center gap-2">
-                      <ChevronDown
-                        className={`w-5 h-5 text-zinc-600 transition-transform ${
-                          expandedId === discount.id ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Expanded Content */}
-                  {expandedId === discount.id && (
-                    <>
-                      <div className="border-t-2 border-zinc-200 px-4 py-4 space-y-4">
-                        {/* Schedule Preview */}
-                        <div>
-                          <h4 className="font-semibold text-zinc-900 text-sm mb-2">Schedule</h4>
-                          <div className="space-y-1">
-                            {preview.map((line, idx) => (
-                              <p key={idx} className="text-zinc-700 text-sm">
-                                {line}
-                              </p>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Scope Info */}
-                        <div>
-                          <h4 className="font-semibold text-zinc-900 text-sm mb-2">Applies To</h4>
-                          <p className="text-zinc-700 text-sm">
-                            {discount.scope === 'all' && 'All products'}
-                            {discount.scope === 'category' && (
-                              <>
-                                Category: {categories.find(c => c.id === discount.scopeValue)?.name}
-                              </>
-                            )}
-                            {discount.scope === 'products' && (
-                              <>
-                                {(discount.scopeValue as string[]).length} product
-                                {(discount.scopeValue as string[]).length !== 1 ? 's' : ''}
-                              </>
-                            )}
-                          </p>
-                        </div>
-
-                        {/* Weekly Calendar */}
-                        {discount.schedule.type === 'recurring' && (
-                          <div>
-                            <h4 className="font-semibold text-zinc-900 text-sm mb-2">Weekly Availability</h4>
-                            <div className="grid grid-cols-7 gap-1">
-                              {DAYS_OF_WEEK.map((day, idx) => (
-                                <div
-                                  key={idx}
-                                  className={`aspect-square rounded-lg flex items-center justify-center text-xs font-bold transition-colors ${
-                                    (discount.schedule as RecurringSchedule).daysOfWeek.includes(idx)
-                                      ? 'bg-teal-700 text-white'
-                                      : 'bg-zinc-200 text-zinc-600'
-                                  }`}
-                                >
-                                  {day.slice(0, 1)}
-                                </div>
-                              ))}
-                            </div>
-                            <p className="text-zinc-600 text-xs mt-2">
-                              {(discount.schedule as RecurringSchedule).startTime} to{' '}
-                              {(discount.schedule as RecurringSchedule).endTime}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Card Footer Actions */}
-                      <div className="border-t-2 border-zinc-200 px-4 py-4 flex gap-3">
-                        <button
-                          onClick={() => handleToggleActive(discount.id)}
-                          className={`touch-button flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
-                            discount.active
-                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                          }`}
-                        >
-                          {discount.active ? 'Disable' : 'Enable'}
-                        </button>
-                        <button
-                          onClick={() => handleEditDiscount(discount)}
-                          className="touch-button px-4 py-2 rounded-lg border-2 border-blue-500 text-blue-600 font-medium hover:bg-blue-50 transition-colors flex items-center gap-2"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteDiscount(discount.id)}
-                          className="touch-button px-4 py-2 rounded-lg border-2 border-red-500 text-red-600 font-medium hover:bg-red-50 transition-colors flex items-center gap-2"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                          Delete
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })
+      {draft.scope === "products" && (
+        <div className="flex flex-wrap gap-2 text-sm">
+          {draft.productIds.map((id) => (
+            <button
+              key={id} type="button" aria-label={`Remove ${pickedNames[id] ?? productNames[id] ?? "product"}`}
+              onClick={() => onChange({ ...draft, productIds: draft.productIds.filter((p) => p !== id) })}
+              className="rounded-full bg-teal-700 px-3 py-1 font-medium text-white"
+            >
+              {pickedNames[id] ?? productNames[id] ?? "Product"} ×
+            </button>
+          ))}
+          {[...found].filter(([id]) => !draft.productIds.includes(id)).map(([id, name]) => (
+            <button
+              key={id} type="button" aria-label={`Add ${name}`}
+              onClick={() => {
+                setPickedNames((names) => ({ ...names, [id]: name }));
+                onChange({ ...draft, productIds: [...draft.productIds, id] });
+              }}
+              className="rounded-full border border-zinc-300 bg-white px-3 py-1"
+            >
+              + {name}
+            </button>
+          ))}
+          {searchText.trim() && !searching && found.size === 0 && (
+            <span className="text-zinc-500">{failed ? "Products could not be searched. Try again." : "Nothing found."}</span>
           )}
         </div>
-      </div>
-    </div>
+      )}
+
+      <button type="submit" disabled={isPending} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+        {isPending ? "Saving…" : "Save discount"}
+      </button>
+    </form>
   );
 }

@@ -2,6 +2,7 @@
 
 import { mutateStore } from "@/lib/persistence/store";
 import { requireAdminPermission } from "@/lib/authz";
+import { ActionError, answer, type ActionResult } from "@/lib/admin/action-result";
 import { orgTx } from "@/lib/supabase-rest";
 import type { StoreCreditEntry } from "@/lib/domain/types";
 import { revalidatePath } from "next/cache";
@@ -25,16 +26,20 @@ const MAX_STORE_CREDIT_ISSUANCE = 5_000;
 // ceiling the REST surface prevented.
 const MAX_DAILY_STORE_CREDIT_PER_ACTOR = 25_000;
 
-export async function issueStoreCreditAction(formData: FormData) {
+export async function issueStoreCreditAction(formData: FormData): Promise<ActionResult> {
+  return answer("issueStoreCreditAction", () => issue(formData));
+}
+
+async function issue(formData: FormData) {
   const customerId = formData.get("customerId") as string;
   const amount = Number(formData.get("amount"));
   const reason = formData.get("reason") as string;
 
   if (!customerId || !Number.isFinite(amount) || amount <= 0 || !reason) {
-    throw new Error("Customer, positive amount, and reason are required");
+    throw new ActionError("Customer, positive amount, and reason are required");
   }
   if (amount > MAX_STORE_CREDIT_ISSUANCE) {
-    throw new Error(`Amount exceeds maximum of $${MAX_STORE_CREDIT_ISSUANCE}`);
+    throw new ActionError(`Amount exceeds maximum of $${MAX_STORE_CREDIT_ISSUANCE}`);
   }
 
   const ctx = await requireAdminPermission("approval.store_credit");
@@ -55,12 +60,12 @@ export async function issueStoreCreditAction(formData: FormData) {
     bucketKey: "store-credit-stepup",
   });
   if (!stepUp.ok) {
-    throw new Error(stepUp.error);
+    throw new ActionError(stepUp.error);
   }
 
   const rl = checkRateLimit(`store-credit-action:${ctx.employee.id}`);
   if (!rl.allowed) {
-    throw new Error("Too many requests");
+    throw new ActionError("Too many requests");
   }
 
   if (isPg()) {
@@ -90,7 +95,7 @@ export async function issueStoreCreditAction(formData: FormData) {
       const minted24h = Number(dailyRows[0]?.minted ?? 0) || 0;
       if (minted24h + amount > MAX_DAILY_STORE_CREDIT_PER_ACTOR) {
         await client.query("ROLLBACK");
-        throw new Error(
+        throw new ActionError(
           `24-hour store-credit issuance cap of ${formatCurrency(MAX_DAILY_STORE_CREDIT_PER_ACTOR)} exceeded (already ${formatCurrency(minted24h)} in the last 24h).`,
         );
       }
@@ -114,7 +119,7 @@ export async function issueStoreCreditAction(formData: FormData) {
         await client.query("ROLLBACK");
         // Generic message — don't reveal whether the customer exists in another
         // org or simply doesn't exist at all.
-        throw new Error("Invalid customer");
+        throw new ActionError("Invalid customer");
       }
       const newBalance = updated.rows[0].store_credit_balance;
 
@@ -146,7 +151,7 @@ export async function issueStoreCreditAction(formData: FormData) {
   } else {
     await mutateStore((store) => {
       const customer = store.customers.find((c) => c.id === customerId);
-      if (!customer) throw new Error("Customer not found");
+      if (!customer) throw new ActionError("Customer not found");
 
       const now = new Date().toISOString();
       customer.storeCreditBalance += amount;

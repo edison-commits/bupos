@@ -32,6 +32,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [exchangeCredit, setExchangeCredit] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"pending" | "processing" | "complete">("pending");
+  const [practice, setPractice] = useState(false);
 
   // OFF-4 (t_c2f4fd33): the display's config is a projected read model like
   // any other — stamped (capturedAt + content-hash sourceVersion) at capture
@@ -61,9 +62,10 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
         return;
       }
       const data = parsed.data;
+      setPractice(data.practice === true);
       if (data.type === "cart_update") {
         if (data.cart) {
-          const cartData = data.cart as Cart;
+          const cartData = data.cart;
           setCart(cartData);
           setTotals(computeTotals(cartData));
           setCustomerName(cartData.customerName);
@@ -72,7 +74,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
           setPaymentStatus("pending");
         }
       } else if (data.type === "payment_started") {
-        const cartData = data.cart as Cart;
+        const cartData = data.cart;
         setCart(cartData);
         setTotals(computeTotals(cartData));
         setCustomerName(cartData.customerName);
@@ -80,7 +82,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
         setExchangeCredit(data.exchangeCredit ?? null);
         setPaymentStatus("processing");
       } else if (data.type === "receipt") {
-        const cartData = data.cart as Cart;
+        const cartData = data.cart;
         setCart(cartData);
         setTotals(computeTotals(cartData));
         setCustomerName(cartData.customerName);
@@ -109,6 +111,7 @@ export function CustomerDisplayClient({ storeName, locationName, branding, custo
       appliedPromo={appliedPromo}
       exchangeCredit={exchangeCredit}
       paymentStatus={paymentStatus}
+      practice={practice}
       branding={branding}
       customerSignupUrl={customerSignupUrl}
     />

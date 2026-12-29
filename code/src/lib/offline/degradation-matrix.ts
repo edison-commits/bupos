@@ -47,6 +47,8 @@ export type SurfaceId =
   | "no_sale"
   | "cart_void_unsent"
   | "return"
+  | "return_no_receipt"
+  | "special_orders"
   | "approval_consume"
   | "manager_override"
   | "z_close"
@@ -54,12 +56,18 @@ export type SurfaceId =
   | "customer_display"
   | "price_read"
   | "stock_read"
+  | "customer_attach"
+  | "customer_edit"
   | "receipt_reprint"
   | "receipt_email"
   | "session_open"
   | "session_close"
   | "backoffice_edits"
-  | "dead_letter_resolution";
+  | "dead_letter_resolution"
+  | "promo_code"
+  | "layaway"
+  | "gift_card_sale"
+  | "balance_tender";
 
 /**
  * EXACT operator reason strings for the hard-blocked rows and the
@@ -76,6 +84,20 @@ export const OFFLINE_BLOCK_REASONS = {
     "Emailing a receipt needs the store server. Offer a printed copy now — the sale itself is already safe in the offline queue.",
   backofficeEdits:
     "Prices, catalog and customer edits are server records — this register never keeps its own book. Reconnect to make the change; selling continues on the last synced prices.",
+  specialOrders:
+    "Special orders need the internet, because every register shares the same list and deposits. Reconnect to continue. No money has been recorded.",
+  returnNoReceipt:
+    "A return without a receipt needs the internet, because it uses today's prices and the customer's store credit. Reconnect to finish it. Nothing has been returned yet.",
+  limitedPromo:
+    "This code can only be used a set number of times, so it needs a connection. Reconnect to use it, or ring the sale without it.",
+  layaway:
+    "Layaways need a connection, so two registers can't promise the same item or take the same payment. Park the sale and finish it when you are back online.",
+  giftCardSale:
+    "Gift cards are sold online only, so a card is never handed over without its balance. Reconnect to sell it.",
+  balanceTender:
+    "Store credit, points and gift cards need a connection to check the balance. Take cash or card instead.",
+  customerEdits:
+    "Adding a customer or changing their tax needs the store server. Finish the sale without it, or reconnect first. Customers already on this register can still be added to a sale.",
   /** Probe verdict unverified/degraded: no durable queue => no offline promise (WEB-9). */
   substrateDown:
     "This register has not passed its storage check, so the offline queue cannot promise to keep your work. Reconnect once to re-run the check before ringing anything offline.",
@@ -127,6 +149,20 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     basis: "OFF-2 — cached verbatim receipts in, `return` op out; restock/ledger computed at replay from authority",
     enforcement: "src/components/register/offline-return-modal.tsx",
   },
+  special_orders: {
+    label: "Special orders and deposits",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only — the order list, the deposit and the balance are server records shared by every register",
+    enforcement: "src/components/register/special-orders.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.specialOrders,
+  },
+  return_no_receipt: {
+    label: "Return without a receipt",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only — today's price, the manager's PIN and the store credit balance are all server records",
+    enforcement: "src/components/register/no-receipt-return.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.returnNoReceipt,
+  },
   approval_consume: {
     label: "Offline approval (consume)",
     mode: "oplog",
@@ -148,7 +184,7 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     enforcement: "src/components/register/z-draft-panel.tsx",
   },
   cart_drafts: {
-    label: "Cart hold / autosave drafts",
+    label: "Parked sales / autosave drafts",
     mode: "local",
     basis: "Device-local IDB drafts (WEB-9 recovery discipline) — no server round trip to fake, nothing to replay",
     enforcement: "src/lib/offline/idb-store.ts",
@@ -173,17 +209,33 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     label: "Stock counts on the selling screen",
     mode: "degraded_readonly",
     basis:
-      "OFF-4 staleness gate + ADR-0003 conflict shape — cached counts serve with the banner; two registers selling the last unit both replay and one dead-letters stock_exhausted, the race made explicit",
+      "OFF-4 staleness gate — cached counts serve with the banner; two registers selling the last unit both replay, and the count goes below zero",
     enforcement: "src/lib/offline/read-models.ts",
     degradedNote:
-      "Stock counts are as of the last sync. If the shelf is wrong, the sale still queues and the mismatch lands in the outbox as a named row for you to resolve — never a silent loss.",
+      "Stock counts are as of the last sync. You can sell an item that shows none left. The sale is recorded and the count goes below zero, so count the item when you can.",
+  },
+  customer_attach: {
+    label: "Customer on a sale",
+    mode: "degraded_readonly",
+    basis:
+      "OFF-4 cached customer list: a known customer can go on an offline sale; tax exemption and points are worked out again at replay",
+    enforcement: "src/components/register/customer-panel.tsx",
+    degradedNote:
+      "Customers come from the last sync. Anyone added elsewhere since then won't show until the link is back.",
+  },
+  customer_edit: {
+    label: "Add a customer, tax-exempt, past purchases",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only: customers are server records",
+    enforcement: "src/components/register/customer-panel.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.customerEdits,
   },
   receipt_reprint: {
     label: "Receipt reprint",
     mode: "degraded_readonly",
     basis:
       "OFF-2 ack-time receipt cache (verbatim-receipt discipline) — this device reprints what it issued; other registers' receipts are not on this device",
-    enforcement: "src/components/register/receipt-view.tsx",
+    enforcement: "src/components/register/reprint-panel.tsx",
     degradedNote:
       "Offline reprint serves this register's own cached copy, verbatim as issued. Copies from other registers wait for the link.",
   },
@@ -191,7 +243,7 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     label: "Email the receipt",
     mode: "hard_blocked",
     basis: "Server send — no local mailer, no second outbox; ADR-0003 keeps side channels out of the queue",
-    enforcement: "src/components/register/email-receipt-button.tsx",
+    enforcement: "src/components/register/receipt-email-form.tsx",
     blockedReason: OFFLINE_BLOCK_REASONS.emailReceipt,
   },
   session_open: {
@@ -223,6 +275,34 @@ export const DEGRADATION_MATRIX: Record<SurfaceId, SurfaceContract> = {
     basis:
       "ADR-0003 acceptance 3 — the row resolution UI is an operator decision on device state; no auto-resolve path exists anywhere in the reconciler",
     enforcement: "src/components/register/outbox-panel.tsx",
+  },
+  promo_code: {
+    label: "Promo code",
+    mode: "oplog",
+    basis:
+      "ADR-0003 §Op-log. Travels inside the queued sale, and checkout judges its dates by when the sale was rung up. A code with a limited number of uses is refused at entry with OFFLINE_BLOCK_REASONS.limitedPromo",
+    enforcement: "src/components/register/usePOSTerminal.ts",
+  },
+  layaway: {
+    label: "Layaway: start, take a payment, pick up",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. Holds stock and moves a shared balance, both server records",
+    enforcement: "src/components/register/layaway-panels.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.layaway,
+  },
+  gift_card_sale: {
+    label: "Sell a gift card",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. The card must exist on the server before the customer leaves with it",
+    enforcement: "src/components/register/gift-card-panel.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.giftCardSale,
+  },
+  balance_tender: {
+    label: "Pay with store credit, points or a gift card",
+    mode: "hard_blocked",
+    basis: "ADR-0003 §What stays online-only. The balance is a server record; an offline copy could be spent twice",
+    enforcement: "src/components/register/payment-pad.tsx",
+    blockedReason: OFFLINE_BLOCK_REASONS.balanceTender,
   },
 } as const;
 

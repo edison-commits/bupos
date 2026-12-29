@@ -1,5 +1,6 @@
 "use client";
 
+import { registerFetch } from "@/lib/practice/practice-scope";
 import { useEffect, useMemo, useState } from "react";
 import type { ProductBundle, ProductVariant, InventoryLevel } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
@@ -83,7 +84,7 @@ export function BundlePicker({ bundles, variants, inventory, locationId, onAddBu
 
     async function poll() {
       try {
-        const res = await fetch(`/api/bundles/availability?locationId=${encodeURIComponent(locationId)}`, {
+        const res = await registerFetch(`/api/bundles/availability?locationId=${encodeURIComponent(locationId)}`, {
           credentials: "include",
         });
         if (!res.ok) return;

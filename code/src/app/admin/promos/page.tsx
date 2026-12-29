@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { ItemPicker } from "@/components/admin/item-picker";
 import { authFetch } from "@/lib/api/client";
-import type { PromoCode, ProductVariant, Product } from "@/lib/domain/types";
+import type { PromoCode } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
 // R53: step-up re-auth for high-risk promo creates. Server
 // /api/promo-codes POST gates on bucketKey:'promo-code-create-stepup'
@@ -12,14 +13,8 @@ import { usePasswordGate } from "@/components/shared/password-gate";
 
 type PromoType = "fixed" | "percent" | "bogo" | "free_item";
 
-interface VariantLite {
-  id: string;
-  sku: string;
-  name: string;
-  price: number;
-  productName: string;
-  isActive: boolean;
-}
+/** A promo as the list API sends it, with its free item looked up. */
+type ListedPromo = PromoCode & { freeItem?: { name: string; isActive: boolean } | null };
 
 interface NewPromoForm {
   code: string;
@@ -55,8 +50,7 @@ const TYPE_META: Record<PromoType, { label: string; valueHint: string; valueLabe
 };
 
 export default function AdminPromosPage() {
-  const [promos, setPromos] = useState<PromoCode[]>([]);
-  const [variants, setVariants] = useState<VariantLite[]>([]);
+  const [promos, setPromos] = useState<ListedPromo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -66,9 +60,7 @@ export default function AdminPromosPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [promptPassword, passwordGate] = usePasswordGate();
 
-  // Search box for the free-variant picker. Long catalogs would otherwise
-  // render thousands of <option>s and lag the modal.
-  const [variantSearch, setVariantSearch] = useState("");
+  const [freeItemName, setFreeItemName] = useState("");
 
   // --- Load ---------------------------------------------------------
 
@@ -76,37 +68,10 @@ export default function AdminPromosPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [promosRes, productsRes] = await Promise.all([
-        authFetch("/api/promo-codes", { cache: "no-store" }),
-        authFetch("/api/products", { cache: "no-store" }),
-      ]);
-      if (!promosRes.ok) throw new Error(`promos HTTP ${promosRes.status}`);
-      if (!productsRes.ok) throw new Error(`products HTTP ${productsRes.status}`);
-      const promosBody = await promosRes.json() as { promoCodes: PromoCode[] };
-      const productsBody = await productsRes.json() as {
-        products: {
-          id: string; name: string; variants: ProductVariant[];
-        }[];
-      };
-
-      setPromos(promosBody.promoCodes ?? []);
-
-      // Flatten to a variant catalog usable for the free-item picker.
-      const flat: VariantLite[] = [];
-      for (const p of productsBody.products ?? []) {
-        const prod = p as Product & { variants?: ProductVariant[] };
-        for (const v of prod.variants ?? []) {
-          flat.push({
-            id: v.id,
-            sku: v.sku,
-            name: v.name,
-            price: Number(v.price),
-            productName: p.name,
-            isActive: v.isActive,
-          });
-        }
-      }
-      setVariants(flat);
+      const res = await authFetch("/api/promo-codes", { cache: "no-store" });
+      if (!res.ok) throw new Error(`promos HTTP ${res.status}`);
+      const body = await res.json() as { promoCodes: ListedPromo[] };
+      setPromos(body.promoCodes ?? []);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load");
     } finally {
@@ -121,17 +86,6 @@ export default function AdminPromosPage() {
   const typeMeta = TYPE_META[form.type];
 
   const resetForm = () => setForm(emptyForm);
-
-  const filteredVariants = useMemo(() => {
-    const q = variantSearch.trim().toLowerCase();
-    const active = variants.filter((v) => v.isActive);
-    if (!q) return active.slice(0, 50); // cap default list so the UI stays snappy
-    return active.filter((v) =>
-      v.name.toLowerCase().includes(q) ||
-      v.sku.toLowerCase().includes(q) ||
-      v.productName.toLowerCase().includes(q),
-    ).slice(0, 100);
-  }, [variants, variantSearch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -319,22 +273,7 @@ export default function AdminPromosPage() {
                 else if (p.type === "percent") valueText = `${p.value}%`;
                 else if (p.type === "bogo") valueText = "—";
                 else if (p.type === "free_item") {
-                  // `variants` includes all variants in the org — active
-                  // AND inactive (per /api/products). Distinguish three
-                  // cases:
-                  //  • variant found + active        → "Product — Name"
-                  //  • variant found + inactive      → "… (inactive)"
-                  //  • variant not found in listing  → likely hard-deleted
-                  //    (rare — the FK is ON DELETE RESTRICT, but a
-                  //    stale list after reload would look the same)
-                  const v = variants.find((x) => x.id === p.freeVariantId);
-                  if (!v) {
-                    valueText = "(variant deleted)";
-                  } else if (!v.isActive) {
-                    valueText = `${v.productName} — ${v.name} (inactive)`;
-                  } else {
-                    valueText = `${v.productName} — ${v.name}`;
-                  }
+                  valueText = !p.freeItem ? "(variant deleted)" : p.freeItem.isActive ? p.freeItem.name : `${p.freeItem.name} (inactive)`;
                 }
                 const usesText = p.maxRedemptions >= 10_000_000
                   ? `${p.currentRedemptions}`
@@ -457,52 +396,14 @@ export default function AdminPromosPage() {
 
               {typeMeta.showVariant && (
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Free variant
-                    <input
-                      type="text"
-                      value={variantSearch}
-                      onChange={(e) => setVariantSearch(e.target.value)}
-                      placeholder="Search by product name, variant, or SKU…"
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                    />
-                  </label>
-                  <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-                    {filteredVariants.length === 0 && (
-                      <div className="px-3 py-4 text-center text-xs text-slate-400">
-                        {variantSearch ? "No matching variants" : "No active variants"}
-                      </div>
-                    )}
-                    {filteredVariants.map((v) => {
-                      const selected = form.freeVariantId === v.id;
-                      return (
-                        <button
-                          type="button"
-                          key={v.id}
-                          onClick={() => setForm({ ...form, freeVariantId: v.id })}
-                          className={`flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 ${
-                            selected ? "bg-emerald-50" : "hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium text-slate-900">
-                              {v.productName} — {v.name}
-                            </p>
-                            <p className="truncate text-xs text-slate-500">{v.sku}</p>
-                          </div>
-                          <span className="shrink-0 font-mono text-xs text-slate-600">{formatCurrency(v.price)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {form.freeVariantId && (
-                    <p className="text-xs text-emerald-700">
-                      Selected: {(() => {
-                        const v = variants.find((x) => x.id === form.freeVariantId);
-                        return v ? `${v.productName} — ${v.name}` : form.freeVariantId;
-                      })()}
-                    </p>
-                  )}
+                  <ItemPicker
+                    label="Free item"
+                    onPick={(item) => {
+                      setForm((current) => ({ ...current, freeVariantId: item.variantId }));
+                      setFreeItemName(`${item.productName} — ${item.variantName}`);
+                    }}
+                  />
+                  {form.freeVariantId && <p className="text-xs text-emerald-700">Selected: {freeItemName}</p>}
                 </div>
               )}
 

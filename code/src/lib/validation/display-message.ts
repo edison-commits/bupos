@@ -24,6 +24,7 @@
  * `.passthrough()`).
  */
 import { z } from "zod";
+import type { DiscountMode } from "@/lib/cart/types";
 
 // R28-C7: price/total/quantity fields are `.nonnegative()` (not merely
 // `.finite()`) — the display renders these directly; a same-origin XSS
@@ -34,6 +35,9 @@ import { z } from "zod";
 // broadcast should never contain zero-quantity lines.
 const money = z.number().finite().nonnegative().max(10_000_000);
 
+// The same modes the cart uses. `satisfies` stops a mode the cart does not have.
+const discountMode = z.enum(["fixed", "percent"] as const satisfies readonly DiscountMode[]);
+
 const cartLineItemSchema = z.object({
   id: z.string(),
   productVariantId: z.string(),
@@ -42,13 +46,16 @@ const cartLineItemSchema = z.object({
   sku: z.string(),
   unitPrice: money,
   overridePrice: money.optional(),
+  overrideReason: z.string().max(200).optional(),
   quantity: z.number().int().positive(),
   modifierIds: z.array(z.string()),
   modifierTotal: money,
   lineDiscount: z
     .object({
-      mode: z.enum(["amount", "percent"]).optional(),
-      value: money.optional(),
+      mode: discountMode,
+      value: money,
+      reason: z.string().max(200).optional(),
+      scheduledId: z.string().optional(),
     })
     .optional(),
   bundleId: z.string().optional(),
@@ -72,7 +79,18 @@ const cartSchema = z.object({
   customerName: z.string().optional(),
   items: z.array(cartLineItemSchema).max(500),
   discountAmount: money,
-  discountMode: z.enum(["amount", "percent"]),
+  discountMode,
+  discountReason: z.string().max(200).optional(),
+  promo: z
+    .object({
+      id: z.string(),
+      code: z.string().max(100),
+      type: z.enum(["fixed", "percent", "bogo"]),
+      value: money,
+      minimumPurchase: money,
+    })
+    .strict()
+    .optional(),
   // Tax rate is a FRACTION (e.g., 0.1025 for 10.25%). Cap at 1.0 — any
   // broadcast claiming tax > 100% is malicious.
   taxRate: z.number().finite().nonnegative().max(1),
@@ -81,25 +99,37 @@ const cartSchema = z.object({
   updatedAt: z.string(),
 }).strict();
 
+// Present only while the register is in practice mode.
+const practice = z.literal(true).optional();
+
 export const displayMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("cart_update"),
+    practice,
     cart: cartSchema.optional(),
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
   }).strict(),
   z.object({
     type: z.literal("payment_started"),
+    practice,
     cart: cartSchema,
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
   }).strict(),
   z.object({
     type: z.literal("receipt"),
+    practice,
     cart: cartSchema,
     appliedPromo: z.string().nullable().optional(),
     exchangeCredit: z.number().finite().nullable().optional(),
     receiptSent: z.boolean().optional(),
   }).strict(),
-  z.object({ type: z.literal("cart_clear") }).strict(),
+  z.object({ type: z.literal("cart_clear"), practice }).strict(),
 ]);
+
+/**
+ * What the register may send. Its broadcast takes this type, so a cart value
+ * the customer screen would drop is a type error, not a blank screen.
+ */
+export type DisplayMessage = z.input<typeof displayMessageSchema>;

@@ -1,0 +1,51 @@
+/* Receipt paper: always black on white, in every register theme. */
+.rp-paper {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 20px;
+  border: 1px solid #7f8c89;
+  background: #ffffff;
+  color: #14201e;
+  font-family: Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.rp-center { text-align: center; }
+.rp-text { white-space: pre-line; }
+.rp-store { display: block; font-size: 18px; }
+.rp-mark { display: block; margin-top: 4px; font-size: 16px; }
+.rp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed #56625f;
+}
+.rp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rp-row > :last-child { white-space: nowrap; }
+.rp-row--strong { font-size: 17px; font-weight: 700; }
+
+/* The print job sits outside the app and is only visible to the printer. */
+.rp-print-root { display: none; }
+
+@media print {
+  body.rp-printing > :not(.rp-print-root) { display: none !important; }
+  body.rp-printing > .rp-print-root {
+    display: block;
+    width: var(--rp-width, 72mm);
+  }
+  .rp-print-root .rp-paper {
+    padding: 0;
+    border: 0;
+    font-size: 12px;
+  }
+  .rp-print-root .rp-store { font-size: 16px; }
+  .rp-print-root .rp-row--strong { font-size: 15px; }
+}
