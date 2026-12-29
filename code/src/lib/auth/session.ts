@@ -601,7 +601,7 @@ export async function getRegisterSession(deviceId?: string) {
 
 /**
  * Start a back-office session for a device that has entered the shared access
- * code, as the store's longest-standing active owner. Throws if it can't.
+ * code, as the configured owner of the store. Throws if it can't.
  *
  * Unlike signInAdmin this keeps the owner's other sessions: several devices use
  * the one code at once, and each would otherwise sign the others out.
@@ -609,18 +609,25 @@ export async function getRegisterSession(deviceId?: string) {
 export async function signInWithSiteAccess(): Promise<void> {
   if (!(await hasSiteAccess())) throw new Error("This device has not entered the access code");
   if (await getAdminSession()) return;
-  const organizationId = process.env.BUPOS_ORG_ID?.trim();
-  if (!isPg() || !organizationId) throw new Error("Shared access needs Postgres and BUPOS_ORG_ID");
+  // BUPOS_ORG_ID names the store the public pages belong to, which needn't be
+  // the one being run, so the deploy names the owner to open the site as.
+  const ownerEmail = process.env.SITE_ACCESS_OWNER_EMAIL?.trim();
+  const configuredOrgId = process.env.BUPOS_ORG_ID?.trim();
+  if (!isPg() || !(ownerEmail || configuredOrgId)) {
+    throw new Error("Shared access needs Postgres and SITE_ACCESS_OWNER_EMAIL or BUPOS_ORG_ID");
+  }
 
   const pool = await pgGetPool();
   const { rows } = await pool.query(
-    `SELECT id FROM employees
-      WHERE organization_id = $1::uuid AND role_key = 'owner' AND is_active = true
+    `SELECT id, organization_id FROM employees
+      WHERE ${ownerEmail ? "lower(email) = lower($1)" : "organization_id = $1::uuid"}
+        AND role_key = 'owner' AND is_active = true
       ORDER BY created_at, id LIMIT 1`,
-    [organizationId],
+    [ownerEmail || configuredOrgId],
   );
-  const employeeId = (rows[0] as { id: string } | undefined)?.id;
-  if (!employeeId) throw new Error("No active owner in the configured store");
+  const owner = rows[0] as { id: string; organization_id: string } | undefined;
+  if (!owner) throw new Error("No active owner matches the shared access settings");
+  const { id: employeeId, organization_id: organizationId } = owner;
 
   const session = buildSession("admin", employeeId, organizationId);
   await pool.query(
