@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { cancelLayawayAction, collectLayawayAction, makeLayawayPaymentAction, type LayawayCancelDisposition } from "@/app/admin/layaway-actions";
 import type { LayawayLedger } from "@/lib/admin/customer-ledgers";
 import { orThrow } from "@/lib/admin/or-throw";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate as formatDateIn } from "@/lib/format";
 // R52-J: step-up <PasswordGate> prompts for makeLayawayPayment
 // (server bucketKey:'layaway-payment-stepup') and cancelLayaway on
 // refund dispositions (bucketKey:'layaway-cancel-stepup'). Prior
@@ -21,7 +21,11 @@ const STATUS_COLORS: Record<string, string> = {
   forfeited: "bg-red-100 text-red-800",
 };
 
-export function LayawayManager({ ledger }: { ledger: LayawayLedger }) {
+export function LayawayManager({ ledger, timeZone }: { ledger: LayawayLedger; timeZone: string }) {
+  // The zone has to be passed in: see formatDateTime in lib/utils/date.ts. A
+  // mismatch redraws the list and drops whatever was just clicked.
+  const formatDate = (iso: string) =>
+    formatDateIn(iso, { month: "short", day: "numeric", year: "numeric", timeZone });
   const { layaways, totals } = ledger;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

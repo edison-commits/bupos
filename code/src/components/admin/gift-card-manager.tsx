@@ -6,7 +6,7 @@ import { activateGiftCardAction, disableGiftCardAction, reloadGiftCardAction } f
 import type { GiftCardLedger } from "@/lib/admin/customer-ledgers";
 import { orThrow } from "@/lib/admin/or-throw";
 import type { Customer } from "@/lib/domain/types";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate as formatDateIn } from "@/lib/format";
 import { usePasswordGate } from "@/components/shared/password-gate";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -16,7 +16,10 @@ const STATUS_COLORS: Record<string, string> = {
   expired: "bg-amber-100 text-amber-800",
 };
 
-export function GiftCardManager({ ledger, customers }: { ledger: GiftCardLedger; customers: Customer[] }) {
+export function GiftCardManager({ ledger, customers, timeZone }: { ledger: GiftCardLedger; customers: Customer[]; timeZone: string }) {
+  // The zone has to be passed in: see formatDateTime in lib/utils/date.ts.
+  const formatDate = (iso: string) =>
+    formatDateIn(iso, { month: "short", day: "numeric", year: "numeric", timeZone });
   const { cards, matching, search, totals } = ledger;
   const [showActivateForm, setShowActivateForm] = useState(false);
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
