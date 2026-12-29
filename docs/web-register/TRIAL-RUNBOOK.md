@@ -47,6 +47,8 @@ that holds no real sales, and never the account whose sales history matters.
    - Stock below zero comes in as 0. Count those items by hand.
    - Stock goes to the location you are working in. The result message names it.
    - Items that already exist are never changed, so a second import does not correct prices or stock.
+     To set stock, costs, reorder points or item numbers on items already loaded, use **Update from CSV** on the same page.
+     It finds each item by UPC or item number, and asks which store the stock belongs to. Prices are compared and reported, not changed.
    - The site allows three password checks in five minutes. If it says there were too many, wait five minutes, then press **Continue**.
 5. **Set up the register computer.** Back office → **Settings** → copy the register terminal link, and open it in Chrome or Edge in a normal window, not a private one. Go through [KIOSK.md](KIOSK.md) checks 1 to 7. Set the computer to sleep **never**.
 6. **Test the equipment outside BUPOS.** Print a Windows test page on the receipt printer. Open the drawer with its key. Scan a barcode into Notepad: the digits must match the label, and the cursor should drop to a new line.
@@ -113,7 +115,8 @@ whatever the other steps say.
 ## 1.5 Afterwards
 
 - Practice sales have moved the stock counts, and importing again will not reset them. Before real
-  trading, do a stocktake or start from a clean store account with a fresh export.
+  trading, use **Products** → **Update from CSV** with a fresh export and tick "Also replace counts that
+  changed in BUPOS", or do a stocktake.
 - Export from QuickBooks again as close to opening day as possible, because its counts keep changing.
 - To stop at any time, close the browser. QuickBooks is still the real till.
 

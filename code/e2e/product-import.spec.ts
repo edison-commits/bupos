@@ -1,4 +1,4 @@
-/** Imports a CSV through the real dialog and checks the stock landed. */
+/** Imports a CSV through the real dialog, checks the stock landed, then updates it from a second file. */
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
@@ -56,4 +56,32 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
   await dialog.getByRole("button", { name: "Done" }).click();
   await runImport();
   await expect(dialog.getByRole("status")).toHaveText("Nothing was imported. 3 items skipped.", { timeout: 20_000 });
+
+  // Items that exist are changed only through the update dialog.
+  await dialog.getByRole("button", { name: "Done" }).click();
+  // Show a second store, saved without a name, so the dialog has to ask which one.
+  await page.route("**/api/locations", async (route) => {
+    const response = await route.fetch();
+    const { locations } = await response.json();
+    const other = { id: crypto.randomUUID(), name: "", code: "", city: "Bellview", isActive: true };
+    await route.fulfill({ response, json: { locations: [other, ...locations] } });
+  });
+  await page.getByRole("button", { name: "Update from CSV" }).click();
+  const update = page.getByRole("dialog", { name: "Update Items from CSV" });
+  await update.getByLabel("CSV file").setInputFiles({
+    name: "counts.csv", mimeType: "text/csv",
+    buffer: Buffer.from(`Item Number,Average Unit Cost,Qty 1\nIMP-${id}-S,7.10,15\nIMP-${id}-M,,\nIMP-${id}-NEW,1,1`),
+  });
+  await expect(update.getByText("3 rows ready")).toBeVisible();
+  const store = update.getByLabel("Store this stock belongs to");
+  await expect(store.getByRole("option", { name: "Unnamed store (Bellview)" })).toBeAttached();
+  await expect(update.getByRole("button", { name: "Update Items" })).toBeDisabled();
+  await store.selectOption({ label: "E2E Main" });
+  await update.getByRole("button", { name: "Update Items" }).click();
+  const gate = page.getByRole("dialog", { name: /Update 3 items/ });
+  await gate.locator('input[type="password"]').fill(SEED.password);
+  await gate.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(update.getByRole("status")).toHaveText(
+    "1 item updated: 1 stock count at E2E Main, 1 cost. 1 item was already up to date. 1 row needs a look.", { timeout: 20_000 });
+  await expect(update.getByText(/Row 4, .*Not in BUPOS yet/)).toBeVisible();
 });

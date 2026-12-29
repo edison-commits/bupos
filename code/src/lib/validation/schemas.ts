@@ -291,6 +291,27 @@ export const productImportSchema = z.object({
   import_grant: z.string().max(1000).optional(),
 });
 
+export const productBulkUpdateSchema = z.object({
+  rows: z.array(z.object({
+    row_number: z.number().int().positive(),
+    name: csvShortOptionalString,
+    current_sku: csvShortOptionalString,
+    barcode: csvShortOptionalString,
+    sku: csvShortOptionalString,
+    price: nonnegativeNumber.optional(),
+    cost: nonnegativeNumber.optional(),
+    stock: z.number().int().nonnegative().max(MAX_IMPORT_STOCK).optional(),
+    reorder_point: z.number().int().nonnegative().max(MAX_IMPORT_STOCK).optional(),
+  })).min(1).max(MAX_IMPORT_ROWS),
+  rows_after: z.number().int().nonnegative().max(1_000_000).optional(),
+  // Whose stock and reorder points to set. Left out: the person's own location.
+  location_id: uuid.optional(),
+  // Also replace counts that changed in BUPOS after they were loaded.
+  replace_moved: z.boolean().optional(),
+  update_grant: z.string().max(1000).optional(),
+  actorPassword: z.string().max(200).optional(),
+});
+
 export const productDeleteSchema = z.object({
   product_id: uuid,
 });

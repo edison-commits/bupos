@@ -1069,7 +1069,7 @@ export const PATCH = withAdminAuth("catalog.manage", async (request, ctx) => {
       // The first request checks the password; its answer carries a grant for
       // the rest of that file, for this person's session and location only.
       const rowsAfter = iv.data.rows_after ?? 0;
-      const grantFor = { orgId, employeeId: employee.id, sessionId: ctx.session.id, locationId: locationId ?? '' };
+      const grantFor = { orgId, employeeId: employee.id, sessionId: ctx.session.id, locationId: locationId ?? '', action: 'import' as const };
       let grantExpiresAt = iv.data.import_grant
         ? await checkImportGrant(iv.data.import_grant, grantFor, iv.data.rows.length + rowsAfter)
         : null;

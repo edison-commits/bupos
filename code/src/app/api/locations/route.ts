@@ -13,17 +13,18 @@ export const GET = withDualAuth('catalog.manage', async (_req, ctx) => {
   try {
     const { rows } = await orgQuery(
       orgId,
-      `SELECT id, name, code, is_active
+      `SELECT id, name, code, city, is_active
        FROM locations
        WHERE organization_id = $1 AND is_active = true
        ORDER BY name`,
       [orgId],
     );
     return NextResponse.json({
-      locations: rows.map((r: { id: string; name: string; code: string; is_active: boolean }) => ({
+      locations: rows.map((r: { id: string; name: string; code: string; city: string | null; is_active: boolean }) => ({
         id: r.id,
         name: r.name,
         code: r.code,
+        city: r.city,
         isActive: r.is_active,
       })),
     });
