@@ -140,7 +140,9 @@ async function testRegisterClockIn(page, registerPath) {
 
   // (2) Manager/owner PIN gate renders — click an elevated name and confirm
   // a keypad appears (the gate UI deployed), then back out. Non-failing.
-  const mgr = await page.$('[data-testid="clock-in-name"][data-role="manager"], [data-testid="clock-in-name"][data-role="owner"]');
+  // With the access code on there is no keypad: the tap would clock in the real
+  // manager or owner, who may be using a register right now.
+  const mgr = SITE_ACCESS_CODE ? null : await page.$('[data-testid="clock-in-name"][data-role="manager"], [data-testid="clock-in-name"][data-role="owner"]');
   if (mgr) {
     await mgr.click();
     await page.waitForTimeout(800);
@@ -254,6 +256,9 @@ async function testShiftLifecycle(page) {
   if (open.status === 401) { log('⚠️', 'Register session absent — skipped shift lifecycle'); return; }
   if (open.status >= 500) { log('❌', `open_shift ${open.status}: ${open.body.slice(0, 140)}`); failures++; return; }
   log('✅', `Shift open OK (${open.status})`); // 201 opened, or 409 already-open — both prove no 500
+  // Anything but 201 means the drawer was already open, so it's somebody's real
+  // count. Paying in and out of it, or closing it, would change that.
+  if (open.status !== 201) { log('⚠️', 'Drawer already in use — left it alone, skipped pay/close'); return; }
 
   const st = await call('/api/cash-drawer?action=status', {});
   let shiftId = null;
@@ -345,6 +350,9 @@ async function testHealthEndpoint() {
     // NO smoke touched money movement. This drives the full cash-drawer shift
     // lifecycle (open → pay-in → pay-out → close) with the clocked-in
     // register cookie — a 5xx on any of them fails the deploy.
+    // Entering the access code also signed this browser in as the store's owner.
+    // Drop that, so the drawer steps run as the cashier or not at all.
+    if (SITE_ACCESS_CODE) await regContext.clearCookies({ name: 'bupos_a' });
     await testShiftLifecycle(regPage);
     await regContext.close();
 
