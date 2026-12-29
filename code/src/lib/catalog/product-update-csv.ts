@@ -151,6 +151,10 @@ export interface UpdateOutcome extends Omit<UpdateResponse, "update_grant"> {
 }
 
 /** Sends every batch in turn and stops at the first failure, keeping what is left. */
+/** A location can be saved with a blank name, and a blank code too, so fall back to its city. */
+export const locationLabel = ({ name, city, code }: { name: string | null; city: string | null; code: string | null }) =>
+  name?.trim() || `Unnamed store (${city?.trim() || code?.trim() || "no address"})`;
+
 export async function runUpdate(
   rows: ProductUpdateRow[],
   send: (batch: ProductUpdateRow[], rowsAfter: number) => Promise<UpdateResponse>,

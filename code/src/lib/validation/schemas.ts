@@ -304,6 +304,8 @@ export const productBulkUpdateSchema = z.object({
     reorder_point: z.number().int().nonnegative().max(MAX_IMPORT_STOCK).optional(),
   })).min(1).max(MAX_IMPORT_ROWS),
   rows_after: z.number().int().nonnegative().max(1_000_000).optional(),
+  // Whose stock and reorder points to set. Left out: the person's own location.
+  location_id: uuid.optional(),
   // Also replace counts that changed in BUPOS after they were loaded.
   replace_moved: z.boolean().optional(),
   update_grant: z.string().max(1000).optional(),

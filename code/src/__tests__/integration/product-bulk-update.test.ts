@@ -116,6 +116,33 @@ describe("bulk item update", () => {
     expect((await read(id)).on_hand).toBe(0);
   });
 
+  it("sets stock at the chosen store, never at another company's or a closed one", async () => {
+    const id = await item("QB-10021", "B21");
+    const chosen = await update([{ barcode: "B21", stock: 8, reorder_point: 2 }], { location_id: LOC2 });
+    expect(chosen.body).toMatchObject({ stock_changed: 1, location_name: "Second" });
+    expect(await read(id, LOC2)).toMatchObject({ on_hand: 8, reorder_point: 2 });
+    expect((await read(id)).on_hand).toBe(0);
+
+    expect((await update([{ barcode: "B21", stock: 5 }], { location_id: OTHER_LOC })).status).toBe(400);
+    await pool.query(`UPDATE locations SET is_active = false WHERE id = $1`, [LOC2]);
+    try {
+      expect((await update([{ barcode: "B21", stock: 5 }], { location_id: LOC2 })).status).toBe(400);
+    } finally {
+      await pool.query(`UPDATE locations SET is_active = true WHERE id = $1`, [LOC2]);
+    }
+    expect((await read(id, LOC2)).on_hand).toBe(8);
+  });
+
+  it("names a store that was saved with a blank name", async () => {
+    await item("QB-10022", "B22");
+    await pool.query(`UPDATE locations SET name = '', code = '', city = 'Bellview' WHERE id = $1`, [LOC2]);
+    try {
+      expect((await update([{ barcode: "B22", stock: 1 }], { location_id: LOC2 })).body.location_name).toBe("Unnamed store (Bellview)");
+    } finally {
+      await pool.query(`UPDATE locations SET name = 'Second', code = 'UP2', city = 'NY' WHERE id = $1`, [LOC2]);
+    }
+  });
+
   it("finds items without a barcode by their SKU, and never by a guess", async () => {
     const a = await item("QB-10005");
     const b = await item("KEEP-ME", "B6");

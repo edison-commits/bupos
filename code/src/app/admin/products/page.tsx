@@ -12,7 +12,7 @@ import { KpiCard } from '@/components/ui/kpi-card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PaginationBar, type PaginationInfo } from '@/components/ui/pagination-bar';
 import { Package } from 'lucide-react';
-import { ProductUpdateModal } from '@/components/admin/product-update-modal';
+import { ProductUpdateModal, type UpdateLocation } from '@/components/admin/product-update-modal';
 import { ProductImportModal } from '@/components/admin/product-import-modal';
 import { runUpdate, type ProductUpdateRow, type UpdateOutcome, type UpdateResponse } from '@/lib/catalog/product-update-csv';
 import { runImport, type ImportOutcome, type ImportResponse, type ProductImportRow } from '@/lib/catalog/product-csv';
@@ -393,11 +393,12 @@ export default function ProductsPage() {
   };
 
   const handleUpdateCSV = async (
-    rows: ProductUpdateRow[], replaceMoved: boolean, before: UpdateOutcome | null,
+    rows: ProductUpdateRow[], location: UpdateLocation | null, replaceMoved: boolean, before: UpdateOutcome | null,
   ): Promise<UpdateOutcome | null> => {
     const pwd = await promptPassword({
       title: `Update ${rows.length.toLocaleString('en-US')} ${rows.length === 1 ? 'item' : 'items'}?`,
-      description: `This sets their stock at the location you are working in, and their costs, reorder points and item numbers, from the file.${
+      description: `${
+        location ? `This sets their stock and reorder points at ${location.label}, and any costs and item numbers, from the file.` : 'This sets their costs and item numbers from the file.'}${
         replaceMoved ? ' Counts that changed in BUPOS after they were loaded are replaced too.' : ''} Confirm with your password.`,
       confirmLabel: "Update",
       confirmVariant: "default",
@@ -410,7 +411,7 @@ export default function ProductsPage() {
         const response = await authFetch('/api/products/bulk-update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: batch, rows_after: rowsAfter, replace_moved: replaceMoved, update_grant: grant, actorPassword: pwd }),
+          body: JSON.stringify({ rows: batch, rows_after: rowsAfter, location_id: location?.id, replace_moved: replaceMoved, update_grant: grant, actorPassword: pwd }),
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Update failed');

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { authFetch } from "@/lib/api/client";
 import { useEscapeClose } from "@/lib/hooks/use-escape-close";
 import { MAX_CATALOG_ITEMS } from "@/lib/catalog/product-csv";
 import {
-  describeUpdate, parseUpdateCsv, type ParsedUpdateCsv, type ProductUpdateRow, type UpdateOutcome,
+  describeUpdate, locationLabel, parseUpdateCsv, type ParsedUpdateCsv, type ProductUpdateRow, type UpdateOutcome,
 } from "@/lib/catalog/product-update-csv";
 import { CsvFilePicker, isCsvFile, NOT_A_CSV, ProblemList, TONE } from "./csv-dialog-parts";
 
@@ -12,9 +13,11 @@ const LABELS: Record<string, string> = {
   current_sku: "SKU in BUPOS", sku: "item number", reorder_point: "reorder point", price: "price (only compared)",
 };
 
+export interface UpdateLocation { id: string; label: string }
+
 export function ProductUpdateModal({ onUpdate, onClose, saving }: {
   /** Resolves to null when the person cancels the password prompt. */
-  onUpdate: (rows: ProductUpdateRow[], replaceMoved: boolean, before: UpdateOutcome | null) => Promise<UpdateOutcome | null>;
+  onUpdate: (rows: ProductUpdateRow[], location: UpdateLocation | null, replaceMoved: boolean, before: UpdateOutcome | null) => Promise<UpdateOutcome | null>;
   onClose: (updated: boolean) => void;
   saving: boolean;
 }) {
@@ -23,8 +26,30 @@ export function ProductUpdateModal({ onUpdate, onClose, saving }: {
   const [replaceMoved, setReplaceMoved] = useState(false);
   const [outcome, setOutcome] = useState<UpdateOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // null while loading.
+  const [locations, setLocations] = useState<UpdateLocation[] | null>(null);
+  const [locationsFailed, setLocationsFailed] = useState(false);
+  const [locationId, setLocationId] = useState("");
   // Covers the password prompt too, so Escape there doesn't close this dialog.
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      try {
+        const res = await authFetch("/api/locations");
+        if (!res.ok) throw new Error();
+        const { locations: found } = (await res.json()) as { locations: { id: string; name: string; code: string; city: string | null }[] };
+        if (gone) return;
+        setLocations(found.map((l) => ({ id: l.id, label: locationLabel(l) })));
+        // With several, the person has to say which: a guess would put every count in the wrong store.
+        if (found.length === 1) setLocationId(found[0].id);
+      } catch {
+        if (!gone) setLocationsFailed(true);
+      }
+    })();
+    return () => { gone = true; };
+  }, []);
 
   const locked = busy || saving;
   const close = () => { if (!locked) onClose((outcome?.updated ?? 0) > 0); };
@@ -50,13 +75,15 @@ export function ProductUpdateModal({ onUpdate, onClose, saving }: {
   const pending = outcome ? outcome.remaining : rows;
   const tooMany = rows.length > MAX_CATALOG_ITEMS;
   const withValue = (field: keyof ProductUpdateRow) => rows.filter((r) => r[field] !== undefined).length;
+  const location = locations?.find((l) => l.id === locationId) ?? null;
+  const needsLocation = Boolean(parsed?.columns.stock || parsed?.columns.reorder_point);
   const summary = outcome && describeUpdate(outcome);
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      const next = await onUpdate(pending, replaceMoved, outcome);
+      const next = await onUpdate(pending, needsLocation ? location : null, replaceMoved, outcome);
       if (next) setOutcome(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Update failed");
@@ -104,10 +131,26 @@ export function ProductUpdateModal({ onUpdate, onClose, saving }: {
                   This file has more than {MAX_CATALOG_ITEMS.toLocaleString("en-US")} rows. Split it into smaller files.
                 </p>
               )}
+              {needsLocation && (
+                <div className="text-sm text-gray-700">
+                  <label htmlFor="csv-update-location" className="font-semibold">Store this stock belongs to</label>
+                  <select
+                    id="csv-update-location"
+                    value={locationId}
+                    disabled={locked || !locations}
+                    onChange={(e) => setLocationId(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"
+                  >
+                    <option value="">{locations || locationsFailed ? "Choose a store" : "Loading stores..."}</option>
+                    {locations?.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-600">Stock and reorder points change at this store only. Costs and item numbers are the same at every store.</p>
+                  {locationsFailed && <p role="alert" className="mt-1 text-red-700">The stores could not be loaded. Close this window and try again.</p>}
+                </div>
+              )}
               {parsed.columns.stock && (
                 <div className={`rounded-xl border px-4 py-3 text-sm ${TONE.warning}`}>
-                  <p>Stock is set at the location you are working in.</p>
-                  <label className="mt-2 flex items-start gap-2">
+                  <label className="flex items-start gap-2">
                     <input type="checkbox" className="mt-1" checked={replaceMoved} disabled={locked} onChange={(e) => setReplaceMoved(e.target.checked)} />
                     <span>Also replace counts that changed in BUPOS after they were loaded, for example by a sale. Leave this off if BUPOS is already in use.</span>
                   </label>
@@ -152,7 +195,7 @@ export function ProductUpdateModal({ onUpdate, onClose, saving }: {
           {(!outcome || outcome.remaining.length > 0) && (
             <button
               onClick={() => void submit()}
-              disabled={locked || tooMany || pending.length === 0}
+              disabled={locked || tooMany || pending.length === 0 || (needsLocation && !location)}
               className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {saving ? "Updating..." : outcome ? `Continue with ${pending.length.toLocaleString("en-US")} left` : "Update Items"}

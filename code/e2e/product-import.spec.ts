@@ -59,6 +59,13 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
 
   // Items that exist are changed only through the update dialog.
   await dialog.getByRole("button", { name: "Done" }).click();
+  // Show a second store, saved without a name, so the dialog has to ask which one.
+  await page.route("**/api/locations", async (route) => {
+    const response = await route.fetch();
+    const { locations } = await response.json();
+    const other = { id: crypto.randomUUID(), name: "", code: "", city: "Bellview", isActive: true };
+    await route.fulfill({ response, json: { locations: [other, ...locations] } });
+  });
   await page.getByRole("button", { name: "Update from CSV" }).click();
   const update = page.getByRole("dialog", { name: "Update Items from CSV" });
   await update.getByLabel("CSV file").setInputFiles({
@@ -66,6 +73,10 @@ test("importing a CSV on /admin/products loads stock and reports skipped rows", 
     buffer: Buffer.from(`Item Number,Average Unit Cost,Qty 1\nIMP-${id}-S,7.10,15\nIMP-${id}-M,,\nIMP-${id}-NEW,1,1`),
   });
   await expect(update.getByText("3 rows ready")).toBeVisible();
+  const store = update.getByLabel("Store this stock belongs to");
+  await expect(store.getByRole("option", { name: "Unnamed store (Bellview)" })).toBeAttached();
+  await expect(update.getByRole("button", { name: "Update Items" })).toBeDisabled();
+  await store.selectOption({ label: "E2E Main" });
   await update.getByRole("button", { name: "Update Items" }).click();
   const gate = page.getByRole("dialog", { name: /Update 3 items/ });
   await gate.locator('input[type="password"]').fill(SEED.password);

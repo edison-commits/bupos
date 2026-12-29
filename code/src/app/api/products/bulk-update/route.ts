@@ -9,6 +9,7 @@ import { requireStepUp } from "@/lib/auth/step-up";
 import { withAdminAuth } from "@/lib/api/with-auth";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
 import { refreshItemStatistics } from "@/lib/catalog/item-statistics";
+import { locationLabel } from "@/lib/catalog/product-update-csv";
 import { updateItems } from "@/lib/catalog/update-items";
 import { hasPermission } from "@/lib/domain/permissions";
 import { safeErr } from "@/lib/logging/safe-err";
@@ -20,20 +21,24 @@ import { productBulkUpdateSchema, validateBody } from "@/lib/validation/schemas"
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
-  const { orgId, employee, locationId } = ctx;
+  const { orgId, employee } = ctx;
   if (!hasPermission(employee.roleKey, "pricing.manage") || !hasPermission(employee.roleKey, "inventory.adjust")) {
     return fail("Only an owner or manager can update stock and costs from a file.", 403);
   }
   if (!checkRateLimit(`products:bulk-update:${orgId}:${employee.id}`, { maxAttempts: 60, windowMs: 60_000 }).allowed) {
     return fail("Too many requests. Try again shortly.", 429);
   }
-  // Stock belongs to a location.
-  if (!locationId) return fail("Your account is not assigned to a location, so stock cannot be updated. Nothing was changed.", 400);
-
   const body = await request.json().catch(() => null);
   const input = validateBody(productBulkUpdateSchema, body);
   if (!input.success) return fail(input.error, 400);
   const { rows, rows_after: rowsAfter = 0, replace_moved: replaceMoved = false, update_grant: grant } = input.data;
+
+  // Stock belongs to a location.
+  const locationId = input.data.location_id ?? ctx.locationId;
+  if (!locationId) return fail("Choose the store this stock belongs to. Nothing was changed.", 400);
+  if (input.data.location_id && ctx.allowedLocations && !ctx.allowedLocations.includes(locationId)) {
+    return fail("You are not assigned to that store. Nothing was changed.", 403);
+  }
 
   // The first request checks the password; its answer covers the rest of the file.
   const holder = { orgId, employeeId: employee.id, sessionId: ctx.session.id, locationId, action: "update" as const };
@@ -50,12 +55,12 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
   const client = await orgTx(orgId);
   try {
     const { rows: [location] } = await client.query(
-      `SELECT name FROM locations WHERE id = $1 AND organization_id = $2 AND is_active = true`,
+      `SELECT name, city, code FROM locations WHERE id = $1 AND organization_id = $2 AND is_active = true`,
       [locationId, orgId],
     );
     if (!location) {
       await client.query("ROLLBACK");
-      return fail("Your current location is not active. Nothing was changed.", 400);
+      return fail("That store is not active. Nothing was changed.", 400);
     }
     const result = await updateItems(client, { orgId, locationId, employeeId: employee.id }, rows, replaceMoved);
     const { notes, ...counts } = result;
@@ -69,7 +74,7 @@ export const POST = withAdminAuth("catalog.manage", async (request, ctx) => {
     invalidateProductsCache(orgId);
     invalidateVariantsCache(orgId);
     invalidateInventoryCache(orgId);
-    return NextResponse.json({ ...result, location_name: location.name, update_grant: updateGrant });
+    return NextResponse.json({ ...result, location_name: locationLabel(location), update_grant: updateGrant });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     if ((error as { code?: string })?.code === "23505") {
