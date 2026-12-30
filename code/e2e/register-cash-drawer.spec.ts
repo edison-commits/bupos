@@ -5,7 +5,7 @@
  *
  * Cashiers share the drawer, so the closing figure has to include both of them.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import crypto from "node:crypto";
 import { Pool } from "pg";
 import { SEED } from "./global-setup";
@@ -52,6 +52,21 @@ test.afterAll(async () => {
   await pool.end();
 });
 
+let savedLink: { path: string } | undefined;
+
+/** Signs in to the back office once for this file: the suite is close to the sign-in limit. */
+async function terminalLink(request: APIRequestContext, baseURL: string) {
+  if (savedLink) return savedLink;
+  const headers = { Origin: new URL(baseURL).origin };
+  const login = await request.post("/api/auth/login", {
+    headers,
+    data: { email: SEED.email, password: SEED.password },
+  });
+  expect(login.ok(), await login.text()).toBe(true);
+  savedLink = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
+  return savedLink;
+}
+
 async function typeAmount(page: Page, amount: string) {
   for (const ch of amount) await page.getByTestId(`numpad-key-${ch}`).click();
   await page.getByTestId("numpad-done").click();
@@ -82,13 +97,7 @@ async function sellTote(page: Page) {
 
 test("a shared drawer is opened, used by two cashiers and closed at the register", async ({ page, request, baseURL }) => {
   test.setTimeout(180_000);
-  const headers = { Origin: new URL(baseURL!).origin };
-  const login = await request.post("/api/auth/login", {
-    headers,
-    data: { email: SEED.email, password: SEED.password },
-  });
-  expect(login.ok(), await login.text()).toBe(true);
-  const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
+  const link = await terminalLink(request, baseURL!);
 
   // A name can't be tapped until the page knows which register it is on. A tap
   // before that would look like a different register and miss the open drawer.
@@ -186,10 +195,7 @@ test("signing in on another register closes the drawer left behind", async ({ br
     `UPDATE shifts SET status = 'closed', closed_at = now() WHERE organization_id = $1 AND status = 'open'`,
     [SEED.orgId],
   );
-  const headers = { Origin: new URL(baseURL!).origin };
-  const login = await request.post("/api/auth/login", { headers, data: { email: SEED.email, password: SEED.password } });
-  expect(login.ok(), await login.text()).toBe(true);
-  const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
+  const link = await terminalLink(request, baseURL!);
 
   // Each browser context is its own register.
   async function signIn(cookies: { name: string; value: string; url: string }[] = []) {
