@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { orgQuery } from '@/lib/supabase-rest';
 import { withAdminAuth } from '@/lib/api/with-auth';
 import { safeErr } from '@/lib/logging/safe-err';
+import { storeClockSql } from '@/lib/reports/day-range';
+
+/** Today at the store. $1 is the organization. */
+const STORE_TODAY = `${storeClockSql('now()', '$1')}::date`;
 
 export const GET = withAdminAuth("inventory.adjust", async (_request, ctx) => {
   const { orgId } = ctx;
@@ -38,8 +42,8 @@ export const GET = withAdminAuth("inventory.adjust", async (_request, ctx) => {
               COALESCE(lt.units_ordered, 0)::int AS units_ordered,
               COALESCE(lt.units_received, 0)::int AS units_received,
               COALESCE(lt.total_cost, 0) AS total_cost,
-              GREATEST(0, CURRENT_DATE - po.expected_at::date)::int AS days_overdue,
-              CASE WHEN po.expected_at IS NOT NULL AND po.expected_at::date < CURRENT_DATE THEN true ELSE false END AS is_overdue
+              GREATEST(0, ${STORE_TODAY} - po.expected_at::date)::int AS days_overdue,
+              CASE WHEN po.expected_at IS NOT NULL AND po.expected_at::date < ${STORE_TODAY} THEN true ELSE false END AS is_overdue
        FROM purchase_orders po
        JOIN suppliers s ON s.id = po.supplier_id AND s.organization_id = $1
        JOIN locations l ON l.id = po.location_id AND l.organization_id = $1
@@ -71,7 +75,7 @@ export const GET = withAdminAuth("inventory.adjust", async (_request, ctx) => {
               COUNT(*) FILTER (
                 WHERE pt.status IN ('submitted', 'partial')
                   AND pt.expected_at IS NOT NULL
-                  AND pt.expected_at::date < CURRENT_DATE
+                  AND pt.expected_at::date < ${STORE_TODAY}
               )::int AS overdue_count,
               COALESCE(ROUND((SUM(pt.units_received) / NULLIF(SUM(pt.units_ordered), 0)) * 100, 1), 0) AS fill_rate,
               COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (pt.received_at - COALESCE(pt.ordered_at, pt.created_at))) / 86400)

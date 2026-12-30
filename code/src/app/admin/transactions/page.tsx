@@ -8,6 +8,7 @@ import { authFetch } from '@/lib/api/client';
 import { formatCurrency } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { safeErr } from "@/lib/logging/safe-err";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface Transaction {
   id: string;
   status: 'completed' | 'voided' | 'refunded';
@@ -73,17 +74,6 @@ const DATE_RANGES = [
   { label: 'All Time', value: 'all' },
 ];
 
-function formatDateTime(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function TransactionSkeleton() {
   return (
     <div className="space-y-3">
@@ -109,6 +99,7 @@ function DetailPanel({ transaction, tenders, events, onClose }: {
   events: Event[];
   onClose: () => void;
 }) {
+  const time = useStoreTime();
   let items: CartItem[] = [];
   try {
     items = JSON.parse(transaction.cart_snapshot);
@@ -134,7 +125,7 @@ function DetailPanel({ transaction, tenders, events, onClose }: {
           <div className="grid grid-cols-2 gap-4 pb-4 border-b border-gray-200">
             <div>
               <p className="text-sm text-gray-600">Date/Time</p>
-              <p className="text-sm font-semibold text-gray-900">{formatDateTime(transaction.created_at)}</p>
+              <p className="text-sm font-semibold text-gray-900">{time.dateTime(transaction.created_at)}</p>
             </div>
             <div>
               <p className="text-sm text-gray-600">Status</p>
@@ -240,7 +231,7 @@ function DetailPanel({ transaction, tenders, events, onClose }: {
                           <p className="font-semibold text-gray-900">{event.event_kind}</p>
                           <p className="text-xs text-gray-500">{event.actor_name}</p>
                         </div>
-                        <span className="text-xs text-gray-500">{formatDateTime(event.created_at)}</span>
+                        <span className="text-xs text-gray-500">{time.dateTime(event.created_at)}</span>
                       </div>
                       {event.notes && <p className="text-sm text-gray-700 mt-1">{event.notes}</p>}
                     </div>
@@ -256,6 +247,7 @@ function DetailPanel({ transaction, tenders, events, onClose }: {
 }
 
 export default function TransactionsPage() {
+  const time = useStoreTime();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -437,7 +429,7 @@ export default function TransactionsPage() {
                             </code>
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-900">
-                            {formatDateTime(transaction.created_at)}
+                            {time.dateTime(transaction.created_at)}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-900">
                             {transaction.employee_name}

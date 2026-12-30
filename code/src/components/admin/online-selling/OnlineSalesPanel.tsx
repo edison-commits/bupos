@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { authFetch } from '@/lib/api/client';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface OnlineOrder {
   externalOrderNumber: string | null;
@@ -26,6 +27,7 @@ const money = (n: number | null, cur: string | null) =>
  * in-store transaction/shift reports (online sales have no cash drawer).
  */
 export function OnlineSalesPanel() {
+  const time = useStoreTime();
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +85,7 @@ export function OnlineSalesPanel() {
               {data.orders.map((o, i) => (
                 <tr key={i} className="border-b border-gray-100">
                   <td className="py-2 pr-3 font-mono">{o.externalOrderNumber ?? '—'}</td>
-                  <td className="py-2 pr-3 text-gray-600">{new Date(o.createdAt).toLocaleDateString()}</td>
+                  <td className="py-2 pr-3 text-gray-600">{time.date(o.createdAt)}</td>
                   <td className="py-2 pr-3 capitalize">{o.financialStatus ?? '—'}</td>
                   <td className="py-2 pr-3 text-right">{money(o.total, o.currency)}</td>
                   <td className="py-2 pr-3"><InventoryBadge status={o.decrementStatus} unresolved={o.unresolvedCount} /></td>

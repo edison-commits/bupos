@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { authFetch } from '@/lib/api/client';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ConfigStatus {
   connected: boolean;
@@ -21,6 +22,7 @@ interface LocationOpt { id: string; name: string }
 const REQUIRED_SCOPES = 'read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, read_publications, write_publications';
 
 export function ShopifyConnectPanel() {
+  const time = useStoreTime();
   const [cfg, setCfg] = useState<ConfigStatus | null>(null);
   const [locations, setLocations] = useState<LocationOpt[]>([]);
   const [shopDomain, setShopDomain] = useState('');
@@ -93,7 +95,7 @@ export function ShopifyConnectPanel() {
           <span className={`text-xs font-medium px-2 py-1 rounded ${statusColor}`}>{cfg?.status ?? 'loading…'}</span>
         </div>
         {cfg?.shop_domain && <p className="text-sm text-gray-600 mt-2">Store: <span className="font-mono">{cfg.shop_domain}</span></p>}
-        {cfg?.last_sync_at && <p className="text-sm text-gray-500">Last inventory sync: {new Date(cfg.last_sync_at).toLocaleString()}</p>}
+        {cfg?.last_sync_at && <p className="text-sm text-gray-500">Last inventory sync: {time.dateTime(cfg.last_sync_at)}</p>}
         {cfg?.last_error && <p className="text-sm text-red-600 mt-1">Last error: {cfg.last_error}</p>}
         {cfg?.connected && (
           <div className="flex gap-2 mt-4">

@@ -15,6 +15,7 @@ import { AdminShell } from "@/components/layout/admin-shell";
 // (password-gate step-up prompts). Env read HERE, server-side only.
 import { hasSiteAccess, skipsStaffSecrets } from "@/lib/auth/site-access-server";
 import { AuthBypassProvider } from "@/components/auth/auth-bypass-context";
+import { StoreTimeZoneProvider } from "@/components/system/store-time-zone";
 
 export const metadata: Metadata = {
   title: {
@@ -36,7 +37,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       adminRole={session.employee.roleKey}
     >
       {/* AUTH-1 2026-12-15: bypass flag threaded from the server (remove on restore). */}
-      <AuthBypassProvider bypass={await skipsStaffSecrets()}>{children}</AuthBypassProvider>
+      <AuthBypassProvider bypass={await skipsStaffSecrets()}>
+        <StoreTimeZoneProvider timeZone={session.timeZone}>{children}</StoreTimeZoneProvider>
+      </AuthBypassProvider>
     </AdminShell>
   );
 }

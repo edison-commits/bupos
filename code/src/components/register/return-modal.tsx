@@ -5,6 +5,7 @@ import { useState, useMemo, useEffect } from "react";
 import type { TenderType } from "@/lib/domain/types";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ReturnItem {
   productVariantId: string;
@@ -93,6 +94,7 @@ export function ReturnModal({
   onConfirm,
   onCancel,
 }: ReturnModalProps) {
+  const time = useStoreTime();
   const [step, setStep] = useState<"search" | "items" | "confirm">("search");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTxn, setSelectedTxn] = useState<TxnSummary | null>(null);
@@ -298,7 +300,7 @@ export function ReturnModal({
                       <div className="text-right">
                         <p className="text-xs text-zinc-500">{txn.itemCount} items</p>
                         <p className="text-xs capitalize text-zinc-400">{txn.tenderType}</p>
-                        <p className="text-xs text-zinc-400">{new Date(txn.timestamp).toLocaleString()}</p>
+                        <p className="text-xs text-zinc-400">{time.dateTime(txn.timestamp)}</p>
                       </div>
                     </div>
                   </button>

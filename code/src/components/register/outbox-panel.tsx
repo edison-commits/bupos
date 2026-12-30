@@ -26,6 +26,7 @@ import { formatCurrency } from "@/lib/format";
 import type { PendingTransaction } from "@/lib/offline/idb-store";
 import { DEAD_LETTER_RESOLUTIONS, opAmount, opTypeOf, OP_LABELS } from "@/lib/offline/op-log";
 import { releaseHeldEntry } from "@/lib/offline/outbox-reconciler";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 /**
  * OFF-1 (t_876665e6): the queue is mixed-type now (ADR-0003: one queue, one
@@ -69,6 +70,7 @@ function entrySlipRefs(entry: PendingTransaction): string[] {
 }
 
 export function OutboxPanel() {
+  const time = useStoreTime();
   const { entries, lastResult, reconciling, syncNow } = useOutbox();
   // OFF-2 (t_c83bcb8d): operator resolution, reachable FROM the dead-letter
   // row (ADR-0003 acceptance 3). reasonOpen = the row being explained;
@@ -142,7 +144,7 @@ export function OutboxPanel() {
               className={`bp-tone-entry rounded-lg border border-current/20 px-3 py-2 text-xs ${stateTone.panel}`}
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
-                <span>{new Date(e.timestamp).toLocaleTimeString()}</span>
+                <span>{time.time(e.timestamp)}</span>
                 <span
                   data-testid="outbox-entry-type"
                   data-op-type={entryOpTypeAttr(e)}

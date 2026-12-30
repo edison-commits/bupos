@@ -25,6 +25,7 @@ import { clockAction, clockStateAction } from '@/app/register/time-clock-action'
 import { formatCurrency } from '@/lib/format';
 
 import { requestDrawer, type DrawerRequest } from './cash-drawer-desk';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 export interface CashierChipProps {
   name: string;
@@ -51,6 +52,7 @@ const DRAWER_ITEMS: { request: DrawerRequest; label: string; needsDrawer: boolea
 ];
 
 export function CashierChip({ name, roleKey, locationName, drawer = false, shift }: CashierChipProps) {
+  const time = useStoreTime();
   const [open, setOpen] = useState(false);
   const [clockMsg, setClockMsg] = useState<string | null>(null);
   const [clockedOut, setClockedOut] = useState(false);
@@ -116,7 +118,7 @@ export function CashierChip({ name, roleKey, locationName, drawer = false, shift
           </p>
           <p className="bp-cashier__shiftline" data-testid="cashier-shift-state" data-shift={shift ? 'open' : 'none'}>
             {shift
-              ? `Shift open — opened ${new Date(shift.openedAt).toLocaleString()}, float ${formatCurrency(shift.openingFloat)}`
+              ? `Shift open — opened ${time.dateTime(shift.openedAt)}, float ${formatCurrency(shift.openingFloat)}`
               : 'No shift open.'}
           </p>
           {drawer &&

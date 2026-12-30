@@ -1,12 +1,15 @@
+"use client";
+
 /**
  * The receipt as it looks on paper. The same markup is the preview on screen
  * and the page Windows prints, so what the cashier sees is what comes out.
  */
 
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { DEFAULT_RECEIPT_FOOTER, settlementRows, type PaymentReceipt, type PrintableReceipt, type PrintableReceiptLine } from "@/lib/receipt/printable-receipt";
 
 import "./receipt-paper.css";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 function Row({ label, amount, strong, testId }: { label: string; amount: number; strong?: boolean; testId?: string }) {
   return (
@@ -19,13 +22,14 @@ function Row({ label, amount, strong, testId }: { label: string; amount: number;
 
 /** Proof of money taken for a layaway or a gift card. */
 export function PaymentPaper({ receipt: r }: { receipt: PaymentReceipt }) {
+  const time = useStoreTime();
   return (
     <div className="rp-paper" data-testid="payment-paper">
       <div className="rp-center">
         {r.header && <div className="rp-text">{r.header}</div>}
         <strong className="rp-store">{r.storeName}</strong>
         {r.locationName !== r.storeName && <div>{r.locationName}</div>}
-        <div>{formatDateTime(r.timestamp)}</div>
+        <div>{time.dateTime(r.timestamp)}</div>
         <div>Cashier: {r.cashierName}</div>
         {r.customerName && <div>Customer: {r.customerName}</div>}
         <strong className="rp-mark">{r.title}</strong>
@@ -54,6 +58,7 @@ function Lines({ lines }: { lines: PrintableReceiptLine[] }) {
 }
 
 export function ReceiptPaper({ receipt: r }: { receipt: PrintableReceipt }) {
+  const time = useStoreTime();
   const isReturn = r.kind === "return";
   return (
     <div className="rp-paper" data-testid="receipt-paper">
@@ -61,7 +66,7 @@ export function ReceiptPaper({ receipt: r }: { receipt: PrintableReceipt }) {
         {r.header && <div className="rp-text">{r.header}</div>}
         <strong className="rp-store">{r.storeName}</strong>
         {r.locationName !== r.storeName && <div>{r.locationName}</div>}
-        <div>{formatDateTime(r.timestamp)}</div>
+        <div>{time.dateTime(r.timestamp)}</div>
         <div>Cashier: {r.cashierName}</div>
         {r.customerName && <div>Customer: {r.customerName}</div>}
         {r.reprint && <strong className="rp-mark">REPRINT</strong>}

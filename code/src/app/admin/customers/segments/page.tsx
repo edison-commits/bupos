@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
 import { formatCurrency } from '@/lib/format';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 type SegmentKey = 'all' | 'win_back' | 'loyalty_ready' | 'high_value' | 'saved_preferences_no_recent_purchase' | 'marketing_opt_in';
 
@@ -45,12 +46,9 @@ const SEGMENT_HELP: Record<SegmentKey, string> = {
   marketing_opt_in: 'Customers who opted into marketing through signup or staff notes.',
 };
 
-function dateLabel(value?: string | null) {
-  if (!value) return 'Never';
-  return new Date(value).toLocaleDateString();
-}
-
 export default function CustomerSegmentsPage() {
+  const time = useStoreTime();
+  const dateLabel = (value?: string | null) => (value ? time.date(value) : 'Never');
   const [segment, setSegment] = useState<SegmentKey>('win_back');
   const [segments, setSegments] = useState<SegmentSummary[]>([]);
   const [customers, setCustomers] = useState<SegmentCustomer[]>([]);

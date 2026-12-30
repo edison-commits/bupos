@@ -5,11 +5,12 @@ import { issueStoreCreditAction } from "@/app/admin/store-credit-actions";
 import type { StoreCreditLedger } from "@/lib/admin/customer-ledgers";
 import { orThrow } from "@/lib/admin/or-throw";
 import type { Customer } from "@/lib/domain/types";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 // R68-H3: store-credit issuance is cash-equivalent minting. Server
 // (`issueStoreCreditAction`) requires step-up; prior UI form
 // didn't prompt → every issuance 400'd with "password required".
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const TYPE = { issuance: "Given by hand", redemption: "Used", adjustment: "Adjusted", refund: "Refund", void: "Sale voided" };
 
@@ -20,6 +21,7 @@ export function StoreCreditManager({
   customers: Customer[];
   ledger: StoreCreditLedger;
 }) {
+  const time = useStoreTime();
   const [showIssueForm, setShowIssueForm] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -138,7 +140,7 @@ export function StoreCreditManager({
                         <span className="font-medium">{TYPE[entry.type]}</span>
                         {entry.reason && <span className="text-zinc-500">: {entry.reason}</span>}
                         <span className="block text-xs text-zinc-500">
-                          {formatDateTime(entry.createdAt)}{entry.employeeName && `, ${entry.employeeName}`}
+                          {time.dateTime(entry.createdAt)}{entry.employeeName && `, ${entry.employeeName}`}
                         </span>
                       </div>
                       <span className={`whitespace-nowrap font-medium ${entry.amount >= 0 ? "text-emerald-700" : "text-red-700"}`}>

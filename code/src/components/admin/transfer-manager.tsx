@@ -10,6 +10,7 @@ import type { SummaryList, TransferSummary } from "@/lib/inventory/back-office-l
 // bucketKey:'transfer-create-stepup' (R68-H2 server fix); UI must
 // thread actorPassword through the FormData.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const STATUS_COLORS: Record<string, string> = {
   requested: "bg-blue-100 text-blue-800",
@@ -25,6 +26,7 @@ export function TransferManager({
   locations: Location[];
   employees: Employee[];
 }) {
+  const time = useStoreTime();
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -188,7 +190,7 @@ export function TransferManager({
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[tr.status]}`}>{tr.status.replace(/_/g, " ")}</span>
                     </div>
                     <p className="text-xs text-zinc-500">
-                      {reqBy?.displayName ?? "?"} · {new Date(tr.createdAt).toLocaleDateString()} · {tr.lineCount} items
+                      {reqBy?.displayName ?? "?"} · {time.date(tr.createdAt)} · {tr.lineCount} items
                     </p>
                   </div>
                 </button>

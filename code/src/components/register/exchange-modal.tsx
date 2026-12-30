@@ -4,6 +4,7 @@ import { registerFetch } from "@/lib/practice/practice-scope";
 import { useState, useMemo, useEffect } from "react";
 import type { TransactionEventPlaceholder, TransactionTenderPlaceholder, Location } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ExchangeItem {
   productVariantId: string;
@@ -83,6 +84,7 @@ export function ExchangeModal({
   onConfirm,
   onCancel,
 }: ExchangeModalProps) {
+  const time = useStoreTime();
   const [step, setStep] = useState<"search" | "items">("search");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTxn, setSelectedTxn] = useState<TxnSummary | null>(null);
@@ -277,7 +279,7 @@ export function ExchangeModal({
                       <div className="text-right">
                         <p className="text-xs text-zinc-500">{txn.itemCount} items</p>
                         <p className="text-xs capitalize text-zinc-400">{txn.tenderType}</p>
-                        <p className="text-xs text-zinc-400">{new Date(txn.timestamp).toLocaleString()}</p>
+                        <p className="text-xs text-zinc-400">{time.dateTime(txn.timestamp)}</p>
                       </div>
                     </div>
                   </button>

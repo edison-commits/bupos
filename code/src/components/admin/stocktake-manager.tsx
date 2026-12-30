@@ -13,6 +13,7 @@ import { saveFile } from "@/lib/utils/save-file";
 // compromised manager cookie could doctor counted_qty on every
 // high-value SKU before Accept applies adjustments in ABSOLUTE mode.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const STATUS_COLORS: Record<string, string> = {
   in_progress: "bg-blue-100 text-blue-800",
@@ -29,6 +30,7 @@ export function StocktakeManager({
   categories: Category[];
   employees: Employee[];
 }) {
+  const time = useStoreTime();
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -178,7 +180,7 @@ export function StocktakeManager({
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[st.status]}`}>{st.status.replace(/_/g, " ")}</span>
                     </div>
                     <p className="text-xs text-zinc-500">
-                      {emp?.displayName ?? "?"} · {new Date(st.createdAt).toLocaleDateString()} · {st.countedCount}/{st.lineCount} counted · {st.unitVariance} unit variance
+                      {emp?.displayName ?? "?"} · {time.date(st.createdAt)} · {st.countedCount}/{st.lineCount} counted · {st.unitVariance} unit variance
                     </p>
                   </div>
                 </button>

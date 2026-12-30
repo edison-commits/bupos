@@ -4,6 +4,7 @@ import { orgQuery, orgTx } from '@/lib/supabase-rest';
 import { randomUUID } from '@/lib/uuid';
 import { validateBody, specialOrderCreateSchema, specialOrderUpdateSchema } from '@/lib/validation/schemas';
 import { safeErr } from '@/lib/logging/safe-err';
+import { storeClockSql } from '@/lib/reports/day-range';
 
 export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
   const { orgId } = ctx;
@@ -179,7 +180,8 @@ export const PATCH = withAdminAuth("inventory.adjust", async (request, ctx) => {
           return NextResponse.json({ error: 'supplier_id is required to generate a draft PO' }, { status: 400 });
         }
         const supplier = await client.query(
-          `SELECT id FROM suppliers WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+          `SELECT id, to_char(${storeClockSql('now()', '$2')}, 'YYMMDD') AS today
+             FROM suppliers WHERE id = $1 AND organization_id = $2 LIMIT 1`,
           [supplierId, orgId],
         );
         if (supplier.rows.length === 0) {
@@ -187,7 +189,7 @@ export const PATCH = withAdminAuth("inventory.adjust", async (request, ctx) => {
           return NextResponse.json({ error: 'supplier_id does not exist in this organization' }, { status: 400 });
         }
 
-        const prefix = `SO-PO-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}`;
+        const prefix = `SO-PO-${supplier.rows[0].today}`;
         const countRows = await client.query(
           `SELECT COUNT(*)::int AS cnt FROM purchase_orders WHERE organization_id = $1 AND po_number LIKE $2`,
           [orgId, `${prefix}-%`],

@@ -9,6 +9,7 @@ import { formatCurrency } from "@/lib/format";
 // sensitive-field edit threw. Low-blast-radius fields (name) stay
 // cookie-only.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface Customer {
   id: string; first_name: string; last_name: string; email: string | null; phone: string | null;
@@ -18,6 +19,7 @@ interface Customer {
 }
 
 export function CustomerDatabase() {
+  const time = useStoreTime();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 50, total: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
@@ -203,7 +205,7 @@ export function CustomerDatabase() {
                   <td className="px-3 py-2.5 text-right font-medium text-zinc-900">{formatCurrency(Number(c.total_spend))}</td>
                   <td className="px-3 py-2.5 text-center text-zinc-600">{c.visit_count}</td>
                   <td className="px-3 py-2.5 text-right text-zinc-600">{formatCurrency(Number(c.store_credit_balance))}</td>
-                  <td className="px-3 py-2.5 text-center text-xs text-zinc-500">{new Date(c.created_at).toLocaleDateString()}</td>
+                  <td className="px-3 py-2.5 text-center text-xs text-zinc-500">{time.date(c.created_at)}</td>
                   <td className="px-3 py-2.5"><button onClick={() => openEdit(c)} className="touch-button px-2 py-1 rounded text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700">Edit</button></td>
                 </tr>
               ))}

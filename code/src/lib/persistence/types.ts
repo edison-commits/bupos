@@ -167,6 +167,8 @@ export interface CustomerDisplayBrandingData {
 export interface AdminSessionContext {
   session: SessionRecord;
   employee: Employee;
+  /** The company's time zone, for showing times. */
+  timeZone: string;
 }
 
 export interface RegisterSessionContext {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
 import { csvCell } from '@/lib/format/csv-sanitize';
 import { PaginationBar, type PaginationInfo } from '@/components/ui/pagination-bar';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface AdjustmentRow {
   id: string;
@@ -62,6 +63,7 @@ const REASON_OPTIONS = [
 ];
 
 export default function InventoryAdjustmentReviewPage() {
+  const time = useStoreTime();
   const [data, setData] = useState<AdjustmentResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export default function InventoryAdjustmentReviewPage() {
   const exportCsv = () => {
     const header = ['Date', 'Location', 'Employee', 'SKU', 'Product', 'Reason', 'Previous', 'Delta', 'Resulting', 'Flags'];
     const lines = rows.map((row) => [
-      formatDate(row.created_at),
+      time.dateTime(row.created_at),
       row.location_name,
       row.employee_name,
       row.sku ?? '',
@@ -137,7 +139,7 @@ export default function InventoryAdjustmentReviewPage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `inventory-adjustments-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `inventory-adjustments-${time.today()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -234,7 +236,7 @@ export default function InventoryAdjustmentReviewPage() {
                 <tr><td className="px-4 py-8 text-center text-slate-500" colSpan={9}>No inventory adjustments match these filters.</td></tr>
               ) : rows.map((row) => (
                 <tr key={row.id} className="border-t border-slate-100 hover:bg-slate-50">
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(row.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{time.dateTime(row.created_at)}</td>
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{row.sku || 'No SKU'}</div>
                     <div className="text-xs text-slate-500">{row.product_name}{row.variant_name ? ` · ${row.variant_name}` : ''}</div>
@@ -269,6 +271,7 @@ export default function InventoryAdjustmentReviewPage() {
 }
 
 function PatternPanel({ title, rows, kind }: { title: string; rows: PatternRow[]; kind: 'employee' | 'sku' }) {
+  const time = useStoreTime();
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -289,7 +292,7 @@ function PatternPanel({ title, rows, kind }: { title: string; rows: PatternRow[]
                   <p className="font-semibold text-slate-900">
                     {kind === 'employee' ? row.employee_name : `${row.sku || 'No SKU'} · ${row.product_name ?? 'Unknown product'}`}
                   </p>
-                  <p className="text-xs text-slate-500">Latest: {formatDate(row.latest_at)}</p>
+                  <p className="text-xs text-slate-500">Latest: {time.dateTime(row.latest_at)}</p>
                 </div>
                 <div className="text-right text-sm">
                   <p className="font-bold text-red-700">-{row.units_removed} units</p>
@@ -317,11 +320,4 @@ function Metric({ label, value, tone = 'neutral' }: { label: string; value: numb
       <p className="mt-2 text-3xl font-bold">{value}</p>
     </div>
   );
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(value));
 }

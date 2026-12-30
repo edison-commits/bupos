@@ -20,6 +20,7 @@ import type { RegisterCompany } from "@/lib/practice/practice-company";
 
 import { safeErr } from "@/lib/logging/safe-err";
 import { sanitizeNotice } from "@/lib/utils/sanitize-notice";
+import { StoreTimeZoneProvider } from "@/components/system/store-time-zone";
 export const metadata: Metadata = {
   title: "Register",
   alternates: { canonical: "/register" },
@@ -252,6 +253,7 @@ export default async function RegisterPage({
   const { runWithTimeZone } = await import("@/lib/format");
 
   return runWithTimeZone(orgTz, () => (
+    <StoreTimeZoneProvider timeZone={orgTz}>
     <RegisterShell
       sessionKey={session?.session.id}
       probeForce={params.probe_force === "1"}
@@ -362,5 +364,6 @@ export default async function RegisterPage({
         </div>
       )}
     </RegisterShell>
+    </StoreTimeZoneProvider>
   ));
 }

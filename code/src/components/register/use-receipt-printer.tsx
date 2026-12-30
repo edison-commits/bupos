@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 
-import { formatDateTime } from "@/lib/format";
 import { formatPaymentReceipt, formatPrintableReceipt } from "@/lib/receipt/escpos-receipt";
 import type { PaymentReceipt, PrintableReceipt } from "@/lib/receipt/printable-receipt";
 import {
@@ -22,6 +21,7 @@ import {
   type PrinterSettings,
 } from "@/lib/receipt/receipt-printer";
 import { PaymentPaper, ReceiptPaper } from "./receipt-paper";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 export interface PrinterNotice {
   tone: "ok" | "error";
@@ -41,6 +41,7 @@ const PRINT_WIDTH = { 80: "72mm", 58: "48mm" } as const;
 const PRINTING_CLASS = "rp-printing";
 
 export function useReceiptPrinter({ practice = false }: { practice?: boolean } = {}) {
+  const time = useStoreTime();
   const [settings, setSettings] = useState<PrinterSettings>(DEFAULT_PRINTER_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -139,7 +140,7 @@ export function useReceiptPrinter({ practice = false }: { practice?: boolean } =
       ) : (
         <div className="rp-paper">
           <strong>Cash drawer opened</strong>
-          <div>{formatDateTime(job.at)}</div>
+          <div>{time.dateTime(job.at)}</div>
           <div>{job.slip.cashierName}</div>
           <div>{job.slip.reason}</div>
         </div>

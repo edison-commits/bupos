@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect } from "react";
-import { formatDateTime } from "@/lib/utils/date";
 import Link from "next/link";
 import { authFetch } from '@/lib/api/client';
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 type ShiftStatus = "open" | "closed";
 
@@ -38,6 +38,7 @@ const STATUS_TABS = [
 ];
 
 export default function ShiftsPage() {
+  const time = useStoreTime();
   const [shifts, setShifts] = useState<ShiftSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,10 +199,10 @@ export default function ShiftsPage() {
                         {shift.locationName || "—"}
                       </td>
                       <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">
-                        {formatDateTime(shift.openedAt)}
+                        {time.dateTime(shift.openedAt)}
                       </td>
                       <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">
-                        {shift.closedAt ? formatDateTime(shift.closedAt) : "—"}
+                        {shift.closedAt ? time.dateTime(shift.closedAt) : "—"}
                       </td>
                       <td className="px-4 py-3">
                         <span

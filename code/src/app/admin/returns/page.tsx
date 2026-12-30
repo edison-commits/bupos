@@ -11,6 +11,7 @@ import { safeErr } from "@/lib/logging/safe-err";
 // Prior UI didn't thread actorPassword → every refund via the
 // admin returns page 400'd with "password required."
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface CartItem {
   product_id: string;
   product_name: string;
@@ -56,18 +57,8 @@ interface SearchResult {
   items: CartItem[];
 }
 
-function formatDateTime(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export default function ReturnsPage() {
+  const time = useStoreTime();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDateRange, setSearchDateRange] = useState('all');
   const [searching, setSearching] = useState(false);
@@ -357,7 +348,7 @@ export default function ReturnsPage() {
                     Transaction {searchResults.transaction.id.substring(0, 8)}
                   </h2>
                   <p className="text-sm text-gray-600 mt-1">
-                    {formatDateTime(searchResults.transaction.created_at)}
+                    {time.dateTime(searchResults.transaction.created_at)}
                   </p>
                 </div>
                 <button

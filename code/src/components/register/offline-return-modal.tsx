@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getCachedReceipts, type CachedReceipt } from "@/lib/offline/idb-store";
 import { enqueueReturnOp } from "@/lib/offline/offline-ops";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const RETURN_REASONS = [
   { value: "defective", label: "Defective / damaged" },
@@ -43,6 +44,7 @@ interface LineState {
 }
 
 export function OfflineReturnModal({ isManagerRole, onQueued, onCancel }: OfflineReturnModalProps) {
+  const time = useStoreTime();
   const [receipts, setReceipts] = useState<CachedReceipt[] | null>(null);
   const [selected, setSelected] = useState<CachedReceipt | null>(null);
   const [lines, setLines] = useState<LineState[]>([]);
@@ -159,7 +161,7 @@ export function OfflineReturnModal({ isManagerRole, onQueued, onCancel }: Offlin
                 >
                   <span>
                     <span className="font-semibold">#{r.transactionId.slice(-6)}</span>
-                    <span className="ml-2 text-xs text-gray-500">{new Date(r.soldAt).toLocaleString()}</span>
+                    <span className="ml-2 text-xs text-gray-500">{time.dateTime(r.soldAt)}</span>
                   </span>
                   <span className="font-bold">{formatCurrency(r.total)}</span>
                 </button>

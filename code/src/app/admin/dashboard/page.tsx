@@ -7,6 +7,8 @@ import { DASHBOARD_POLL_INTERVAL_MS } from '@/lib/config/timing';
 import { formatCurrency } from '@/lib/format';
 import { safeErr } from "@/lib/logging/safe-err";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { formatDay } from "@/lib/utils/store-time";
 // Field names mirror /api/dashboard's response exactly (pg numerics arrive
 // as strings — Number() at render). The previous shape drifted from the API
 // (hour/sales vs label/total, type vs tender_type, …) which rendered the
@@ -95,6 +97,7 @@ const pctChange = (cur: number, prev: number | undefined): number | null =>
 type RangeType = 'today' | 'week' | 'month';
 
 export default function DashboardPage() {
+  const time = useStoreTime();
   const [range, setRange] = useState<RangeType>('today');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,11 +133,6 @@ export default function DashboardPage() {
     const interval = setInterval(tick, DASHBOARD_POLL_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [fetchData]);
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-  };
 
   const rangeButtons: { label: string; value: RangeType }[] = [
     { label: 'Today', value: 'today' },
@@ -257,7 +255,7 @@ export default function DashboardPage() {
               <TransactionList
                 data={data.recentTransactions}
                 formatCurrency={formatCurrency}
-                formatTime={formatTime}
+                formatTime={time.time}
               />
             </div>
 
@@ -339,7 +337,7 @@ function DailyChart({ data }: { data: DailyPoint[] }) {
           </div>
           <p className="text-[10px] text-gray-600 text-center w-full truncate">
             {idx % labelEvery === 0
-              ? new Date(item.day + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+              ? formatDay(item.day, { month: 'short', day: 'numeric' })
               : ' '}
           </p>
         </div>

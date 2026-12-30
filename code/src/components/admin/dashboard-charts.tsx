@@ -3,17 +3,20 @@
 import { formatCurrency } from "@/lib/format";
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { StoreOverview } from "@/lib/persistence/types";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays, type StoreTime } from "@/lib/utils/store-time";
 
 interface DashboardChartsProps {
   store: StoreOverview;
 }
 
 export function DashboardCharts({ store }: DashboardChartsProps) {
+  const time = useStoreTime();
   // Prepare sales trend data (last 30 days)
-  const salesTrendData = prepareSalesTrendData(store);
+  const salesTrendData = prepareSalesTrendData(store, time);
   
   // Prepare hourly sales data
-  const hourlySalesData = prepareHourlySalesData(store);
+  const hourlySalesData = prepareHourlySalesData(store, time);
   
   // Prepare tender type data
   const tenderTypeData = prepareTenderTypeData(store);
@@ -120,9 +123,9 @@ export function DashboardCharts({ store }: DashboardChartsProps) {
 
 // Helper functions
 
-function prepareSalesTrendData(store: StoreOverview) {
-  const now = new Date();
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+function prepareSalesTrendData(store: StoreOverview, time: StoreTime) {
+  const today = time.today();
+  const thirtyDaysAgo = addDays(today, -30);
 
   const dailyTotals: Record<string, number> = {};
 
@@ -132,9 +135,8 @@ function prepareSalesTrendData(store: StoreOverview) {
       event.payload?.grand_total &&
       event.transactionId !== "txn_register_shift_placeholder"
     ) {
-      const createdDate = new Date(event.createdAt);
-      if (createdDate >= thirtyDaysAgo && createdDate <= now) {
-        const dateStr = createdDate.toISOString().split("T")[0];
+      const dateStr = time.day(event.createdAt);
+      if (dateStr >= thirtyDaysAgo && dateStr <= today) {
         const amount = Number(event.payload.grand_total);
         dailyTotals[dateStr] = (dailyTotals[dateStr] ?? 0) + amount;
       }
@@ -143,20 +145,17 @@ function prepareSalesTrendData(store: StoreOverview) {
 
   // Create array with all days, filling gaps with 0
   const result = [];
-  const current = new Date(thirtyDaysAgo);
-  while (current <= now) {
-    const dateStr = current.toISOString().split("T")[0];
+  for (let day = thirtyDaysAgo; day <= today; day = addDays(day, 1)) {
     result.push({
-      date: formatDate(current),
-      total: dailyTotals[dateStr] ?? 0,
+      date: day.slice(5).replace("-", "/"),
+      total: dailyTotals[day] ?? 0,
     });
-    current.setDate(current.getDate() + 1);
   }
 
   return result;
 }
 
-function prepareHourlySalesData(store: StoreOverview) {
+function prepareHourlySalesData(store: StoreOverview, time: StoreTime) {
   const hourlyTotals: Record<number, number> = {};
 
   store.transactionEventPlaceholders.forEach((event) => {
@@ -165,8 +164,7 @@ function prepareHourlySalesData(store: StoreOverview) {
       event.payload?.grand_total &&
       event.transactionId !== "txn_register_shift_placeholder"
     ) {
-      const createdDate = new Date(event.createdAt);
-      const hour = createdDate.getHours();
+      const hour = time.hour(event.createdAt);
       const amount = Number(event.payload.grand_total);
       hourlyTotals[hour] = (hourlyTotals[hour] ?? 0) + amount;
     }
@@ -246,12 +244,6 @@ function getTenderColor(tenderType: string, index: number): string {
   };
 
   return tenderMap[tenderType.toLowerCase()] || colors[index % colors.length];
-}
-
-function formatDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${month}/${day}`;
 }
 
 function formatHour(hour: number): string {

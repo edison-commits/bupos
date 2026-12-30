@@ -12,6 +12,7 @@ import { formatCurrency } from '@/lib/format';
 // actorPassword so every close threw with a generic "password
 // required" error.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface ShiftData {
   shift: {
     id: string;
@@ -35,6 +36,7 @@ interface ShiftData {
 }
 
 export default function ShiftClosePage() {
+  const time = useStoreTime();
   const router = useRouter();
   const [data, setData] = useState<ShiftData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -126,25 +128,6 @@ export default function ShiftClosePage() {
     }
   };
 
-  const _formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  const formatDateTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   if (closeSuccess) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-4">
@@ -205,7 +188,7 @@ export default function ShiftClosePage() {
                 <div className="text-right">
                   <p className="text-sm font-medium text-gray-600">Shift Start</p>
                   <p className="text-lg font-semibold text-gray-900">
-                    {formatDateTime(data.shift.openedAt)}
+                    {time.dateTime(data.shift.openedAt)}
                   </p>
                 </div>
               </div>

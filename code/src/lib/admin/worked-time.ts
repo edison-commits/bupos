@@ -1,5 +1,6 @@
 import type { EntityId, TimeClockEventType } from "@/lib/domain/types";
 import { FORGOTTEN_AFTER_HOURS } from "@/lib/register/time-clock";
+import { addDays, storeDay as localDate } from "@/lib/utils/store-time";
 
 /** Turning clock-ins, breaks and clock-outs into hours, and hours into pay. */
 
@@ -40,15 +41,7 @@ export interface WorkedShift {
   state: "working" | "on_break" | "finished" | "missing_clock_out";
 }
 
-export function localDate(at: string | number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
-}
-
-export function addDays(date: string, days: number): string {
-  const at = new Date(`${date}T00:00:00Z`);
-  at.setUTCDate(at.getUTCDate() + days);
-  return at.toISOString().slice(0, 10);
-}
+export { addDays, localDate };
 
 /** The Monday that starts the date's week. */
 export function weekStart(date: string): string {

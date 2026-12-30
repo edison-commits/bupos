@@ -6,6 +6,7 @@ import { validateBody, purchaseOrderCreateSchema, purchaseOrderUpdateSchema, pur
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { storeClockSql } from '@/lib/reports/day-range';
 /**
  * Purchase Orders API
  *
@@ -148,16 +149,13 @@ export const POST = withAdminAuth("inventory.adjust", async (request, ctx) => {
     // Get location short code from location name
     const { rows: locRows } = await orgQuery(
       orgId,
-      `SELECT name FROM locations WHERE id = $1 AND organization_id = $2`,
+      `SELECT name, to_char(${storeClockSql('now()', '$2')}, 'YYMMDD') AS today
+         FROM locations WHERE id = $1 AND organization_id = $2`,
       [locationId, orgId],
     );
     const locName = locRows[0]?.name || 'STR';
     const locCode = locName.slice(0, 3).toUpperCase(); // e.g. "Bellflower" → "BEL"
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const dateStr = `${yy}${mm}${dd}`;
+    const dateStr = locRows[0]?.today ?? '';
     // Create PO and lines in a transaction. Retry on po_number collision via
     // SAVEPOINT since two concurrent creates can observe the same COUNT.
     const pool = await getPool();

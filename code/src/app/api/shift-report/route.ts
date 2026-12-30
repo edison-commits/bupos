@@ -10,6 +10,7 @@ import { invalidateStoreCache } from "@/lib/persistence/postgres-read-store";
 
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { getOrgToday } from "@/lib/reports/day-range";
 /**
  * GET /api/shift-report  [DEPRECATED — not called from any UI component]
  *
@@ -40,7 +41,7 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
         return NextResponse.json({ error: "Location not assigned to this employee" }, { status: 403 });
       }
     }
-    const date = sp.get("date") || new Date().toISOString().slice(0, 10);
+    const date = sp.get("date") || (await getOrgToday(orgId));
     const shiftId = sp.get("shift");
 
     // ── Single shift report ──

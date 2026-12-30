@@ -7,6 +7,8 @@ import { authFetch } from '@/lib/api/client';
 import { formatCurrency } from '@/lib/format';
 import { csvCell } from '@/lib/format/csv-sanitize';
 import { safeErr } from "@/lib/logging/safe-err";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { formatDay } from '@/lib/utils/store-time';
 interface Supplier {
   id: string;
   name: string;
@@ -92,6 +94,7 @@ const statusTextColor = (status: string) => {
 };
 
 export default function PurchaseOrdersPage() {
+  const time = useStoreTime();
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<POWithLines | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -157,8 +160,20 @@ export default function PurchaseOrdersPage() {
     try {
       const res = await authFetch(`/api/purchase-orders?id=${poId}`);
       if (!res.ok) throw new Error('Failed to fetch PO details');
-      const data = await res.json();
-      setSelectedOrder(data);
+      const { order, lines } = (await res.json()) as {
+        order: Omit<POWithLines, 'lines'>;
+        lines: PurchaseOrderLine[];
+      };
+      // Only the list carries totals, so they are added up here.
+      const total = (of: (line: PurchaseOrderLine) => number) => lines.reduce((sum, line) => sum + of(line), 0);
+      setSelectedOrder({
+        ...order,
+        lines,
+        line_count: lines.length,
+        total_units_ordered: total((line) => line.quantity_ordered),
+        total_units_received: total((line) => line.quantity_received),
+        total_cost: total((line) => line.quantity_ordered * line.unit_cost),
+      });
     } catch (err) {
       console.error('Failed to fetch PO details:', safeErr(err));
     }
@@ -275,8 +290,9 @@ export default function PurchaseOrdersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           supplier_id: createForm.supplier_id,
-          notes: createForm.notes || null,
-          expected_at: createForm.expected_at || null,
+          notes: createForm.notes || undefined,
+          // The API takes a moment, and formatDay() reads the day back from midnight UTC.
+          expected_at: createForm.expected_at ? `${createForm.expected_at}T00:00:00Z` : undefined,
           lines: createForm.lines.map((l) => ({
             product_variant_id: l.product_variant_id,
             quantity: l.quantity_ordered,
@@ -340,7 +356,7 @@ export default function PurchaseOrdersPage() {
     const rows = selectedOrder.lines.map((line) => [
       selectedOrder.po_number,
       selectedOrder.supplier_name,
-      selectedOrder.expected_at ? new Date(selectedOrder.expected_at).toLocaleDateString() : '',
+      selectedOrder.expected_at ? formatDay(selectedOrder.expected_at) : '',
       line.sku,
       line.product_name,
       line.variant_name,
@@ -596,7 +612,7 @@ export default function PurchaseOrdersPage() {
                     Created
                   </p>
                   <p style={{ color: 'var(--text-primary)' }}>
-                    {new Date(selectedOrder.created_at).toLocaleDateString()}
+                    {time.date(selectedOrder.created_at)}
                   </p>
                   {selectedOrder.expected_at && (
                     <>
@@ -604,7 +620,7 @@ export default function PurchaseOrdersPage() {
                         Expected Delivery
                       </p>
                       <p style={{ color: 'var(--text-primary)' }}>
-                        {new Date(selectedOrder.expected_at).toLocaleDateString()}
+                        {formatDay(selectedOrder.expected_at)}
                       </p>
                     </>
                   )}
@@ -614,7 +630,7 @@ export default function PurchaseOrdersPage() {
                         Ordered
                       </p>
                       <p style={{ color: 'var(--text-primary)' }}>
-                        {new Date(selectedOrder.ordered_at).toLocaleDateString()}
+                        {time.date(selectedOrder.ordered_at)}
                       </p>
                     </>
                   )}

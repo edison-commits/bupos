@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { NumpadInput } from "./numpad-input";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface EODWizardProps {
   expectedCash: number;
@@ -53,6 +54,7 @@ export function EODWizard({
   dailyReportUrl,
   processing = false,
 }: EODWizardProps) {
+  const time = useStoreTime();
   const [currentStep, setCurrentStep] = useState<Step>(1);
   const [declaredCash, setDeclaredCash] = useState<number>(0);
   const [closingNote, setClosingNote] = useState<string>("");
@@ -112,15 +114,6 @@ export function EODWizard({
     }
   };
 
-  const formatDateTime = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleString();
-    } catch {
-      return isoString;
-    }
-  };
-
   return (
     <div role="dialog" aria-modal="true" aria-label="End of day" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
@@ -154,7 +147,7 @@ export function EODWizard({
                 </div>
                 <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-4">
                   <p className="text-sm text-zinc-500">Shift opened</p>
-                  <p className="mt-2 text-xl font-semibold">{formatDateTime(shiftOpenedAt)}</p>
+                  <p className="mt-2 text-xl font-semibold">{time.dateTime(shiftOpenedAt)}</p>
                 </div>
                 <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-4">
                   <p className="text-sm text-zinc-500">Transactions</p>

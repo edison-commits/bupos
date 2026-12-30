@@ -6,6 +6,7 @@ import { NumpadInput } from "./numpad-input";
 import { REGISTER_PAYMENT_LABELS, type RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { formatCurrency } from "@/lib/format";
 import { OfflineSurfaceGate } from "./offline-surface-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface DenominationRow {
   label: string;
@@ -66,6 +67,7 @@ function ShiftCloseBody({
   processing = false,
   allowBlindClose = true,
 }: ShiftCloseModalProps) {
+  const time = useStoreTime();
   const [mode, setMode] = useState<"summary" | "count" | "confirm">("summary");
   const [denominations, setDenominations] = useState<DenominationRow[]>(
     DENOMINATIONS.map((d) => ({ ...d, count: 0 })),
@@ -115,7 +117,7 @@ function ShiftCloseBody({
         <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
           <div className="border-b border-zinc-100 px-6 py-5">
             <h2 className="text-xl font-bold">Close shift</h2>
-            <p className="mt-1 text-sm text-zinc-500">{cashierName} · opened {new Date(shiftOpenedAt).toLocaleTimeString()} · {shiftDuration}</p>
+            <p className="mt-1 text-sm text-zinc-500">{cashierName} · opened {time.time(shiftOpenedAt)} · {shiftDuration}</p>
           </div>
 
           <div className="max-h-[60vh] overflow-y-auto px-6 py-5">

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { collectLayawayAction, listLayawaysAction, payLayawayAction } from "@/app/register/layaway-action";
 import type { CartTotals } from "@/lib/cart/types";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
 import type { StockShortage } from "@/lib/inventory/stock-shortages";
 import { LAYAWAY_CHECK_ITEMS, layawayMinimumDeposit } from "@/lib/register/layaway-rules";
@@ -23,9 +23,9 @@ import {
 } from "./panel-fields";
 import { PaymentSlip, PickupReceipt, paymentReceipt, type SlipSetup } from "./payment-slip";
 import { WorkPanel } from "./work-panel";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const DROPPED = "The connection dropped. Try again: the payment is only taken once.";
-const day = (iso: string) => formatDate(iso, { month: "short", day: "numeric", year: "numeric" });
 
 const DUE_IN = [30, 60, 90];
 function daysFromNow(days: number): string {
@@ -58,6 +58,7 @@ export function LayawayStartPanel({ totals, customerName, items, shortages, slip
   onDone: () => void;
   onBack: () => void;
 }) {
+  const time = useStoreTime();
   const minimum = layawayMinimumDeposit(totals.grandTotal);
   const [depositText, setDepositText] = useState(minimum.toFixed(2));
   const [dueIn, setDueIn] = useState(DUE_IN[0]);
@@ -82,7 +83,7 @@ export function LayawayStartPanel({ totals, customerName, items, shortages, slip
         <div className="sp-card" role="status">
           <span className="sp-card__title">Set the items aside for {saved.customer}.</span>
           <Figures rows={[["Paid today", saved.paid], ["Still owed", saved.owed], ...(saved.change > 0 ? [["Give in change", saved.change] as const] : [])]} />
-          <span>Due by {day(saved.due)}. Find it again under Layaways.</span>
+          <span>Due by {time.date(saved.due)}. Find it again under Layaways.</span>
         </div>
         <PaymentSlip setup={slip} receipt={saved.receipt} cash={saved.cash} />
         <div className="sp-actions">
@@ -115,7 +116,7 @@ export function LayawayStartPanel({ totals, customerName, items, shortages, slip
       receipt: paymentReceipt(slip, {
         title: "LAYAWAY",
         customerName,
-        details: [...items, `Pay the rest by ${day(due)}.`],
+        details: [...items, `Pay the rest by ${time.date(due)}.`],
         rows: [
           { label: "Total", amount: totals.grandTotal },
           { label: money.tenderType === "cash" ? "Paid today, cash" : "Paid today, card", amount: deposit },
@@ -153,7 +154,7 @@ export function LayawayStartPanel({ totals, customerName, items, shortages, slip
                 </button>
               ))}
             </div>
-            <span className="sp-hint">Due by {day(daysFromNow(dueIn))}.</span>
+            <span className="sp-hint">Due by {time.date(daysFromNow(dueIn))}.</span>
           </div>
           <TextField label="Note (optional)" value={notes} onChange={setNotes} maxLength={500} data-testid="layaway-note" />
           {(countIsShort || itemsInHand) && (
@@ -194,6 +195,7 @@ function Figures({ rows }: { rows: (readonly [string, number])[] }) {
 // ── Open layaways ───────────────────────────────────────────────────────────
 
 export function LayawaysPanel({ slip, isOnline, onBack }: { slip: SlipSetup; isOnline: boolean; onBack: () => void }) {
+  const time = useStoreTime();
   const [layaways, setLayaways] = useState<LayawaySummary[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -273,7 +275,7 @@ export function LayawaysPanel({ slip, isOnline, onBack }: { slip: SlipSetup; isO
                 {l.customerPhone && <span>{l.customerPhone}</span>}
                 <span>{l.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span>
                 <span className="sp-soft">
-                  Started {day(l.createdAt)}{l.dueDate ? `, due ${day(l.dueDate)}` : ""}{l.notes ? `. ${l.notes}` : ""}
+                  Started {time.date(l.createdAt)}{l.dueDate ? `, due ${time.date(l.dueDate)}` : ""}{l.notes ? `. ${l.notes}` : ""}
                 </span>
               </div>
               <Figures rows={[["Total", l.grandTotal], ["Paid", l.paid], ["Still owed", l.balanceDue]]} />

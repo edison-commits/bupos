@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { orgQuery } from "@/lib/supabase-rest";
 import { withAuth } from "@/lib/api/with-auth";
+import { filterRange } from "@/lib/reports/day-range";
 
 /**
  * GET /api/audit
@@ -83,11 +84,9 @@ export const GET = withAuth("audit.view", async (req, ctx) => {
   values.push(orgId);
   const orgIdParam = `$${idx}`;
 
-  const from = sp.get("from");
-  if (from) addCond("x.created_at >= $N", from);
-
-  const to = sp.get("to");
-  if (to) addCond("x.created_at <= $N", to);
+  const { start, end } = await filterRange(orgId, sp.get("from"), sp.get("to"));
+  if (start) addCond("x.created_at >= $N", start);
+  if (end) addCond("x.created_at < $N", end);
 
   const employeeId = sp.get("employee_id");
   if (employeeId) {

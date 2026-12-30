@@ -23,6 +23,7 @@ import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refu
 import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { safeErr } from "@/lib/logging/safe-err";
+import { storeClockSql } from '@/lib/reports/day-range';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type TxClient = { query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }> };
@@ -396,12 +397,11 @@ export async function commitReturn(
     // quoted SQL too, and a belt+suspenders filter is cheaper than a
     // suppression comment.
     const locResult = await client.query(
-      'SELECT name FROM locations WHERE id = $1 AND organization_id = $2',
+      `SELECT name, to_char(${storeClockSql('now()', '$2')}, 'YYMMDD') AS today FROM locations WHERE id = $1 AND organization_id = $2`,
       [locationId, orgId]
     );
     const locCode = (locResult.rows[0]?.name || 'STR').slice(0, 3).toUpperCase();
-    const now = new Date();
-    const dateStr = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const dateStr = locResult.rows[0]?.today ?? '';
 
     const countResult = await client.query(
       `SELECT COUNT(*)::int as cnt FROM returns WHERE organization_id = $1 AND return_number LIKE $2`,

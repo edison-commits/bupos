@@ -10,6 +10,8 @@ import { formatCurrency } from "@/lib/format";
 // `"${val}"` quoting didn't defend against formula injection.
 import { csvCell } from "@/lib/format/csv-sanitize";
 import { InventoryForecast } from "@/components/admin/inventory-forecast";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { sundayOf } from "@/lib/utils/store-time";
 
 type DateRange = "today" | "week" | "month" | "custom";
 type ReportType = "summary" | "category" | "employee" | "hourly" | "tender" | "products" | "shifts" | "salesByStore" | "inventoryForecast";
@@ -136,6 +138,7 @@ interface ReportData {
 }
 
 export default function ReportsPage() {
+  const time = useStoreTime();
   const [dateRange, setDateRange] = useState<DateRange>("today");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -156,26 +159,11 @@ export default function ReportsPage() {
   });
 
   const getDateRange = () => {
-    const now = new Date();
-    let from: Date, to: Date = now;
-
-    if (dateRange === "today") {
-      from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    } else if (dateRange === "week") {
-      const dayOfWeek = now.getDay();
-      from = new Date(now);
-      from.setDate(now.getDate() - dayOfWeek);
-    } else if (dateRange === "month") {
-      from = new Date(now.getFullYear(), now.getMonth(), 1);
-    } else {
-      from = customFrom ? new Date(customFrom) : now;
-      to = customTo ? new Date(customTo) : now;
-    }
-
-    return {
-      from: from.toISOString().split("T")[0],
-      to: to.toISOString().split("T")[0],
-    };
+    const today = time.today();
+    if (dateRange === "today") return { from: today, to: today };
+    if (dateRange === "week") return { from: sundayOf(today), to: today };
+    if (dateRange === "month") return { from: `${today.slice(0, 7)}-01`, to: today };
+    return { from: customFrom || today, to: customTo || today };
   };
 
   const fetchReport = async (type: ReportType) => {

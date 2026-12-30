@@ -2,6 +2,7 @@ import type { StockoutRisk } from "@/lib/inventory/forecast";
 import { getInventoryForecast, type InventoryForecastRow } from "@/lib/inventory/forecast-report";
 import { getPool } from "@/lib/supabase-rest";
 import { randomUUID } from "@/lib/uuid";
+import { getOrgToday } from "@/lib/reports/day-range";
 
 export interface ForecastPurchaseOrderLineDraft {
   productVariantId: string;
@@ -118,12 +119,9 @@ export function groupForecastRowsForPurchaseOrders(rows: InventoryForecastRow[])
   };
 }
 
-function poPrefix(locationName: string, now: Date): string {
+function poPrefix(locationName: string, today: string): string {
   const locCode = (locationName || "STR").slice(0, 3).toUpperCase();
-  const yy = String(now.getFullYear()).slice(-2);
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  return `${locCode}-PO-${yy}${mm}${dd}`;
+  return `${locCode}-PO-${today.slice(2).replace(/-/g, "")}`;
 }
 
 export async function createPurchaseOrdersFromForecast(
@@ -136,6 +134,7 @@ export async function createPurchaseOrdersFromForecast(
   const grouped = groupForecastRowsForPurchaseOrders(selectedRows);
   if (grouped.drafts.length === 0) return { orders: [], skipped: grouped.skipped };
 
+  const today = await getOrgToday(params.orgId);
   const pool = await getPool();
   const client = await pool.connect();
   const created: CreatedForecastPurchaseOrder[] = [];
@@ -143,12 +142,11 @@ export async function createPurchaseOrdersFromForecast(
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.current_org_id', $1, true)", [params.orgId]);
-    const now = new Date();
 
     for (const draft of grouped.drafts) {
       let poResult: { rows: Array<Record<string, unknown>> } = { rows: [] };
       let poNumber = "";
-      const prefix = poPrefix(draft.locationName, now);
+      const prefix = poPrefix(draft.locationName, today);
 
       for (let attempt = 0; attempt < 5; attempt++) {
         const { rows: countRows } = await client.query(

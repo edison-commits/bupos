@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
 import { csvCell } from '@/lib/format/csv-sanitize';
 import { PaginationBar, type PaginationInfo } from '@/components/ui/pagination-bar';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface LedgerMovement {
   id: string;
@@ -29,6 +30,7 @@ interface LedgerResponse {
 const REASONS = ['', 'manual_adjustment', 'opening_stock', 'received', 'stocktake_adjustment', 'transfer_in', 'transfer_out', 'online_sale', 'online_refund'];
 
 export default function InventoryLedgerPage() {
+  const time = useStoreTime();
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,13 +68,13 @@ export default function InventoryLedgerPage() {
   const movements = data?.movements ?? [];
   const exportCsv = () => {
     const header = ['Date', 'SKU', 'Product', 'Location', 'Employee', 'Reason', 'Previous', 'Delta', 'Resulting'];
-    const csv = [header, ...movements.map((m) => [formatDate(m.created_at), m.sku ?? '', `${m.product_name} ${m.variant_name ?? ''}`.trim(), m.location_name, m.employee_name, m.reason, String(m.previous_on_hand), String(m.delta), String(m.resulting_on_hand)])]
+    const csv = [header, ...movements.map((m) => [time.dateTime(m.created_at), m.sku ?? '', `${m.product_name} ${m.variant_name ?? ''}`.trim(), m.location_name, m.employee_name, m.reason, String(m.previous_on_hand), String(m.delta), String(m.resulting_on_hand)])]
       .map((row) => row.map(csvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `inventory-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `inventory-ledger-${time.today()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -113,7 +115,7 @@ export default function InventoryLedgerPage() {
             <thead className="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-600"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">SKU / Product</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Employee</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Previous</th><th className="px-4 py-3 text-right">Delta</th><th className="px-4 py-3 text-right">Resulting</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Loading ledger…</td></tr> : movements.length === 0 ? <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">No ledger movements match these filters.</td></tr> : movements.map((m) => (
-                <tr key={m.id} className="border-t border-slate-100 hover:bg-slate-50"><td className="px-4 py-3 text-slate-600">{formatDate(m.created_at)}</td><td className="px-4 py-3"><div className="font-semibold text-slate-900">{m.sku || 'No SKU'}</div><div className="text-xs text-slate-500">{m.product_name}{m.variant_name ? ` · ${m.variant_name}` : ''}</div></td><td className="px-4 py-3 text-slate-700">{m.location_name}</td><td className="px-4 py-3 text-slate-700">{m.employee_name}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{m.reason}</span></td><td className="px-4 py-3 text-right text-slate-700">{m.previous_on_hand}</td><td className={`px-4 py-3 text-right font-bold ${m.delta < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td className="px-4 py-3 text-right text-slate-700">{m.resulting_on_hand}</td></tr>
+                <tr key={m.id} className="border-t border-slate-100 hover:bg-slate-50"><td className="px-4 py-3 text-slate-600">{time.dateTime(m.created_at)}</td><td className="px-4 py-3"><div className="font-semibold text-slate-900">{m.sku || 'No SKU'}</div><div className="text-xs text-slate-500">{m.product_name}{m.variant_name ? ` · ${m.variant_name}` : ''}</div></td><td className="px-4 py-3 text-slate-700">{m.location_name}</td><td className="px-4 py-3 text-slate-700">{m.employee_name}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{m.reason}</span></td><td className="px-4 py-3 text-right text-slate-700">{m.previous_on_hand}</td><td className={`px-4 py-3 text-right font-bold ${m.delta < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td className="px-4 py-3 text-right text-slate-700">{m.resulting_on_hand}</td></tr>
               ))}
             </tbody>
           </table>
@@ -122,8 +124,4 @@ export default function InventoryLedgerPage() {
       </div>
     </div>
   );
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
 }

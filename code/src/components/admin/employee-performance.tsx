@@ -10,6 +10,8 @@ import { TrendingUp, TrendingDown, BarChart3, Users } from 'lucide-react';import
   TransactionExceptionPlaceholder,
 } from '@/lib/domain/types';
 import { hours, type WorkedShift } from '@/lib/admin/worked-time';
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { sundayOf } from '@/lib/utils/store-time';
 
 interface EmployeePerformanceProps {
   employees: Employee[];
@@ -49,6 +51,7 @@ export function EmployeePerformance({
   workedShifts,
   exceptions,
 }: EmployeePerformanceProps) {
+  const time = useStoreTime();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [dateRange, setDateRange] = useState<DateRange>('month');
   const [customStartDate, setCustomStartDate] = useState<string>('');
@@ -56,36 +59,23 @@ export function EmployeePerformance({
   const [sortMetric, setSortMetric] = useState<SortMetric>('sales');
   const [comparisonEmployees, setComparisonEmployees] = useState<ComparisonEmployee[]>([]);
 
-  // Helper: Get date range
-  const getDateRange = (): [Date, Date] => {
-    const today = new Date();
-    let start = new Date();
-
+  // The first and last day, both included.
+  const getDateRange = (): [string, string] => {
+    const today = time.today();
     switch (dateRange) {
       case 'today':
-        start.setHours(0, 0, 0, 0);
-        break;
+        return [today, today];
       case 'week':
-        start.setDate(today.getDate() - today.getDay());
-        start.setHours(0, 0, 0, 0);
-        break;
+        return [sundayOf(today), today];
       case 'month':
-        start.setDate(1);
-        start.setHours(0, 0, 0, 0);
-        break;
+        return [`${today.slice(0, 7)}-01`, today];
       case 'custom':
-        start = customStartDate ? new Date(customStartDate) : new Date(0);
-        break;
+        return [customStartDate, customEndDate || today];
     }
-
-    const end = dateRange === 'custom' && customEndDate ? new Date(customEndDate) : today;
-    end.setHours(23, 59, 59, 999);
-
-    return [start, end];
   };
 
   // Helper: Calculate metrics for a specific employee
-  const calculateMetrics = useCallback((employeeId: string, startDate: Date, endDate: Date): PerformanceMetrics => {
+  const calculateMetrics = useCallback((employeeId: string, startDate: string, endDate: string): PerformanceMetrics => {
     const employee = employees.find((e) => e.id === employeeId);
     if (!employee) {
       return {
@@ -106,8 +96,8 @@ export function EmployeePerformance({
     const employeeTransactions = transactions.filter(
       (t) =>
         t.actorEmployeeId === employeeId &&
-        new Date(t.createdAt) >= startDate &&
-        new Date(t.createdAt) <= endDate,
+        time.day(t.createdAt) >= startDate &&
+        time.day(t.createdAt) <= endDate,
     );
 
     const transactionIds = new Set(employeeTransactions.map((t) => t.transactionId));
@@ -125,20 +115,20 @@ export function EmployeePerformance({
     const employeeExceptions = exceptions.filter(
       (e) =>
         transactionIds.has(e.transactionId) &&
-        (!e.resolvedAt || new Date(e.resolvedAt) >= startDate),
+        (!e.resolvedAt || time.day(e.resolvedAt) >= startDate),
     ).length;
 
     // Cash variance from shifts
     const employeeShifts = shifts.filter(
       (s) =>
         s.employeeId === employeeId &&
-        new Date(s.openedAt) >= startDate &&
-        new Date(s.openedAt) <= endDate,
+        time.day(s.openedAt) >= startDate &&
+        time.day(s.openedAt) <= endDate,
     );
     const cashVariance = employeeShifts.reduce((sum, s) => sum + (s.closingVariance || 0), 0);
 
     const hoursWorked = workedShifts
-      .filter((s) => s.employeeId === employeeId && new Date(s.clockIn) >= startDate && new Date(s.clockIn) <= endDate)
+      .filter((s) => s.employeeId === employeeId && s.date >= startDate && s.date <= endDate)
       .reduce((sum, s) => sum + hours(s.workedMs), 0);
 
     const uniqueTransactions = new Set(employeeTransactions.map((t) => t.transactionId)).size;
@@ -157,7 +147,7 @@ export function EmployeePerformance({
       cashVariance,
       hoursWorked,
     };
-  }, [employees, transactions, tenders, shifts, workedShifts, exceptions]);
+  }, [employees, transactions, tenders, shifts, workedShifts, exceptions, time]);
 
   const [startDate, endDate] = getDateRange();
 

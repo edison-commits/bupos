@@ -13,6 +13,7 @@ import { formatCurrency } from '@/lib/format';
 // prompt. Prior UI didn't thread actorPassword so every positive
 // adjustment threw.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface LoyaltyOverview {
   total_customers_enrolled: number;
   active_loyalty_customers: number;
@@ -71,6 +72,7 @@ interface RecentTransaction {
 type ModalMode = 'adjust' | 'search' | null;
 
 export default function LoyaltyDashboard() {
+  const time = useStoreTime();
   const [overview, setOverview] = useState<LoyaltyOverview | null>(null);
   const [topCustomers, setTopCustomers] = useState<TopCustomer[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
@@ -249,10 +251,6 @@ export default function LoyaltyDashboard() {
     } finally {
       setDetailLoading(false);
     }
-  };
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString();
   };
 
   if (loading) {
@@ -444,7 +442,7 @@ export default function LoyaltyDashboard() {
                           </td>
                           <td className="px-6 py-4 text-right text-slate-600">{activity.transaction_count_30d}</td>
                           <td className="px-6 py-4 text-slate-600">
-                            {activity.last_transaction_date ? formatDate(activity.last_transaction_date) : '-'}
+                            {activity.last_transaction_date ? time.date(activity.last_transaction_date) : '-'}
                           </td>
                         </tr>
                       ))}
@@ -647,7 +645,7 @@ export default function LoyaltyDashboard() {
                             className="flex justify-between items-center p-2 bg-slate-50 rounded text-xs"
                           >
                             <div>
-                              <p className="text-slate-900 font-medium">{formatDate(tx.created_at)}</p>
+                              <p className="text-slate-900 font-medium">{time.date(tx.created_at)}</p>
                               <p className="text-slate-600">{tx.status}</p>
                             </div>
                             <p className="font-semibold text-slate-900">{formatCurrency(tx.total_due)}</p>

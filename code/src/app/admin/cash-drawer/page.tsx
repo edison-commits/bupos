@@ -13,6 +13,7 @@ import { formatCurrency } from '@/lib/format';
 // prompt on every pay_out and let the server validate — for
 // non-managers the actorPassword is simply ignored.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface Shift {
   id: string;
@@ -35,6 +36,7 @@ interface PayInOut {
 }
 
 export default function CashDrawerPage() {
+  const time = useStoreTime();
   const router = useRouter();
   const [currentShift, setCurrentShift] = useState<Shift | null>(null);
   const [shiftHistory, setShiftHistory] = useState<Shift[]>([]);
@@ -218,17 +220,6 @@ export default function CashDrawerPage() {
   // directly — it bypassed the shared `@/lib/format` helper and drifted
   // as it evolved. Import from there instead (line 9 above).
 
-  const formatDateTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   const getVarianceColor = (variance: number) => {
     if (variance === 0) return 'text-green-600';
     if (variance > 0) return 'text-amber-600';
@@ -279,7 +270,7 @@ export default function CashDrawerPage() {
                   <div className="text-right">
                     <p className="text-sm font-medium text-gray-600">Started</p>
                     <p className="text-lg font-semibold text-gray-900">
-                      {formatDateTime(currentShift.openedAt)}
+                      {time.dateTime(currentShift.openedAt)}
                     </p>
                   </div>
                 </div>
@@ -666,10 +657,10 @@ export default function CashDrawerPage() {
                             {shift.employeeName || 'Unknown'}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600">
-                            {formatDateTime(shift.openedAt)}
+                            {time.dateTime(shift.openedAt)}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-600">
-                            {shift.closedAt ? formatDateTime(shift.closedAt) : '-'}
+                            {shift.closedAt ? time.dateTime(shift.closedAt) : '-'}
                           </td>
                           <td className="px-6 py-4 text-sm font-medium text-right text-gray-900">
                             {formatCurrency(shift.openingFloat)}

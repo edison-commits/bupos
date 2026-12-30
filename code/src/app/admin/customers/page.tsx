@@ -10,6 +10,7 @@ import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { safeErr } from "@/lib/logging/safe-err";
 import { usePasswordGate } from "@/components/shared/password-gate";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface Customer {
   id: string;
   first_name: string;
@@ -53,6 +54,7 @@ interface PaginationState {
 type ModalMode = 'create' | 'edit' | 'detail' | null;
 
 export default function CustomerManagement() {
+  const time = useStoreTime();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -370,10 +372,6 @@ export default function CustomerManagement() {
     } finally {
       setSavingPreferences(false);
     }
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   return (
@@ -782,7 +780,7 @@ export default function CustomerManagement() {
                       {transactions.slice(0, 5).map((txn) => (
                         <div key={txn.id} className="flex justify-between items-center text-sm p-2 rounded bg-gray-50">
                           <div>
-                            <p className="text-gray-900 font-medium">{formatDate(txn.created_at)}</p>
+                            <p className="text-gray-900 font-medium">{time.date(txn.created_at)}</p>
                           </div>
                           <p className="text-gray-900 font-semibold">{formatCurrency(txn.total_paid)}</p>
                         </div>

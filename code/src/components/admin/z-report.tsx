@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ZReportProps {
   store: StoreOverview;
@@ -11,11 +12,12 @@ interface ZReportProps {
 }
 
 export function ZReport({ store, locationId }: ZReportProps) {
+  const time = useStoreTime();
   const printRef = useRef<HTMLDivElement>(null);
 
   const report = useMemo(() => {
     const location = store.locations.find((l) => l.id === locationId);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = time.today();
 
     // Filter today's transaction events (sales + returns)
     const todayTxns = (store.transactionEventPlaceholders ?? []).filter((e) => {
@@ -23,7 +25,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
       if (!e.payload?.grand_total) return false;
       if (e.transactionId === "txn_register_shift_placeholder" || e.transactionId === "txn_inventory_placeholder") return false;
       if (e.payload?.location_id && e.payload.location_id !== locationId) return false;
-      return e.createdAt?.startsWith(today);
+      return time.day(e.createdAt) === today;
     });
 
     const sales = todayTxns.filter((e) => e.payload?.is_return !== "true");
@@ -48,7 +50,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
     }
 
     // Cash accountability
-    const todayShifts = (store.shifts ?? []).filter((s) => s.openedAt?.startsWith(today));
+    const todayShifts = (store.shifts ?? []).filter((s) => time.day(s.openedAt) === today);
     const closedShifts = todayShifts.filter((s) => s.status === "closed");
     const openShifts = todayShifts.filter((s) => s.status === "open");
     const totalOpeningFloat = todayShifts.reduce((s, sh) => s + sh.openingFloat, 0);
@@ -63,7 +65,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
 
     // Voids today
     const todayVoids = (store.transactionEventPlaceholders ?? []).filter((e) =>
-      (e.eventKind === "cart_voided" as string) && e.createdAt?.startsWith(today),
+      (e.eventKind === "cart_voided" as string) && time.day(e.createdAt) === today,
     );
 
     // Exceptions today
@@ -94,19 +96,19 @@ export function ZReport({ store, locationId }: ZReportProps) {
     }
 
     // Gift card activity today
-    const todayGcTxns = (store.giftCardTransactions ?? []).filter((t) => t.createdAt?.startsWith(today));
+    const todayGcTxns = (store.giftCardTransactions ?? []).filter((t) => time.day(t.createdAt) === today);
     const gcRedemptions = todayGcTxns.filter((t) => t.transactionType === "redemption");
     const gcActivations = todayGcTxns.filter((t) => t.transactionType === "activation");
     const gcRedeemTotal = gcRedemptions.reduce((s, t) => s + Math.abs(t.amount), 0);
     const gcActivateTotal = gcActivations.reduce((s, t) => s + t.amount, 0);
 
     // Store credit activity today
-    const todayScEntries = (store.storeCreditLedger ?? []).filter((e) => e.createdAt?.startsWith(today));
+    const todayScEntries = (store.storeCreditLedger ?? []).filter((e) => time.day(e.createdAt) === today);
     const scIssued = todayScEntries.filter((e) => e.transactionType === "issuance").reduce((s, e) => s + e.amount, 0);
     const scRedeemed = todayScEntries.filter((e) => e.transactionType === "redemption").reduce((s, e) => s + Math.abs(e.amount), 0);
 
     // Behavior flags generated today
-    const todayFlags = (store.behaviorFlags ?? []).filter((f) => f.createdAt?.startsWith(today));
+    const todayFlags = (store.behaviorFlags ?? []).filter((f) => time.day(f.createdAt) === today);
 
     return {
       location,
@@ -135,7 +137,7 @@ export function ZReport({ store, locationId }: ZReportProps) {
       scRedeemed,
       todayFlags,
     };
-  }, [store, locationId]);
+  }, [store, locationId, time]);
 
   const handlePrint = () => {
     window.print();

@@ -22,6 +22,7 @@ import { runImport, type ImportOutcome, type ImportResponse, type ProductImportR
 // Prior UI didn't thread actorPassword so every price/cost edit
 // threw.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface ProductVariant {
   id: string;
   sku: string;
@@ -93,6 +94,7 @@ interface ModalState {
 }
 
 export default function ProductsPage() {
+  const time = useStoreTime();
   const [data, setData] = useState<ProductsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -470,7 +472,7 @@ export default function ProductsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `products-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `products-${time.today()}.csv`;
     a.click();
     // FE-AUDIT4-LOW2: revoke the blob URL after the download fires.
     // Prior shape leaked the URL (and the underlying Blob memory)

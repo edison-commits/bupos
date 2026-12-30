@@ -4,6 +4,7 @@ import { authFetch } from "@/lib/api/client";
 import { csvCell } from "@/lib/format/csv-sanitize";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { saveFile } from "@/lib/utils/save-file";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface DataExportProps {
   store: StoreOverview;
@@ -24,6 +25,7 @@ function downloadCSV(filename: string, headers: string[], rows: string[][]) {
 }
 
 export function DataExport({ store }: DataExportProps) {
+  const time = useStoreTime();
   const handleExportTransactions = () => {
     const headers = [
       "Date",
@@ -51,7 +53,7 @@ export function DataExport({ store }: DataExportProps) {
         const totalAmount = tenders.reduce((sum, t) => sum + t.amount, 0);
 
         return [
-          evt.createdAt,
+          time.stamp(evt.createdAt),
           evt.transactionId.slice(0, 8),
           emp?.displayName ?? "Unknown",
           primaryTender,
@@ -63,7 +65,7 @@ export function DataExport({ store }: DataExportProps) {
       });
 
     downloadCSV(
-      `transactions_${new Date().toISOString().split("T")[0]}.csv`,
+      `transactions_${time.today()}.csv`,
       headers,
       rows
     );
@@ -77,7 +79,7 @@ export function DataExport({ store }: DataExportProps) {
       window.alert(reason ?? "The inventory file could not be made. Try again.");
       return;
     }
-    saveFile(`inventory_${new Date().toISOString().split("T")[0]}.csv`, await res.blob());
+    saveFile(`inventory_${time.today()}.csv`, await res.blob());
   };
 
   const handleExportTenderSummary = () => {
@@ -99,7 +101,7 @@ export function DataExport({ store }: DataExportProps) {
     ]);
 
     downloadCSV(
-      `tender_summary_${new Date().toISOString().split("T")[0]}.csv`,
+      `tender_summary_${time.today()}.csv`,
       headers,
       rows
     );
@@ -112,8 +114,7 @@ export function DataExport({ store }: DataExportProps) {
   //            tender rows fall back to Undeposited Funds at grand_total.
   //   Credits — Sales Revenue (grand_total − tax) + Sales Tax Payable (tax).
   // Returns (negative amounts) flip to the opposite column so every figure
-  // is positive, as the QBO importer expects. Days are bucketed in the
-  // BROWSER'S timezone — same convention as the other exports on this panel.
+  // is positive, as the QBO importer expects. Days are the store's own.
   const handleExportQuickBooksJournal = () => {
     const TENDER_ACCOUNTS: Record<string, string> = {
       cash: "Cash on Hand",
@@ -122,10 +123,6 @@ export function DataExport({ store }: DataExportProps) {
       store_credit: "Store Credit Liability",
       loyalty: "Loyalty Redemptions",
       deposit: "Customer Deposits",
-    };
-    const localDay = (iso: string) => {
-      const d = new Date(iso);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     };
 
     // day → account → net amount (positive = debit for tender accounts,
@@ -146,7 +143,7 @@ export function DataExport({ store }: DataExportProps) {
     store.transactionEventPlaceholders
       .filter((evt) => evt.eventKind === "transaction_placeholder")
       .forEach((evt) => {
-        const day = localDay(evt.createdAt);
+        const day = time.day(evt.createdAt);
         const grand = Number(evt.payload?.grand_total ?? 0);
         const tax = Number(evt.payload?.tax_total ?? 0);
         // Credit side: revenue (net of tax) + tax payable.
@@ -186,7 +183,7 @@ export function DataExport({ store }: DataExportProps) {
     });
 
     downloadCSV(
-      `quickbooks_journal_${new Date().toISOString().split("T")[0]}.csv`,
+      `quickbooks_journal_${time.today()}.csv`,
       headers,
       rows
     );

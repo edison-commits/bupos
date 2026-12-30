@@ -3,6 +3,8 @@
 import { useState, useMemo, useCallback } from 'react';
 import type { StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { sundayOf } from '@/lib/utils/store-time';
 
 type DateRange = 'today' | 'week' | 'month' | 'custom';
 
@@ -25,6 +27,7 @@ interface LocationMetrics {
 }
 
 export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
+  const time = useStoreTime();
   const [selectedLocations, setSelectedLocations] = useState<Set<string>>(
     new Set(store.locations.map((l) => l.id))
   );
@@ -33,27 +36,14 @@ export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
 
+  /** The first and last day, both included. */
   const getDateRange = useCallback(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    
-    if (dateRange === 'custom') {
-      return { start: new Date(customStart), end: new Date(customEnd) };
-    }
-    if (dateRange === 'today') {
-      return { start: today, end: new Date(today.getTime() + 86400000) };
-    }
-    if (dateRange === 'week') {
-      const weekStart = new Date(today);
-      weekStart.setDate(today.getDate() - today.getDay());
-      return { start: weekStart, end: new Date(now.getTime() + 86400000) };
-    }
-    if (dateRange === 'month') {
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      return { start: monthStart, end: new Date(now.getTime() + 86400000) };
-    }
-    return { start: today, end: new Date(today.getTime() + 86400000) };
-  }, [dateRange, customStart, customEnd]);
+    const today = time.today();
+    if (dateRange === 'custom') return { start: customStart, end: customEnd || today };
+    if (dateRange === 'week') return { start: sundayOf(today), end: today };
+    if (dateRange === 'month') return { start: `${today.slice(0, 7)}-01`, end: today };
+    return { start: today, end: today };
+  }, [dateRange, customStart, customEnd, time]);
 
   const metrics = useMemo(() => {
     const { start, end } = getDateRange();
@@ -67,8 +57,8 @@ export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
       let returnCount = 0;
 
       for (const event of store.transactionEventPlaceholders) {
-        const createdAt = new Date(event.createdAt);
-        if (createdAt < start || createdAt >= end) continue;
+        const day = time.day(event.createdAt);
+        if (day < start || day > end) continue;
 
         const transaction = store.transactionEventPlaceholders.find(
           (t) => t.transactionId === event.transactionId
@@ -95,15 +85,15 @@ export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
       const shiftsClosedInPeriod = store.shifts.filter((s) => {
         if (s.locationId !== locationId) return false;
         if (!s.closedAt) return false;
-        const closedAt = new Date(s.closedAt);
-        return closedAt >= start && closedAt < end;
+        const day = time.day(s.closedAt);
+        return day >= start && day <= end;
       }).length;
 
       const shiftsWithVariance = store.shifts.filter((s) => {
         if (s.locationId !== locationId) return false;
         if (!s.closedAt) return false;
-        const closedAt = new Date(s.closedAt);
-        return closedAt >= start && closedAt < end;
+        const day = time.day(s.closedAt);
+        return day >= start && day <= end;
       });
       
       const cashVariance = shiftsWithVariance.reduce((sum, s) => {
@@ -139,7 +129,7 @@ export function MultiLocationDashboard({ store }: { store: StoreOverview }) {
     }
 
     return locationMetrics;
-  }, [getDateRange, store]);
+  }, [getDateRange, store, time]);
 
   const selectedMetrics = Object.values(metrics).filter((m) =>
     selectedLocations.has(m.locationId)
