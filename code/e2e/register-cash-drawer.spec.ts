@@ -198,12 +198,12 @@ test("signing in on another register closes the drawer left behind", async ({ br
   const link = await terminalLink(request, baseURL!);
 
   // Each browser context is its own register.
-  async function signIn(cookies: { name: string; value: string; url: string }[] = []) {
+  async function signIn(cookies: { name: string; value: string; url: string }[] = [], name = "Ana Drawer") {
     const context = await browser.newContext({ baseURL });
     await context.addCookies(cookies);
     const page = await context.newPage();
     await page.goto(link.path);
-    await page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();
+    await page.getByTestId("clock-in-name").filter({ hasText: name }).click();
     await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 30_000 });
     return page;
   }
@@ -246,4 +246,14 @@ test("signing in on another register closes the drawer left behind", async ({ br
   await expect(second.getByTestId("cashier-chip")).toContainText("Ana", { timeout: 30_000 });
   await expect(second.getByTestId("start-drawer")).toBeHidden();
   expect(await openDrawers()).toEqual([{ opening: 50 }]);
+
+  // Another register offers it, with the opening time in the store's time zone.
+  await drawerMenu(second, "switch");
+  await expect(second.getByTestId("clock-in-name").first()).toBeVisible({ timeout: 30_000 });
+  await pool.query(
+    `UPDATE shifts SET opened_at = '2026-06-18T23:20:45Z' WHERE organization_id = $1 AND status = 'open'`,
+    [SEED.orgId],
+  );
+  const third = await signIn([], "Ben Drawer");
+  await expect(third.getByTestId("join-drawer")).toContainText(/Opened Jun 18, 2026, 4:20\sPM with \$50\.00/);
 });
