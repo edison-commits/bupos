@@ -31,6 +31,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { getPool } from "@/lib/supabase-rest";
 import { safeErr } from "@/lib/logging/safe-err";
 import { waitUntilOrAwait } from "@/lib/runtime/wait-until";
+import { emailSender } from "@/lib/email/sender";
 import { escapeHtml } from "@/lib/format/html-escape";
 import { z } from "zod";
 
@@ -226,11 +227,6 @@ export async function POST(req: NextRequest) {
     // Dispatch the email via Resend. Fire-and-forget routed through
     // waitUntil so a slow Resend call doesn't stretch out the response.
     const apiKey = process.env.RESEND_API_KEY;
-    // R36-drift: standardize on RESEND_FROM_EMAIL (the name actually set
-    // in prod Cloudflare). Prior shape read RESEND_FROM, which was never
-    // set — silently fell through to the fallback, which may not be a
-    // verified Resend sender → delivery failures.
-    const fromEmail = process.env.RESEND_FROM_EMAIL ?? "noreply@basicuniformpos.com";
     if (apiKey) {
       const emailPromise = fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -239,7 +235,7 @@ export async function POST(req: NextRequest) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: fromEmail,
+          from: emailSender(),
           to: [cred.login_email],
           subject: "Reset your BasicUniformPOS password",
           html: `

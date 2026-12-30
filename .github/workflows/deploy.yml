@@ -106,7 +106,7 @@ jobs:
 
       # R25-ops-M-2: assert every secret the Worker needs at runtime is
       # actually configured. Without this, a missing CUSTOMER_DISPLAY_
-      # SECRET / RESEND_API_KEY / RESEND_FROM silently breaks the
+      # SECRET / RESEND_API_KEY silently breaks the
       # customer-display + signup-verification features in prod.
       #
       # Runs only on push to master (not PR) because PRs don't deploy
@@ -132,7 +132,7 @@ jobs:
           #     banners) mixed into stdout breaks the later grep.
           # jq exits 2 on invalid JSON, so a wrangler auth failure fails
           # the step instead of being swallowed by `|| echo '[]'`.
-          REQUIRED=(CUSTOMER_DISPLAY_SECRET RESEND_API_KEY RESEND_FROM_EMAIL DATABASE_URL BUPOS_ORG_ID BUPOS_LOCATION_ID BUPOS_PREVIEW_EMAIL BUPOS_PREVIEW_PASSWORD BUPOS_PREVIEW_SECRET)
+          REQUIRED=(CUSTOMER_DISPLAY_SECRET RESEND_API_KEY DATABASE_URL BUPOS_ORG_ID BUPOS_LOCATION_ID BUPOS_PREVIEW_EMAIL BUPOS_PREVIEW_PASSWORD BUPOS_PREVIEW_SECRET)
           echo "→ Listing Worker secrets..."
           # Split stderr (warnings) from stdout (JSON payload). Some
           # wrangler versions emit a deprecation notice on stderr that

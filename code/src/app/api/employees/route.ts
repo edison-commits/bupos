@@ -14,6 +14,7 @@ import { invalidateEmployeesCache } from '@/lib/persistence/postgres-store';
 import { validateBody, employeeCreateSchema, employeeUpdateSchema, employeePatchSchema } from '@/lib/validation/schemas';
 import { waitUntilOrAwait } from '@/lib/runtime/wait-until';
 
+import { emailSender } from '@/lib/email/sender';
 import { safeErr } from "@/lib/logging/safe-err";
 // R98-SEC-M2: `invalidateEmployeeSessions` helper deleted. Every
 // credential-rotation surface (PUT role/email/locationIds, deactivate,
@@ -924,9 +925,6 @@ export const PATCH = withAdminAuth('employee.manage', async (request, ctx) => {
         const target = targetInfo[0] as { email?: string; first_name?: string } | undefined;
         const toEmail = target?.email ?? null;
         const apiKey = process.env.RESEND_API_KEY;
-        // R36-drift: standardize on RESEND_FROM_EMAIL — see
-        // password-reset-initiate/route.ts for rationale.
-        const fromEmail = process.env.RESEND_FROM_EMAIL ?? "noreply@basicuniformpos.com";
         if (toEmail && apiKey) {
           const actorName = actor.displayName || actor.email || "a manager";
           // R28-M5: use the shared escapeHtml helper (covers `& < > " '`).
@@ -941,7 +939,7 @@ export const PATCH = withAdminAuth('employee.manage', async (request, ctx) => {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              from: fromEmail,
+              from: emailSender(),
               to: [toEmail],
               subject: "Your BasicUniformPOS PIN was reset",
               html: `

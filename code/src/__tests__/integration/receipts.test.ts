@@ -176,7 +176,7 @@ describe("emailing a receipt", () => {
   beforeEach(() => {
     sent.length = 0;
     vi.stubEnv("RESEND_API_KEY", "test-key");
-    vi.stubEnv("RESEND_FROM_EMAIL", "receipts@store.test");
+    vi.stubEnv("EMAIL_FROM", "receipts@store.test");
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       sent.push(JSON.parse(String(init.body)));
       return Response.json({ id: "stub" });

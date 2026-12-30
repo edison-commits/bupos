@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { formatDate } from "@/lib/format";
 import { escapeHtml } from "@/lib/format/html-escape";
 
+import { emailSender } from "@/lib/email/sender";
 import { safeErr } from "@/lib/logging/safe-err";
 /**
  * POST /api/email-receipt
@@ -209,8 +210,6 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
       return NextResponse.json({ sent: false, error: "Receipt email is not set up for this store yet." }, { status: 500 });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "receipts@basicuniformpos.com";
-
     // R39-A1-6: `esc` is the shared `escapeHtml` — imported at the top
     // of this module. Prior inline copy had the same 5-char coverage
     // but forked the implementation; a future tightening (e.g. adding
@@ -336,7 +335,7 @@ export const POST = withDualAuth("register.open", async (req, ctx) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: fromEmail,
+        from: emailSender(),
         to: [to],
         subject: `Your receipt from ${storeName} — #${transactionId.slice(0, 8).toUpperCase()}`,
         html,

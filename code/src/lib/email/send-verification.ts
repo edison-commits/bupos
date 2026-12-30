@@ -3,7 +3,7 @@
  *
  * Configuration:
  *   RESEND_API_KEY — Resend HTTP API key (prod required)
- *   RESEND_FROM_EMAIL    — "Name <address@domain>" (prod required)
+ *   EMAIL_FROM     — optional sender override, see ./sender.ts
  *   APP_URL        — full base URL for the verification link (prod required)
  *
  * Dev fallback: if any required env is missing, logs the verification link
@@ -12,6 +12,7 @@
  * generic retry message without losing the audit trail.
  */
 
+import { emailSender } from "@/lib/email/sender";
 import { safeErr } from "@/lib/logging/safe-err";
 import { escapeHtml } from "@/lib/format/html-escape";
 
@@ -23,13 +24,12 @@ export interface VerificationEmailParams {
 
 export async function sendVerificationEmail(params: VerificationEmailParams): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
   const isProd = process.env.NODE_ENV === "production";
 
-  if (!apiKey || !from) {
+  if (!apiKey) {
     if (isProd) {
       throw new Error(
-        "RESEND_API_KEY / RESEND_FROM_EMAIL must be configured in production for signup verification",
+        "RESEND_API_KEY must be configured in production for signup verification",
       );
     }
     // Dev: log the link so local testing works without Resend setup.
@@ -41,7 +41,7 @@ export async function sendVerificationEmail(params: VerificationEmailParams): Pr
   }
 
   const body = {
-    from,
+    from: emailSender(),
     to: [params.to],
     subject: "Confirm your BuPOS account",
     html: `
