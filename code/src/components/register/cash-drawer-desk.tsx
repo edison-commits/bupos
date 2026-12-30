@@ -25,7 +25,7 @@ import {
   type DrawerSummary,
 } from "@/app/register/shift-actions";
 import type { ApprovalRequest } from "@/app/register/approval-action";
-import type { OpenDrawer } from "@/lib/register/shared-drawer";
+import { DRAWER_FORGOTTEN_HOURS, type OpenDrawer } from "@/lib/register/shared-drawer";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { getPendingTransactions } from "@/lib/offline/idb-store";
 import { opTypeOf } from "@/lib/offline/op-log";
@@ -43,8 +43,7 @@ export function requestDrawer(detail: DrawerRequest) {
   window.dispatchEvent(new CustomEvent<DrawerRequest>(DRAWER_EVENT, { detail }));
 }
 
-/** A drawer open this long was almost certainly missed at closing time. */
-const FORGOTTEN_AFTER_MS = 18 * 60 * 60 * 1000;
+const FORGOTTEN_AFTER_MS = DRAWER_FORGOTTEN_HOURS * 60 * 60 * 1000;
 
 const CONNECTION_ERROR = "Could not reach the server. Check the connection and try again.";
 
@@ -52,6 +51,13 @@ const PRIMARY =
   "touch-button w-full rounded-xl bg-teal-700 px-4 text-base font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40";
 const QUIET =
   "touch-button w-full rounded-xl bg-zinc-100 px-4 text-sm font-semibold text-zinc-700 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
+
+/** The drawer that signing in just closed without a count. */
+export interface AutoClosedDrawer {
+  openedAt: string;
+  expectedCash: number;
+  locationName: string | null;
+}
 
 interface Props {
   employeeId: string;
@@ -62,6 +68,8 @@ interface Props {
   activeShift: { id: string; openedAt: string; openingFloat: number } | null;
   /** Drawers left open at this store. Only loaded when none is active here. */
   availableDrawers: OpenDrawer[];
+  autoClosed?: AutoClosedDrawer | null;
+  timeZone: string;
   error?: string;
 }
 
@@ -89,11 +97,14 @@ export function CashDrawerDesk({
   canCloseWithoutCount,
   activeShift,
   availableDrawers,
+  autoClosed,
+  timeZone,
   error,
 }: Props) {
   const { isOnline } = useOnlineStatus();
   const [view, setView] = useState<View>({ kind: "idle" });
   const [closing, setClosing] = useState(false);
+  const [closedNoteRead, setClosedNoteRead] = useState(false);
   const [, startSwitch] = useTransition();
   const hasShift = activeShift !== null;
   const dismiss = useCallback(() => setView({ kind: "idle" }), []);
@@ -184,6 +195,8 @@ export function CashDrawerDesk({
     }
   }
 
+  const closedNote = autoClosed ? autoClosedText(autoClosed, timeZone) : null;
+
   if (view.kind === "closed") {
     return <ClosedSummary result={view.result} onNext={dismiss} onSwitch={switchCashier} />;
   }
@@ -193,6 +206,7 @@ export function CashDrawerDesk({
       <StartDrawer
         employeeName={employeeName}
         drawers={availableDrawers}
+        closedNote={closedNote}
         error={view.kind === "message" && view.tone === "error" ? view.text : error}
         onError={(text) => setView({ kind: "message", tone: "error", text })}
         onSwitch={switchCashier}
@@ -202,6 +216,10 @@ export function CashDrawerDesk({
 
   return (
     <>
+      {view.kind === "idle" && closedNote && !closedNoteRead && (
+        <Notice tone="info" text={closedNote} onDismiss={() => setClosedNoteRead(true)} />
+      )}
+
       {view.kind === "idle" && <ForgottenDrawer key={activeShift.id} openedAt={activeShift.openedAt} onClose={startClose} />}
 
       {view.kind === "loading" && (
@@ -278,15 +296,25 @@ function Overlay({ label, testId, children }: { label: string; testId?: string; 
   );
 }
 
+function autoClosedText(drawer: AutoClosedDrawer, timeZone: string): string {
+  const opened = new Intl.DateTimeFormat("en-US", {
+    timeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(new Date(drawer.openedAt));
+  const place = drawer.locationName ? ` at ${drawer.locationName}` : "";
+  return `Your drawer from ${opened}${place} was still open, so it was closed without a count. It should have ${formatCurrency(drawer.expectedCash)} in it.`;
+}
+
 function StartDrawer({
   employeeName,
   drawers,
+  closedNote,
   error,
   onError,
   onSwitch,
 }: {
   employeeName: string;
   drawers: OpenDrawer[];
+  closedNote: string | null;
   error?: string;
   onError: (text: string) => void;
   onSwitch: () => void;
@@ -316,6 +344,12 @@ function StartDrawer({
           ? "This register has a drawer that was left open."
           : `${employeeName}, count the cash in the drawer before the first sale.`}
       </p>
+
+      {closedNote && (
+        <p role="status" data-testid="auto-closed-note" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          {closedNote}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
@@ -424,7 +458,7 @@ function ClosedSummary({
   );
 }
 
-function Notice({ tone, text, onDismiss }: { tone: "ok" | "error"; text: string; onDismiss: () => void }) {
+function Notice({ tone, text, onDismiss }: { tone: "ok" | "info" | "error"; text: string; onDismiss: () => void }) {
   // A confirmation clears itself; a problem stays until it is read.
   useEffect(() => {
     if (tone !== "ok") return;
@@ -433,9 +467,9 @@ function Notice({ tone, text, onDismiss }: { tone: "ok" | "error"; text: string;
   }, [tone, onDismiss]);
   return (
     <div
-      role={tone === "ok" ? "status" : "alert"}
+      role={tone === "error" ? "alert" : "status"}
       data-testid="drawer-notice"
-      className={`fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-lg items-center gap-3 rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-lg ${tone === "ok" ? "bg-emerald-700" : "bg-red-700"}`}
+      className={`fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-lg items-center gap-3 rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-lg ${{ ok: "bg-emerald-700", info: "bg-amber-800", error: "bg-red-700" }[tone]}`}
     >
       <span className="flex-1">{text}</span>
       <button type="button" onClick={onDismiss} className="min-h-11 px-2 underline">

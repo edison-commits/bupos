@@ -92,9 +92,9 @@ interface ShiftItem {
   status: string;
   openingFloat: number;
   sales: number;
-  closingExpectedCash: number;
-  closingDeclaredCash: number;
-  variance: number;
+  closingExpectedCash: number | null;
+  closingDeclaredCash: number | null;
+  variance: number | null;
 }
 
 interface ShiftsReportData {
@@ -724,16 +724,16 @@ function ShiftsReport({ data }: { data: ShiftsReportData | null }) {
             </div>
             <div>
               <p className="text-zinc-500">Expected Cash</p>
-              <p className="font-semibold">{formatCurrency(shift.closingExpectedCash)}</p>
+              <p className="font-semibold">{shift.closingExpectedCash === null ? "—" : formatCurrency(shift.closingExpectedCash)}</p>
             </div>
             <div>
               <p className="text-zinc-500">Declared</p>
-              <p className="font-semibold">{formatCurrency(shift.closingDeclaredCash)}</p>
+              <p className="font-semibold">{shift.closingDeclaredCash !== null ? formatCurrency(shift.closingDeclaredCash) : shift.status === "closed" ? "Not counted" : "—"}</p>
             </div>
             <div>
               <p className="text-zinc-500">Variance</p>
-              <p className={`font-semibold ${shift.variance >= 0 ? "text-emerald-600" : "text-red-600"}`}>
-                {shift.variance >= 0 ? "+" : ""} {formatCurrency(shift.variance)}
+              <p className={`font-semibold ${shift.variance === null ? "text-zinc-500" : shift.variance >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                {shift.variance === null ? "—" : `${shift.variance >= 0 ? "+" : ""} ${formatCurrency(shift.variance)}`}
               </p>
             </div>
           </div>
@@ -823,7 +823,7 @@ function reportToCSV(type: ReportType, data: AnyReportData): string {
     const d = data as ShiftsReportData;
     csv = "Employee,Date,Status,Opening Float,Sales,Expected Cash,Declared Cash,Variance\n";
     d.shifts.forEach((shift) => {
-      csv += [csvCell(shift.employee), csvCell(shift.date), csvCell(shift.status), csvCell(shift.openingFloat.toFixed(2)), csvCell(shift.sales.toFixed(2)), csvCell(shift.closingExpectedCash.toFixed(2)), csvCell(shift.closingDeclaredCash.toFixed(2)), csvCell(shift.variance.toFixed(2))].join(",") + "\n";
+      csv += [csvCell(shift.employee), csvCell(shift.date), csvCell(shift.status), csvCell(shift.openingFloat.toFixed(2)), csvCell(shift.sales.toFixed(2)), csvCell(shift.closingExpectedCash?.toFixed(2) ?? ""), csvCell(shift.closingDeclaredCash?.toFixed(2) ?? ""), csvCell(shift.variance?.toFixed(2) ?? "")].join(",") + "\n";
     });
   }
 

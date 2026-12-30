@@ -221,7 +221,7 @@ export default function ShiftsPage() {
                         {shift.expectedCash !== null ? formatCurrency(shift.expectedCash) : "—"}
                       </td>
                       <td className="px-4 py-3 text-right text-zinc-700 whitespace-nowrap">
-                        {shift.declaredCash !== null ? formatCurrency(shift.declaredCash) : "—"}
+                        {shift.declaredCash !== null ? formatCurrency(shift.declaredCash) : shift.status === "closed" ? "Not counted" : "—"}
                       </td>
                       <td className={`px-4 py-3 text-right whitespace-nowrap ${varianceClass(shift.variance)}`}>
                         {varianceLabel(shift.variance)}

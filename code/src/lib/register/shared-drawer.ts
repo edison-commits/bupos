@@ -15,7 +15,7 @@
  */
 
 type QueryResult = { rows: Record<string, unknown>[]; rowCount?: number | null };
-type Queryable = { query: (sql: string, params?: unknown[]) => Promise<QueryResult> };
+export type Queryable = { query: (sql: string, params?: unknown[]) => Promise<QueryResult> };
 
 export interface OpenDrawer {
   shiftId: string;
@@ -27,9 +27,12 @@ export interface OpenDrawer {
   onThisRegister: boolean;
 }
 
+/** A drawer open this long was almost certainly missed at closing time. */
+export const DRAWER_FORGOTTEN_HOURS = 18;
+
 // A drawer is in use when someone is still signed in on its register session.
 // 8 hours matches the stale guard in resolve_register_session.
-const IN_USE_SQL = `(rs.status = 'active' AND EXISTS (
+export const IN_USE_SQL = `(rs.status = 'active' AND EXISTS (
   SELECT 1 FROM sessions a
    WHERE a.id = rs.auth_session_id
      AND a.expires_at > now()
