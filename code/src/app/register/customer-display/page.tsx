@@ -6,9 +6,8 @@ export const metadata: Metadata = { title: "Customer Display | BasicUniformPOS" 
 export const dynamic = "force-dynamic";
 
 export default async function CustomerDisplayPage() {
-  // Don't import env at module level — it throws if BUPOS_ORG_ID is missing
-  // during static generation. Use dynamic import instead.
-  const orgId = process.env.BUPOS_ORG_ID;
+  const { publicStoreOrgId } = await import("@/lib/auth/live-store");
+  const orgId = await publicStoreOrgId();
 
   if (!orgId) {
     return <CustomerDisplayClient storeName="" locationName="" />;
