@@ -30,6 +30,7 @@ import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { getPendingTransactions } from "@/lib/offline/idb-store";
 import { opTypeOf } from "@/lib/offline/op-log";
 import { formatCurrency } from "@/lib/format";
+import { formatDateTime } from "@/lib/utils/date";
 import { ApprovalModal } from "./approval-modal";
 import { NumpadInput } from "./numpad-input";
 import { OfflineSurfaceGate } from "./offline-surface-gate";
@@ -207,6 +208,7 @@ export function CashDrawerDesk({
         employeeName={employeeName}
         drawers={availableDrawers}
         closedNote={closedNote}
+        timeZone={timeZone}
         error={view.kind === "message" && view.tone === "error" ? view.text : error}
         onError={(text) => setView({ kind: "message", tone: "error", text })}
         onSwitch={switchCashier}
@@ -220,7 +222,7 @@ export function CashDrawerDesk({
         <Notice tone="info" text={closedNote} onDismiss={() => setClosedNoteRead(true)} />
       )}
 
-      {view.kind === "idle" && <ForgottenDrawer key={activeShift.id} openedAt={activeShift.openedAt} onClose={startClose} />}
+      {view.kind === "idle" && <ForgottenDrawer key={activeShift.id} openedAt={activeShift.openedAt} timeZone={timeZone} onClose={startClose} />}
 
       {view.kind === "loading" && (
         <Overlay label="Close drawer">
@@ -308,6 +310,7 @@ function StartDrawer({
   employeeName,
   drawers,
   closedNote,
+  timeZone,
   error,
   onError,
   onSwitch,
@@ -315,6 +318,7 @@ function StartDrawer({
   employeeName: string;
   drawers: OpenDrawer[];
   closedNote: string | null;
+  timeZone: string;
   error?: string;
   onError: (text: string) => void;
   onSwitch: () => void;
@@ -387,8 +391,8 @@ function StartDrawer({
                   <span className="block text-base font-semibold">
                     {d.employeeName ? `Continue ${d.employeeName}'s drawer` : "Continue this drawer"}
                   </span>
-                  <span className="block text-sm text-zinc-600" suppressHydrationWarning>
-                    Opened {new Date(d.openedAt).toLocaleString()} with {formatCurrency(d.openingFloat)}
+                  <span className="block text-sm text-zinc-600">
+                    Opened {formatDateTime(d.openedAt, timeZone)} with {formatCurrency(d.openingFloat)}
                   </span>
                 </button>
               ))}
@@ -479,7 +483,7 @@ function Notice({ tone, text, onDismiss }: { tone: "ok" | "info" | "error"; text
   );
 }
 
-function ForgottenDrawer({ openedAt, onClose }: { openedAt: string; onClose: () => void }) {
+function ForgottenDrawer({ openedAt, timeZone, onClose }: { openedAt: string; timeZone: string; onClose: () => void }) {
   // Decided after mount, because the server and browser clocks can disagree.
   const [show, setShow] = useState(false);
   useEffect(() => {
@@ -491,7 +495,7 @@ function ForgottenDrawer({ openedAt, onClose }: { openedAt: string; onClose: () 
     <Overlay label="This drawer was not closed" testId="forgotten-drawer">
       <h2 className="text-xl font-bold">This drawer was not closed</h2>
       <p className="mt-2 text-sm text-zinc-600">
-        It has been open since {new Date(openedAt).toLocaleString()}. Count and close it, then start a new one, so
+        It has been open since {formatDateTime(openedAt, timeZone)}. Count and close it, then start a new one, so
         today&apos;s cash is counted on its own.
       </p>
       <div className="mt-5 grid gap-2">
