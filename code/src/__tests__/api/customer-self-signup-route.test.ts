@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   checkKvRateLimit: vi.fn(),
   checkDbRateLimit: vi.fn(),
   orgTx: vi.fn(),
+  poolQuery: vi.fn(),
   invalidateStoreCache: vi.fn(),
   randomUUID: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock("@/lib/auth/db-rate-limit", () => ({
 
 vi.mock("@/lib/supabase-rest", () => ({
   orgTx: (...args: unknown[]) => mocks.orgTx(...args),
+  getPool: async () => ({ query: mocks.poolQuery }),
 }));
 
 vi.mock("@/lib/persistence/postgres-read-store", () => ({
@@ -70,6 +72,7 @@ describe("POST /api/customer-self-signup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.BUPOS_ORG_ID = "org-1";
+    delete process.env.SITE_ACCESS_OWNER_EMAIL;
     delete process.env.TRUST_FORWARDED_FOR;
     mocks.checkRateLimit.mockReturnValue({ allowed: true });
     mocks.checkKvRateLimit.mockResolvedValue({ allowed: true, attempts: 1, retryAfterMs: 0 });
@@ -87,6 +90,24 @@ describe("POST /api/customer-self-signup", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "Customer signup is not configured." });
     expect(mocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(mocks.orgTx).not.toHaveBeenCalled();
+  });
+
+  it("saves to the named owner's store, not the preview's", async () => {
+    process.env.SITE_ACCESS_OWNER_EMAIL = "owner@store.test";
+    mocks.poolQuery.mockResolvedValueOnce({ rows: [{ id: "owner-2", organization_id: "org-2" }] });
+    mocks.orgTx.mockResolvedValueOnce({ query: vi.fn().mockResolvedValue({ rows: [] }), release: vi.fn() });
+
+    expect((await POST(makeRequest(validBody))).status).toBe(200);
+    expect(mocks.poolQuery.mock.calls[0][1]).toEqual(["owner@store.test"]);
+    expect(mocks.orgTx).toHaveBeenCalledWith("org-2");
+  });
+
+  it("turns the customer away rather than using another store when the named owner is missing", async () => {
+    process.env.SITE_ACCESS_OWNER_EMAIL = "gone@store.test";
+    mocks.poolQuery.mockResolvedValueOnce({ rows: [] });
+
+    expect((await POST(makeRequest(validBody))).status).toBe(503);
     expect(mocks.orgTx).not.toHaveBeenCalled();
   });
 

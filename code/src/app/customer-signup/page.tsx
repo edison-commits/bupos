@@ -11,15 +11,15 @@ export const dynamic = 'force-dynamic';
 
 export default async function CustomerSignupPage() {
   let storeName = 'Basic Uniform';
-  const orgId = process.env.BUPOS_ORG_ID;
-  if (orgId) {
-    try {
+  try {
+    const { publicStoreOrgId } = await import('@/lib/auth/live-store');
+    const orgId = await publicStoreOrgId();
+    if (orgId) {
       const { readCustomerDisplayBranding } = await import('@/lib/persistence/store');
-      const branding = await readCustomerDisplayBranding(orgId);
-      storeName = branding.storeName;
-    } catch {
-      // Keep the public signup page available even if store branding is temporarily unavailable.
+      storeName = (await readCustomerDisplayBranding(orgId)).displayName;
     }
+  } catch {
+    // Keep the public signup page available even if store branding is temporarily unavailable.
   }
 
   return (

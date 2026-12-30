@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { verifySecret } from "@/lib/auth/crypto";
 // AUTH-1 2026-12-15: temporary BP_AUTH_BYPASS flag (see ./bypass.ts).
 import { isAuthBypass } from "@/lib/auth/bypass";
+import { liveStoreOwner } from "@/lib/auth/live-store";
 import { hasSiteAccess, skipsStaffSecrets } from "@/lib/auth/site-access-server";
 import { SITE_ACCESS_COOKIE } from "@/lib/auth/site-access";
 import { hasPermission } from "@/lib/domain/permissions";
@@ -609,27 +610,13 @@ export async function getRegisterSession(deviceId?: string) {
 export async function signInWithSiteAccess(): Promise<void> {
   if (!(await hasSiteAccess())) throw new Error("This device has not entered the access code");
   if (await getAdminSession()) return;
-  // BUPOS_ORG_ID names the store the public pages belong to, which needn't be
-  // the one being run, so the deploy names the owner to open the site as.
-  const ownerEmail = process.env.SITE_ACCESS_OWNER_EMAIL?.trim();
-  const configuredOrgId = process.env.BUPOS_ORG_ID?.trim();
-  if (!isPg() || !(ownerEmail || configuredOrgId)) {
-    throw new Error("Shared access needs Postgres and SITE_ACCESS_OWNER_EMAIL or BUPOS_ORG_ID");
-  }
-
-  const pool = await pgGetPool();
-  const { rows } = await pool.query(
-    `SELECT id, organization_id FROM employees
-      WHERE ${ownerEmail ? "lower(email) = lower($1)" : "organization_id = $1::uuid"}
-        AND role_key = 'owner' AND is_active = true
-      ORDER BY created_at, id LIMIT 1`,
-    [ownerEmail || configuredOrgId],
-  );
-  const owner = rows[0] as { id: string; organization_id: string } | undefined;
+  if (!isPg()) throw new Error("Shared access needs Postgres");
+  const owner = await liveStoreOwner();
   if (!owner) throw new Error("No active owner matches the shared access settings");
-  const { id: employeeId, organization_id: organizationId } = owner;
+  const { employeeId, organizationId } = owner;
 
   const session = buildSession("admin", employeeId, organizationId);
+  const pool = await pgGetPool();
   await pool.query(
     `INSERT INTO sessions (id, employee_id, organization_id, scope, location_id, created_at, last_seen_at, expires_at)
      VALUES ($1, $2, $3, 'admin', NULL, $4, $4, $5)`,
