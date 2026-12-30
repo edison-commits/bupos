@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { publicStoreOrgId } from '@/lib/auth/live-store';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { clientIpFrom } from '@/lib/net/client-ip';
 import { safeErr } from '@/lib/logging/safe-err';
@@ -10,13 +11,19 @@ import { randomUUID } from '@/lib/uuid';
 const MAX_BODY_BYTES = 16 * 1024;
 
 export async function POST(request: NextRequest) {
-  const orgId = process.env.BUPOS_ORG_ID;
+  const originErr = checkOrigin(request);
+  if (originErr) return originErr;
+
+  let orgId: string | null;
+  try {
+    orgId = await publicStoreOrgId();
+  } catch (error) {
+    console.error('[customer-self-signup] store lookup failed:', safeErr(error));
+    return NextResponse.json({ error: 'Failed to save customer profile.' }, { status: 500 });
+  }
   if (!orgId) {
     return NextResponse.json({ error: 'Customer signup is not configured.' }, { status: 503 });
   }
-
-  const originErr = checkOrigin(request);
-  if (originErr) return originErr;
 
   const contentLength = Number(request.headers.get('content-length') ?? 0);
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {

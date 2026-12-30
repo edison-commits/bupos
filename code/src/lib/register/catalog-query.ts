@@ -8,6 +8,8 @@ export const CATALOG_PAGE_SIZE = 4000;
 export interface CatalogPageRequest extends CatalogScope {
   /** Last item of the part before this one. */
   after?: string;
+  /** Last item this part may hold, so that several parts can be read at once. */
+  until?: string;
   /** Only items whose name, price, stock or similar changed since this time. */
   since?: string;
   pageSize?: number;
@@ -37,6 +39,7 @@ export async function readCatalogPage(request: CatalogPageRequest): Promise<stri
            ON il.product_variant_id = v.id AND il.location_id = $2 AND il.organization_id = $1
         WHERE v.organization_id = $1
           AND ($3::uuid IS NULL OR v.id > $3::uuid)
+          AND ($6::uuid IS NULL OR v.id <= $6::uuid)
           AND ($4::timestamptz IS NULL
                OR v.updated_at >= $4::timestamptz OR p.updated_at >= $4::timestamptz OR il.updated_at >= $4::timestamptz)
         ORDER BY v.id
@@ -52,7 +55,7 @@ export async function readCatalogPage(request: CatalogPageRequest): Promise<stri
                   WHERE v.organization_id = $1),
        'asOf', now()
      )::text AS page`,
-    [request.organizationId, request.locationId, request.after ?? null, request.since ?? null, limit],
+    [request.organizationId, request.locationId, request.after ?? null, request.since ?? null, limit, request.until ?? null],
   );
   return rows[0].page as string;
 }

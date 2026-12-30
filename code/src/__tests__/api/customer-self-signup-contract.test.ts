@@ -27,7 +27,7 @@ describe("customer self-signup QR flow", () => {
     expect(route).toContain("checkKvRateLimit");
     expect(route).toContain("checkDbRateLimit");
     expect(route).toContain("MAX_BODY_BYTES");
-    expect(route).toContain("BUPOS_ORG_ID");
+    expect(route).toContain("publicStoreOrgId");
     expect(route).toContain("SELECT id FROM customers");
     expect(route).toContain("INSERT INTO customers");
     expect(route).toContain("!isExistingCustomer");

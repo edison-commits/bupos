@@ -82,6 +82,13 @@ jobs:
           printf '%s' "$BUPOS_PREVIEW_EMAIL" | npx wrangler secret put BUPOS_PREVIEW_EMAIL
           printf '%s' "$BUPOS_PREVIEW_PASSWORD" | npx wrangler secret put BUPOS_PREVIEW_PASSWORD
           printf '%s' "$BUPOS_PREVIEW_SECRET" | npx wrangler secret put BUPOS_PREVIEW_SECRET
+          # Whose store the shared code, customer sign-up and the customer screen
+          # belong to (src/lib/auth/live-store.ts).
+          if [ -z "${SITE_ACCESS_OWNER_EMAIL:-}" ]; then
+            echo "::error::SMOKE_ADMIN_EMAIL GitHub secret must be set, to know which store the site runs"
+            exit 1
+          fi
+          printf '%s' "$SITE_ACCESS_OWNER_EMAIL" | npx wrangler secret put SITE_ACCESS_OWNER_EMAIL
           # Optional: one shared code in place of staff logins (src/lib/auth/site-access.ts).
           # Deleting the GitHub secret and deploying again turns normal sign-in back on.
           if [ -n "${SITE_ACCESS_CODE:-}" ]; then
@@ -89,11 +96,6 @@ jobs:
               echo "::error::SITE_ACCESS_CODE must be at least 12 characters"
               exit 1
             fi
-            if [ -z "${SITE_ACCESS_OWNER_EMAIL:-}" ]; then
-              echo "::error::SITE_ACCESS_CODE needs SMOKE_ADMIN_EMAIL, to know whose store to open"
-              exit 1
-            fi
-            printf '%s' "$SITE_ACCESS_OWNER_EMAIL" | npx wrangler secret put SITE_ACCESS_OWNER_EMAIL
             printf '%s' "$SITE_ACCESS_CODE" | npx wrangler secret put SITE_ACCESS_CODE
           else
             SECRET_NAMES=$(npx wrangler secret list 2>/dev/null | jq -r '.[].name')

@@ -63,6 +63,15 @@ describe("register items", () => {
     expect(ids).toHaveLength(5);
   });
 
+  it("reads ranges side by side without missing or repeating an item", async () => {
+    const all = (await read()).rows.map((r) => r[0]);
+    const edge = `${all[2].slice(0, 8)}-ffff-ffff-ffff-ffffffffffff`;
+    const low = (await read(`?until=${edge}`)).rows.map((r) => r[0]);
+    const high = (await read(`?after=${edge}`)).rows.map((r) => r[0]);
+    expect(low).toEqual(all.slice(0, 3));
+    expect([...low, ...high]).toEqual(all);
+  });
+
   it("then sends only items whose stock, price or name changed", async () => {
     await db.query(`UPDATE products SET updated_at = now() - interval '1 hour' WHERE organization_id = $1`, [store.org]);
     await db.query(`UPDATE product_variants SET updated_at = now() - interval '1 hour' WHERE organization_id = $1`, [store.org]);
