@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { reviewFlagAction, runFlagEngineAction } from "@/app/admin/behavior-actions";
 import type { EmployeeBehaviorFlag, Employee, BehaviorFlagSeverity } from "@/lib/domain/types";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 type FilterKey = "all" | "unreviewed" | "low" | "medium" | "high";
 
@@ -25,6 +26,7 @@ export function BehaviorDashboard({
   flags: EmployeeBehaviorFlag[];
   employees: Employee[];
 }) {
+  const time = useStoreTime();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [employeeFilter, setEmployeeFilter] = useState<string>("all");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -171,7 +173,7 @@ export function BehaviorDashboard({
                     </div>
                     <p className="mt-1 text-sm">{flag.description}</p>
                     <p className="mt-1 text-xs text-zinc-500">
-                      {emp?.displayName ?? "Unknown"} · {flag.flagType.replace(/_/g, " ")} · {new Date(flag.createdAt).toLocaleDateString()}
+                      {emp?.displayName ?? "Unknown"} · {flag.flagType.replace(/_/g, " ")} · {time.date(flag.createdAt)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

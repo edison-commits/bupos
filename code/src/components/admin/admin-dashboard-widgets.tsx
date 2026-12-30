@@ -1,6 +1,6 @@
 import type { StoreOverview } from "@/lib/persistence/types";
-import { formatDateTime } from "@/lib/utils/date";
 import { formatCurrency } from "@/lib/format";
+import { StoreDateTime } from "@/components/system/store-time-zone";
 
 export function Metric({ label, value }: { label: string; value: string }) {
   return (
@@ -70,7 +70,7 @@ export function ShiftHistory({ store }: { store: StoreOverview }) {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-semibold">{shift.employee?.displayName ?? "Unknown"}</p>
-              <p className="text-xs text-zinc-500">{formatDateTime(shift.openedAt)} — {shift.closedAt ? formatDateTime(shift.closedAt) : "open"}</p>
+              <p className="text-xs text-zinc-500"><StoreDateTime at={shift.openedAt} /> — {shift.closedAt ? <StoreDateTime at={shift.closedAt} /> : "open"}</p>
             </div>
             <div className="text-right">
               <p className="text-sm">Float {formatCurrency(shift.openingFloat)}</p>
@@ -188,7 +188,7 @@ export function CashierExceptions({ store }: { store: StoreOverview }) {
             <div key={evt.id} className="flex items-center justify-between rounded-xl bg-red-50 px-4 py-2 text-sm">
               <div>
                 <p className="font-medium">{evt.eventKind.replace(/_/g, " ")}</p>
-                <p className="text-xs text-zinc-500">{evt.actor?.displayName ?? "Unknown"} · {formatDateTime(evt.createdAt)}</p>
+                <p className="text-xs text-zinc-500">{evt.actor?.displayName ?? "Unknown"} · <StoreDateTime at={evt.createdAt} /></p>
               </div>
               <span className="text-xs text-red-700">{evt.payload?.reason_code ?? "No reason"}</span>
             </div>
@@ -202,7 +202,7 @@ export function CashierExceptions({ store }: { store: StoreOverview }) {
             <div key={evt.id} className="flex items-center justify-between rounded-xl bg-purple-50 px-4 py-2 text-sm">
               <div>
                 <p className="font-medium">${evt.payload?.discount_amount ?? "?"}</p>
-                <p className="text-xs text-zinc-500">{evt.actor?.displayName ?? "Unknown"} · {formatDateTime(evt.createdAt)}</p>
+                <p className="text-xs text-zinc-500">{evt.actor?.displayName ?? "Unknown"} · <StoreDateTime at={evt.createdAt} /></p>
               </div>
               <span className="text-xs text-purple-700">Over ${discountThreshold}</span>
             </div>

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
 import { csvCell } from '@/lib/format/csv-sanitize';
 import { formatCurrency } from '@/lib/format';
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { formatDay } from '@/lib/utils/store-time';
 
 interface OpenPurchaseOrder {
   id: string;
@@ -47,6 +49,7 @@ interface SupplierPerformanceResponse {
 }
 
 export default function SupplierPerformancePage() {
+  const time = useStoreTime();
   const [data, setData] = useState<SupplierPerformanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,7 @@ export default function SupplierPerformancePage() {
       po.po_number,
       po.location_name,
       po.status,
-      po.expected_at ? new Date(po.expected_at).toLocaleDateString() : '',
+      po.expected_at ? formatDay(po.expected_at) : '',
       String(po.days_overdue ?? 0),
       String(po.units_ordered),
       String(po.units_received),
@@ -93,7 +96,7 @@ export default function SupplierPerformancePage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `supplier-performance-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `supplier-performance-${time.today()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -188,7 +191,7 @@ export default function SupplierPerformancePage() {
                   <td className="px-4 py-3"><Link href={`/admin/receiving?mode=po&po_id=${po.id}`} className="font-semibold text-teal-700 hover:underline">{po.po_number}</Link><div className="text-xs text-slate-500">{po.status}</div></td>
                   <td className="px-4 py-3 text-slate-700">{po.supplier_name}</td>
                   <td className="px-4 py-3 text-slate-700">{po.location_name}</td>
-                  <td className="px-4 py-3 text-slate-700">{po.expected_at ? new Date(po.expected_at).toLocaleDateString() : 'No date'}</td>
+                  <td className="px-4 py-3 text-slate-700">{po.expected_at ? formatDay(po.expected_at) : 'No date'}</td>
                   <td className={`px-4 py-3 text-right font-bold ${po.is_overdue ? 'text-red-700' : 'text-slate-700'}`}>{po.days_overdue > 0 ? `${po.days_overdue}d overdue` : 'On time'}</td>
                   <td className="px-4 py-3 text-right text-slate-700">{po.units_received}/{po.units_ordered}</td>
                   <td className="px-4 py-3 text-right text-slate-700">{formatCurrency(Number(po.total_cost))}</td>

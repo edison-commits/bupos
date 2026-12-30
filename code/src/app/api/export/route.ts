@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { csvCell } from "@/lib/format/csv-sanitize";
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { getOrgToday, storeClockSql } from "@/lib/reports/day-range";
 // M-05: Validate date params to prevent Content-Disposition header injection
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,6 +20,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  *   to       — end date (ISO)
  *   location — location ID for inventory, or "all"
  */
+/** A moment as the store's date and time. $1 is the organization. */
+const storeStamp = (column: string) =>
+  `to_char(${storeClockSql(column, "$1")}, 'YYYY-MM-DD HH24:MI:SS') AS ${column.split(".").pop()}`;
+
 export const GET = withAdminAuth("reports.export", async (req, ctx) => {
   const { orgId } = ctx;
 
@@ -47,7 +52,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
     switch (type) {
       case "transactions": {
         const from = sp.get("from") || "2020-01-01";
-        const to = sp.get("to") || new Date().toISOString().slice(0, 10);
+        const to = sp.get("to") || (await getOrgToday(orgId));
         if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
           return NextResponse.json({ error: "from/to must be YYYY-MM-DD" }, { status: 400 });
         }
@@ -66,7 +71,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
         const rows = await orgQuery(
           orgId,
           `SELECT t.id, t.status, t.tender_type, t.subtotal, t.discount_total, t.tax_total,
-                  t.grand_total, t.amount_tendered, t.change_due, t.created_at,
+                  t.grand_total, t.amount_tendered, t.change_due, ${storeStamp('t.created_at')},
                   e.display_name AS employee,
                   c.first_name || ' ' || c.last_name AS customer
            FROM transactions t
@@ -130,7 +135,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           "product", "sku", "barcode", "size", "color", "retail_price", "cost_price",
           "on_hand", "reserved", "reorder_point", "location", "days_on_shelf",
         ]);
-        filename = `inventory_${new Date().toISOString().slice(0, 10)}.csv`;
+        filename = `inventory_${await getOrgToday(orgId)}.csv`;
         break;
       }
 
@@ -153,7 +158,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           "name", "description", "category", "sku", "barcode", "size", "color",
           "retail_price", "cost_price", "is_active",
         ]);
-        filename = `products_${new Date().toISOString().slice(0, 10)}.csv`;
+        filename = `products_${await getOrgToday(orgId)}.csv`;
         break;
       }
 
@@ -179,7 +184,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           orgId,
           `SELECT ${piiColumns}
                   loyalty_points, total_spend, visit_count, store_credit_balance,
-                  tax_exempt, is_active, created_at
+                  tax_exempt, is_active, ${storeStamp('created_at')}
            FROM customers
            WHERE organization_id = $1
            ORDER BY last_name, first_name
@@ -191,7 +196,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           "loyalty_points", "total_spend", "visit_count", "store_credit_balance",
           "tax_exempt", "is_active", "created_at",
         ]);
-        filename = `customers_${new Date().toISOString().slice(0, 10)}.csv`;
+        filename = `customers_${await getOrgToday(orgId)}.csv`;
         break;
       }
 
@@ -203,7 +208,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           `SELECT gc.code, gc.balance, gc.initial_balance, gc.status,
                   c.first_name || ' ' || c.last_name AS customer,
                   e.display_name AS activated_by,
-                  gc.activated_at, gc.expires_at, gc.created_at
+                  ${storeStamp('gc.activated_at')}, ${storeStamp('gc.expires_at')}, ${storeStamp('gc.created_at')}
            FROM gift_cards gc
            LEFT JOIN customers c ON c.id = gc.customer_id AND c.organization_id = $1
            LEFT JOIN employees e ON e.id = gc.activated_by AND e.organization_id = $1
@@ -220,13 +225,13 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
           "code", "balance", "initial_balance", "status", "customer",
           "activated_by", "activated_at", "expires_at", "created_at",
         ]);
-        filename = `gift_cards_${new Date().toISOString().slice(0, 10)}.csv`;
+        filename = `gift_cards_${await getOrgToday(orgId)}.csv`;
         break;
       }
 
       case "expenses": {
         const from = sp.get("from") || "2020-01-01";
-        const to = sp.get("to") || new Date().toISOString().slice(0, 10);
+        const to = sp.get("to") || (await getOrgToday(orgId));
         if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
           return NextResponse.json({ error: "from/to must be YYYY-MM-DD" }, { status: 400 });
         }
@@ -234,11 +239,11 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
         const rows = await orgQuery(
           orgId,
           `SELECT category, description, amount, notes,
-                  is_recurring, recurrence_period, expense_date, created_at
+                  is_recurring, recurrence_period, to_char(expense_date, 'YYYY-MM-DD') AS expense_date, ${storeStamp('created_at')}
            FROM expenses
            WHERE organization_id = $1
              AND expense_date >= $2 AND expense_date <= $3
-           ORDER BY expense_date DESC`,
+           ORDER BY expenses.expense_date DESC`,
           [orgId, from, to + "T23:59:59.999Z"],
         );
         csv = toCsv(rows.rows, [
@@ -250,7 +255,7 @@ export const GET = withAdminAuth("reports.export", async (req, ctx) => {
       }
 
       case "accounting-journal": {
-        const from = sp.get("from") || new Date().toISOString().slice(0, 10);
+        const from = sp.get("from") || (await getOrgToday(orgId));
         const to = sp.get("to") || from;
         if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
           return NextResponse.json({ error: "from/to must be YYYY-MM-DD" }, { status: 400 });

@@ -34,6 +34,7 @@ import {
 } from "@/app/register/return-commit-action";
 
 import "./return-desk.css";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 export interface ReturnDeskProps {
   open: boolean;
@@ -88,6 +89,7 @@ export function ReturnDesk({
   onNoReceipt,
   onCommitted,
 }: ReturnDeskProps) {
+  const time = useStoreTime();
   const [phase, setPhase] = useState<"lookup" | "items" | "confirm">("lookup");
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<Extract<ReturnLookupResult, { ok: true }> | null>(null);
@@ -348,7 +350,7 @@ export function ReturnDesk({
         {resume && phase === "lookup" && (
           <div className="rd-resume" data-testid="return-resume">
             <span>
-              Unfinished return from {new Date(resume.savedAt).toLocaleTimeString()} — sale #
+              Unfinished return from {time.time(resume.savedAt)} — sale #
               {resume.transactionId.replace(/-/g, "").slice(0, 8).toUpperCase()}.
             </span>
             <span className="rd-resume__actions">
@@ -405,7 +407,7 @@ export function ReturnDesk({
         {phase === "items" && lookup && (
           <div className="rd-items" data-testid="return-items">
             <div className="rd-meta" data-testid="return-sale-meta">
-              Sale #{lookup.saleNumber} · {new Date(lookup.createdAt).toLocaleDateString()} ·{" "}
+              Sale #{lookup.saleNumber} · {time.date(lookup.createdAt)} ·{" "}
               {formatCurrency(lookup.grandTotal)} · paid {lookup.tenders.map((t) => `${tenderLabel(t.type)} ${formatCurrency(t.amount)}`).join(" + ")}
             </div>
             <div className="rd-cols rd-headrow">

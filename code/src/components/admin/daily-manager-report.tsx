@@ -4,9 +4,11 @@ import { useState, useMemo, useEffect } from 'react';
 import type { StockAlert, StoreOverview } from '@/lib/persistence/types';
 import { hours, type WorkedShift } from '@/lib/admin/worked-time';
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays, formatDay, type StoreTime } from '@/lib/utils/store-time';
 
 interface DailyStats {
-  date: Date;
+  date: string;
   salesTotal: number;
   salesSubtotal: number;
   taxTotal: number;
@@ -66,7 +68,7 @@ interface CategoryRevenue {
 
 interface TransferItem {
   id: string;
-  date: Date;
+  date: string;
   direction: 'sent' | 'received';
   otherStoreName: string;
   productName: string;
@@ -92,20 +94,9 @@ function formatHourLabel(hour: number): string {
   return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
 }
 
-function getDateRangeForDay(date: Date): { start: Date; end: Date } {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(date);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-}
-
-function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], date: Date): DailyStats {
-  const { start, end } = getDateRangeForDay(date);
-
+function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], date: string, time: StoreTime): DailyStats {
   const dayTransactions = store.transactionEventPlaceholders?.filter((e) => {
-    const createdAt = new Date(e.createdAt);
-    return e.eventKind === 'transaction_placeholder' && createdAt >= start && createdAt <= end;
+    return e.eventKind === 'transaction_placeholder' && time.day(e.createdAt) === date;
   }) || [];
 
   const dayReturns = dayTransactions.filter((t) => t.payload?.is_return === 'true');
@@ -126,7 +117,7 @@ function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], da
 
   const hourlyBreakdown: Record<number, number> = {};
   daySales.forEach((transaction) => {
-    const hour = new Date(transaction.createdAt).getHours();
+    const hour = time.hour(transaction.createdAt);
     hourlyBreakdown[hour] = (hourlyBreakdown[hour] || 0) + safeNum(transaction.payload?.grand_total);
   });
 
@@ -174,8 +165,8 @@ function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], da
   });
 
   for (const worked of workedShifts) {
+    if (worked.date !== date) continue;
     const clockIn = new Date(worked.clockIn);
-    if (clockIn < start || clockIn > end) continue;
     // Also someone who clocked in but made no sales.
     const metrics = (employeeMetrics[worked.employeeId] ??= {
       employeeId: worked.employeeId,
@@ -195,9 +186,7 @@ function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], da
   }
 
   const dayShifts = store.shifts?.filter((s) => {
-    if (!s.openedAt) return false;
-    const openedAt = new Date(s.openedAt);
-    return openedAt >= start && openedAt <= end;
+    return time.day(s.openedAt) === date;
   }) || [];
 
   const shiftData: ShiftMetrics[] = dayShifts.map((shift) => {
@@ -328,7 +317,8 @@ function getWeatherInfo(code: number): { condition: string; icon: string; isRain
 }
 
 export function DailyManagerReport({ store, workedShifts }: { store: StoreOverview; workedShifts: WorkedShift[] }) {
-  const today = new Date();
+  const time = useStoreTime();
+  const today = time.today();
   const [selectedDate, setSelectedDate] = useState(today);
   const [notes, setNotes] = useState('');
 
@@ -346,7 +336,7 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
 
-  const stats = useMemo(() => computeDailyStats(store, workedShifts, selectedDate), [store, workedShifts, selectedDate]);
+  const stats = useMemo(() => computeDailyStats(store, workedShifts, selectedDate, time), [store, workedShifts, selectedDate, time]);
 
   // Fetch weather when date changes
   useEffect(() => {
@@ -357,10 +347,10 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
         // Bellflower, CA coordinates
         const lat = 33.8817;
         const lon = -118.1170;
-        const dateStr = selectedDate.toISOString().split('T')[0];
+        const dateStr = selectedDate;
 
-        const isToday = dateStr === new Date().toISOString().split('T')[0];
-        const isPast = selectedDate < new Date();
+        const isToday = dateStr === time.today();
+        const isPast = dateStr < time.today();
 
         let url: string;
         if (isToday) {
@@ -404,20 +394,17 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
     };
 
     fetchWeather();
-  }, [selectedDate]);
+  }, [selectedDate, time]);
 
-  const dayOfWeek = selectedDate.toLocaleDateString('en-US', { weekday: 'short' });
-  const fullDate = selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const dayOfWeek = formatDay(selectedDate, { weekday: 'short' });
+  const fullDate = formatDay(selectedDate);
 
   const handlePrevDay = () => {
-    const prev = new Date(selectedDate);
-    prev.setDate(prev.getDate() - 1);
-    setSelectedDate(prev);
+    setSelectedDate(addDays(selectedDate, -1));
   };
 
   const handleNextDay = () => {
-    const next = new Date(selectedDate);
-    next.setDate(next.getDate() + 1);
+    const next = addDays(selectedDate, 1);
     if (next <= today) {
       setSelectedDate(next);
     }
@@ -461,7 +448,7 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
   const employeeRoster = Object.values(stats.employeeMetrics).sort((a, b) => b.salesTotal - a.salesTotal);
 
   // Day transfers
-  const dayTransfers = transfers.filter((t) => t.date.toDateString() === selectedDate.toDateString());
+  const dayTransfers = transfers.filter((t) => t.date === selectedDate);
 
   const _locations = store.locations || [];
 
@@ -494,8 +481,8 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
         <div className="flex-1 flex items-center justify-center">
           <input
             type="date"
-            value={selectedDate.toISOString().split('T')[0]}
-            onChange={(e) => setSelectedDate(new Date(e.target.value))}
+            value={selectedDate}
+            onChange={(e) => { if (e.target.value) setSelectedDate(e.target.value); }}
             className="px-4 py-2 border border-zinc-300 rounded-2xl text-zinc-700"
           />
         </div>
@@ -694,10 +681,10 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {employeeRoster.map((emp) => {
               const clockInStr = emp.clockIn
-                ? emp.clockIn.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                ? time.time(emp.clockIn.getTime())
                 : '—';
               const clockOutStr = emp.clockOut
-                ? emp.clockOut.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                ? time.time(emp.clockOut.getTime())
                 : 'Still in';
 
               return (

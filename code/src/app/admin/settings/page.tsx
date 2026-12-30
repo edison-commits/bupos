@@ -14,6 +14,7 @@ import { formatCurrency } from "@/lib/format";
 // tax-rate edit threw.
 import { usePasswordGate } from "@/components/shared/password-gate";
 import { PracticeCompanyCard } from "@/components/admin/practice-company-card";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface StoreSettings {
   store: {
@@ -646,9 +647,10 @@ function ReceiptPreview({
   storePostalCode: string;
   storePhone: string;
 }) {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
-  const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  const time = useStoreTime();
+  const [now] = useState(() => Date.now());
+  const dateStr = time.date(now, { month: '2-digit', day: '2-digit', year: 'numeric' });
+  const timeStr = time.time(now, { hour: '2-digit', minute: '2-digit' });
 
   const SAMPLE_ITEMS = [
     { name: 'Cotton Crew Neck T-Shirt (L)', qty: 2, price: 24.99 },

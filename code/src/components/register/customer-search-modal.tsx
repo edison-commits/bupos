@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import type { Customer, CustomerPreference, TransactionEventPlaceholder, TransactionTenderPlaceholder } from "@/lib/domain/types";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface CustomerWithPreferences extends Customer {
   preferences?: CustomerPreference[];
@@ -29,6 +30,7 @@ export function CustomerSearchModal({
   onCancel,
   onCreateCustomer,
 }: CustomerSearchModalProps) {
+  const time = useStoreTime();
   const [query, setQuery] = useState("");
   const [showNewForm, setShowNewForm] = useState(false);
   const [newFirst, setNewFirst] = useState("");
@@ -265,7 +267,7 @@ export function CustomerSearchModal({
                       <div className="rounded-lg bg-zinc-50 px-4 py-2 space-y-1">
                         {(purchaseHistory.get(customer.id) ?? []).slice(0, 10).map((txn) => (
                           <div key={txn.transactionId} className="flex justify-between text-xs text-zinc-600">
-                            <span>{new Date(txn.date).toLocaleDateString()}</span>
+                            <span>{time.date(txn.date)}</span>
                             <span className="capitalize">{txn.tenderType}</span>
                             <span className="font-semibold">{formatCurrency(txn.total)}</span>
                           </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ReconciliationItem {
   productVariantId: string;
@@ -21,6 +22,7 @@ interface ReconciliationReport {
 }
 
 export default function ShopifyReconciliationPage() {
+  const time = useStoreTime();
   const [report, setReport] = useState<ReconciliationReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [repairing, setRepairing] = useState(false);
@@ -93,7 +95,7 @@ export default function ShopifyReconciliationPage() {
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b border-gray-200 px-5 py-4">
             <h2 className="text-lg font-semibold text-gray-900">Drift report</h2>
-            <p className="text-sm text-gray-500">Last checked {report?.summary.checkedAt ? new Date(report.summary.checkedAt).toLocaleString() : '—'}</p>
+            <p className="text-sm text-gray-500">Last checked {report?.summary.checkedAt ? time.dateTime(report.summary.checkedAt) : '—'}</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

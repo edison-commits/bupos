@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { findReceipt, listRecentReceipts } from "@/app/register/receipt-lookup-action";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { DEGRADATION_MATRIX } from "@/lib/offline/degradation-matrix";
 import { getCachedReceipts } from "@/lib/offline/idb-store";
 import type { PrintableReceipt } from "@/lib/receipt/printable-receipt";
@@ -20,6 +20,7 @@ import { usePanelKeys } from "./use-panel-keys";
 import type { ReceiptPrinter } from "./use-receipt-printer";
 
 import "./receipt-stub.css";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 /** Offline, every saved copy can be looked up, but only the newest are listed. */
 const LIST_LENGTH = 20;
@@ -57,6 +58,7 @@ async function cachedChoices(): Promise<ReceiptChoice[]> {
 }
 
 export function ReprintPanel({ printer, isOnline, isManager, onClose }: ReprintPanelProps) {
+  const time = useStoreTime();
   const [choices, setChoices] = useState<ReceiptChoice[] | null>(null);
   const [selected, setSelected] = useState<PrintableReceipt | null>(null);
   const [query, setQuery] = useState("");
@@ -154,7 +156,7 @@ export function ReprintPanel({ printer, isOnline, isManager, onClose }: ReprintP
                   <button type="button" className="rs-listbtn" disabled={busy} onClick={() => { void open(c.transactionId); }} data-testid="reprint-choice">
                     <span>
                       <strong>{c.kind === "return" ? "Return " : ""}#{c.saleNumber}</strong>
-                      <span className="rs-listsub">{formatDateTime(c.timestamp)}, {c.cashierName}</span>
+                      <span className="rs-listsub">{time.dateTime(c.timestamp)}, {c.cashierName}</span>
                     </span>
                     <span className="rs-listamount">{formatCurrency(c.grandTotal)}</span>
                   </button>

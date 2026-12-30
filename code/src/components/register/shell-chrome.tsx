@@ -15,24 +15,24 @@ import { useOnlineStatus } from '@/lib/offline/use-online-status';
 import { getPendingTransactions, OUTBOX_CHANGED_EVENT } from '@/lib/offline/idb-store';
 
 import { useStorageProbeResult } from './storage-probe';
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 /**
  * Register clock. Renders a placeholder on the server and the first client
- * render, then ticks every second — the org timezone comes from
- * `TimezoneBootstrap` (page.tsx), which sets the client default before this
- * mounts, so no hydration mismatch is possible and no tz prop is needed.
+ * render, then ticks every second on the store's clock.
  * Parity row 20 trade: the clock never clips — it shrinks under `nowrap`
  * last, exactly like the spike header.
  */
 export function ShellClock() {
+  const time = useStoreTime();
   const [now, setNow] = useState<string | null>(null);
 
   useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    const tick = () => setNow(time.time(Date.now(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [time]);
 
   return (
     <time

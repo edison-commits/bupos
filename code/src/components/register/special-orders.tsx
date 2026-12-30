@@ -20,6 +20,8 @@ import { PaymentSlip, PickupReceipt, paymentReceipt, type SlipSetup } from "./pa
 import { TenderChoice } from "./tender-choice";
 
 import "./register-form.css";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { formatDay } from "@/lib/utils/store-time";
 
 const STATUS: Record<SpecialOrderStatus, string> = {
   requested: "Not ordered yet",
@@ -30,13 +32,10 @@ const STATUS: Record<SpecialOrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
-const day = (value: string | null) =>
-  value ? new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "";
+const LONG_DAY: Intl.DateTimeFormatOptions = { month: "long", day: "numeric" };
 type OrderItem = SpecialOrderSummary["items"][number];
 const itemName = (i: OrderItem) => [i.name, variantLabel(i.name, i.variant)].filter(Boolean).join(", ");
 const itemText = (i: OrderItem) => `${i.quantity} x ${itemName(i)}`;
-/** A plain date has no time zone. Read as UTC it would show the day before. */
-const plainDay = (value: string) => day(`${value}T12:00:00`);
 
 /** What just happened, with whatever there is to print and whether cash moved. */
 export interface SpecialOrderDone {
@@ -58,6 +57,8 @@ export interface SpecialOrdersProps {
 }
 
 export function SpecialOrders({ justDone, slipSetup, isOnline, approval, onNew, onClose }: SpecialOrdersProps) {
+  const time = useStoreTime();
+  const day = (value: string | null) => (value ? time.date(value, LONG_DAY) : "");
   const [orders, setOrders] = useState<SpecialOrderSummary[] | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [tender, setTender] = useState<RegisterPaymentTender>("cash");
@@ -140,7 +141,7 @@ export function SpecialOrders({ justDone, slipSetup, isOnline, approval, onNew, 
   const steps = order
     ? [
         { name: "Ordered from vendor", when: day(order.orderedAt), done: order.orderedAt !== null || arrived },
-        { name: "Arrived in store", when: order.receivedAt ? day(order.receivedAt) : order.expectedAt ? `Expected ${day(order.expectedAt)}` : "", done: arrived },
+        { name: "Arrived in store", when: order.receivedAt ? day(order.receivedAt) : order.expectedAt ? `Expected ${formatDay(order.expectedAt, LONG_DAY)}` : "", done: arrived },
         { name: "Customer told", when: day(order.customerToldAt), done: order.status === "ready" },
         { name: "Picked up", when: "", done: false },
       ]
@@ -177,7 +178,7 @@ export function SpecialOrders({ justDone, slipSetup, isOnline, approval, onNew, 
                     {o.items[0] && `${o.items[0].quantity} × ${o.items[0].name}`}
                     <br /><small>{o.items.length > 1 ? `and ${o.items.length - 1} more` : o.items[0] && variantLabel(o.items[0].name, o.items[0].variant)}</small>
                   </span>
-                  <span><span className="rf-badge" data-status={o.status}>{STATUS[o.status]}</span><br /><small>{o.neededBy ? `Needed by ${plainDay(o.neededBy)}` : `Taken ${day(o.createdAt)}`}</small></span>
+                  <span><span className="rf-badge" data-status={o.status}>{STATUS[o.status]}</span><br /><small>{o.neededBy ? `Needed by ${formatDay(o.neededBy, LONG_DAY)}` : `Taken ${day(o.createdAt)}`}</small></span>
                   <span><strong>{formatCurrency(o.balanceDue)}</strong><br /><small>still owed</small></span>
                 </button>
               </li>

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "@/lib/api/client";
 import { safeErr } from "@/lib/logging/safe-err";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import type { StoreTime } from "@/lib/utils/store-time";
 
 type DiagnosticStatus = "ok" | "warning" | "critical";
 
@@ -119,15 +121,9 @@ function ShiftEvidenceCards({
   );
 }
 
-function formatAuditEventTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "time unavailable";
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
+function formatAuditEventTime(value: string, time: StoreTime): string {
+  if (Number.isNaN(new Date(value).getTime())) return "time unavailable";
+  return time.dateTime(value, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function helpTrailStatusBadge(rawStatus: unknown, fallback: "pending" | "reviewed"): { label: string; className: string } {
@@ -252,6 +248,7 @@ function HelpTrailErrorCard({ message, href, linkLabel }: { message: string; hre
 }
 
 function HelpAuditEventCard({ event, tone }: { event: AuditEvent; tone: "request" | "review" }) {
+  const time = useStoreTime();
   const isReview = tone === "review";
   const payload = event.payload ?? {};
   const receiptFingerprint = typeof payload.receiptFingerprint === "string" ? payload.receiptFingerprint : null;
@@ -274,7 +271,7 @@ function HelpAuditEventCard({ event, tone }: { event: AuditEvent; tone: "request
           Status: <span aria-label={`Help status: ${statusBadge.label}`} className={`inline-flex rounded-full border px-2 py-0.5 font-semibold ${statusBadge.className}`}>{statusBadge.label}</span>
         </span>
         <span>
-          {isReview ? "Reviewed" : "Requested"}: <time dateTime={event.created_at}>{formatAuditEventTime(event.created_at)}</time>
+          {isReview ? "Reviewed" : "Requested"}: <time dateTime={event.created_at}>{formatAuditEventTime(event.created_at, time)}</time>
         </span>
         <span>{isReview ? "Reviewed by" : "Actor"}: {isReview && typeof payload.reviewedBy === "string" ? payload.reviewedBy : event.actor_name ?? "Unknown"}</span>
         <span>Compact receipt: {receiptFingerprint ? `${receiptFingerprint.slice(0, 12)}…` : "not available"}</span>
@@ -310,6 +307,7 @@ function HelpAuditEventCard({ event, tone }: { event: AuditEvent; tone: "request
 }
 
 export default function AdminHelpPage() {
+  const time = useStoreTime();
   const [data, setData] = useState<DiagnosticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [packetLoading, setPacketLoading] = useState(false);
@@ -522,7 +520,7 @@ export default function AdminHelpPage() {
           {data && (
             <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-slate-600">
               <span className={`rounded-full border px-3 py-1 font-semibold ${statusStyles[data.status]}`}>{statusLabels[data.status]}</span>
-              <span>Last checked {new Date(data.checkedAt).toLocaleString()}</span>
+              <span>Last checked {time.dateTime(data.checkedAt)}</span>
               {data.locationId && <span>Location context: {data.locationId}</span>}
               <span>Request ID: {data.reqId}</span>
             </div>

@@ -294,6 +294,7 @@ async function resolveSession(scope: SessionRecord["scope"], cookieName: string,
     // location row) using the shared pgClient we already have open.
     let employee: Employee | undefined;
     let location: Location | undefined;
+    let timeZone: string;
     if (isPg() && pgClient) {
       // check-pool-org-filter: scoped-by-session-cookie-employee-id
       // session.employeeId came from the cookie-validated sessions row.
@@ -307,12 +308,14 @@ async function resolveSession(scope: SessionRecord["scope"], cookieName: string,
       // executing as that tenant.
       const { rows: empRows } = await pgClient.query(
         `SELECT id, organization_id, role_key, first_name, last_name, display_name, email,
-                pin_hint, is_active, location_ids, created_at, updated_at
+                pin_hint, is_active, location_ids, created_at, updated_at,
+                (SELECT timezone FROM organizations WHERE id = $2) AS org_time_zone
          FROM employees WHERE id = $1 AND organization_id = $2 AND is_active = true LIMIT 1`,
         [session.employeeId, session.organizationId],
       );
       const e = empRows[0] as Record<string, unknown> | undefined;
       if (!e) return null;
+      timeZone = (e.org_time_zone as string | null) || "UTC";
       employee = {
         id: e.id as string,
         organizationId: e.organization_id as string,
@@ -361,6 +364,7 @@ async function resolveSession(scope: SessionRecord["scope"], cookieName: string,
       const store = await readStore();
       employee = store.employees.find((entry) => entry.id === session.employeeId && entry.isActive);
       if (!employee) return null;
+      timeZone = store.organization?.timezone || "UTC";
       location = scope === "register"
         ? store.locations.find((entry) => entry.id === session.locationId && entry.isActive)
         : undefined;
@@ -368,7 +372,7 @@ async function resolveSession(scope: SessionRecord["scope"], cookieName: string,
     }
 
     if (scope === "admin") {
-      return { session, employee } satisfies AdminSessionContext;
+      return { session, employee, timeZone } satisfies AdminSessionContext;
     }
 
     if (!location) {

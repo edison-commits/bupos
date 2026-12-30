@@ -24,6 +24,7 @@ import { customerFromQuery, searchCustomers } from "@/lib/register/customer-sear
 
 import { ApprovalModal } from "./approval-modal";
 import { WorkPanel } from "./work-panel";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 const SHOWN = 50;
 const CONNECTION_LOST = "The store server didn't answer. Check the connection and try again.";
@@ -375,6 +376,7 @@ function TaxExemption({
 }
 
 function History({ customerId, isOnline }: { customerId: string; isOnline: boolean }) {
+  const time = useStoreTime();
   const [history, setHistory] = useState<CustomerHistoryResult | null>(null);
 
   useEffect(() => {
@@ -406,7 +408,7 @@ function History({ customerId, isOnline }: { customerId: string; isOnline: boole
         <ul className="bp-histlist" data-testid="customer-history">
           {history.purchases.map((p) => (
             <li key={p.id} className="bp-histrow">
-              <span className="bp-histrow__date">{new Date(p.createdAt).toLocaleDateString()}</span>
+              <span className="bp-histrow__date">{time.date(p.createdAt)}</span>
               <span className="bp-histrow__items">
                 {p.items.map((i) => (i.quantity > 1 ? `${i.quantity} × ${i.name}` : i.name)).join("; ")}
                 {STATUS_NOTE[p.status] && <strong> ({STATUS_NOTE[p.status]})</strong>}

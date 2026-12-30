@@ -7,6 +7,7 @@ import type {
   PromoCode,
 } from '@/lib/domain/types';
 import { LOOKBACK_HOURS, mayFollow, stateAfter } from '@/lib/register/time-clock';
+import { getOrgToday } from "@/lib/reports/day-range";
 
 // ── Row mappers ──────────────────────────────────────────────────────
 
@@ -231,7 +232,7 @@ export async function pgGetTimesheetSummaries(
   locationId: string,
   date?: string,
 ): Promise<TimesheetSummary[]> {
-  const targetDate = date ?? new Date().toISOString().slice(0, 10);
+  const targetDate = date ?? (await getOrgToday(organizationId));
   const entries = await pgReadTimeClockEntries(organizationId, locationId, targetDate);
 
   // Group by employee

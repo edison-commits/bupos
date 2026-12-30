@@ -4,41 +4,42 @@ import { useState, useMemo } from "react";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays } from "@/lib/utils/store-time";
 
 type DateRange = "today" | "7d" | "30d" | "all";
 
 export function SalesReports({ store }: { store: StoreOverview }) {
+  const time = useStoreTime();
   const [dateRange, setDateRange] = useState<DateRange>("today");
   const [hourStart, setHourStart] = useState(0);
   const [hourEnd, setHourEnd] = useState(23);
 
   const filteredTransactions = useMemo(() => {
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    let cutoffDate: Date;
+    const today = time.today();
+    let firstDay: string;
 
     switch (dateRange) {
       case "today":
-        cutoffDate = startOfToday;
+        firstDay = today;
         break;
       case "7d":
-        cutoffDate = new Date(startOfToday.getTime() - 7 * 24 * 60 * 60 * 1000);
+        firstDay = addDays(today, -7);
         break;
       case "30d":
-        cutoffDate = new Date(startOfToday.getTime() - 30 * 24 * 60 * 60 * 1000);
+        firstDay = addDays(today, -30);
         break;
       case "all":
-        cutoffDate = new Date(0);
+        firstDay = "";
         break;
     }
 
     return (store.transactionEventPlaceholders ?? []).filter((event) => {
       if (event.eventKind !== "transaction_placeholder") return false;
       if (!event.createdAt) return false;
-      const eventDate = new Date(event.createdAt);
-      return eventDate >= cutoffDate;
+      return time.day(event.createdAt) >= firstDay;
     });
-  }, [store.transactionEventPlaceholders, dateRange]);
+  }, [store.transactionEventPlaceholders, dateRange, time]);
 
   const transactionIds = useMemo(
     () => new Set(filteredTransactions.map((t) => t.transactionId)),
@@ -79,13 +80,12 @@ export function SalesReports({ store }: { store: StoreOverview }) {
   const salesByHour = useMemo(() => {
     const hourly: number[] = new Array(24).fill(0);
     filteredTransactions.forEach((event) => {
-      const date = new Date(event.createdAt);
-      const hour = date.getHours();
+      const hour = time.hour(event.createdAt);
       const grand_total = safeNum(event.payload?.grand_total);
       hourly[hour] += grand_total;
     });
     return hourly;
-  }, [filteredTransactions]);
+  }, [filteredTransactions, time]);
 
   const periodOverview = useMemo(() => {
     let totalSales = 0;
@@ -134,9 +134,7 @@ export function SalesReports({ store }: { store: StoreOverview }) {
     rows.push("Date,Time,Transaction ID,Employee,Total,Tax,Tender Type,Is Return");
 
     filteredTransactions.forEach((event) => {
-      const date = new Date(event.createdAt);
-      const dateStr = date.toISOString().split("T")[0];
-      const timeStr = date.toTimeString().split(" ")[0];
+      const [dateStr, timeStr] = time.stamp(event.createdAt).split(" ");
       const employee = (store.employees ?? []).find((e) => e.id === event.actorEmployeeId);
       const employeeName = employee?.displayName || "Unknown";
       const grand_total = event.payload?.grand_total || "0";
@@ -163,7 +161,7 @@ export function SalesReports({ store }: { store: StoreOverview }) {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sales-report-${new Date().toISOString().split("T")[0]}.csv`;
+    a.download = `sales-report-${time.today()}.csv`;
     a.click();
     window.URL.revokeObjectURL(url);
   };

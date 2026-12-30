@@ -10,6 +10,8 @@ import type {
   LedgerLocation,
   LedgerReport,
 } from "@/lib/reports/ledger";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays, type StoreTime } from "@/lib/utils/store-time";
 
 // WEB-10 (t_9606e4b5) — the ledger surface. Every view is ONE string matrix
 // (ledger-format.ts): the table renders it and the CSV export emits it, so the
@@ -30,29 +32,21 @@ const VIEWS: { key: ViewKey; label: string }[] = [
   { key: "drawer", label: "Drawer" },
 ];
 
-/** The WPF export stamp: local time, `yyyyMMdd-HHmmss`. */
-function exportStamp(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+/** The WPF export stamp: store time, `yyyyMMdd-HHmmss`. */
+function exportStamp(time: StoreTime): string {
+  return time.stamp(Date.now()).replace(/[-:]/g, "").replace(" ", "-");
 }
 
-function exportCsv(kind: string, matrix: Matrix): void {
+function exportCsv(kind: string, matrix: Matrix, time: StoreTime): void {
   const blob = new Blob([csvBody(matrix)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `bupos-report-${kind}-${exportStamp()}.csv`;
+  a.download = `bupos-report-${kind}-${exportStamp(time)}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-function shiftDays(iso: string, days: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d) + days * 86_400_000);
-  return t.toISOString().slice(0, 10);
 }
 
 function money(n: number): string {
@@ -66,6 +60,7 @@ export default function LedgerReportsClient({
   locations: LedgerLocation[];
   today: string;
 }) {
+  const time = useStoreTime();
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const [fromDay, setFromDay] = useState(today);
   const [toDay, setToDay] = useState(today);
@@ -185,10 +180,10 @@ export default function LedgerReportsClient({
             <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(today, today)} data-testid="ledger-preset-today">
               Today
             </button>
-            <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(shiftDays(today, -1), shiftDays(today, -1))} data-testid="ledger-preset-yesterday">
+            <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(addDays(today, -1), addDays(today, -1))} data-testid="ledger-preset-yesterday">
               Yesterday
             </button>
-            <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(shiftDays(today, -6), today)} data-testid="ledger-preset-week">
+            <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(addDays(today, -6), today)} data-testid="ledger-preset-week">
               Last 7 days
             </button>
             <button className="px-3 py-1.5 rounded border border-gray-300 hover:bg-gray-100" onClick={() => preset(`${today.slice(0, 7)}-01`, today)} data-testid="ledger-preset-month">
@@ -233,7 +228,7 @@ export default function LedgerReportsClient({
               ))}
               <button
                 className="ml-auto px-4 py-2 rounded text-sm font-medium bg-emerald-700 text-white hover:bg-emerald-600 disabled:opacity-50"
-                onClick={() => matrix && exportCsv(view, matrix)}
+                onClick={() => matrix && exportCsv(view, matrix, time)}
                 disabled={!matrix}
                 data-testid={`ledger-export-${view}`}
               >

@@ -6,6 +6,8 @@ import { formatCurrency } from "@/lib/format";
 // /api/expenses POST). Prior UI didn't thread actorPassword so
 // every $500+ expense failed with a generic 500 error.
 import { usePasswordGate } from "@/components/shared/password-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { formatDay } from '@/lib/utils/store-time';
 
 interface Expense {
   id: string; category: string; description: string; amount: string; expense_date: string;
@@ -29,6 +31,7 @@ const CAT_COLORS: Record<string, string> = {
 };
 
 export function ExpenseTracker() {
+  const time = useStoreTime();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [summary, setSummary] = useState<CategorySummary[]>([]);
   const [grandTotal, setGrandTotal] = useState(0);
@@ -57,10 +60,10 @@ export function ExpenseTracker() {
   // this, a user loading the page near a day boundary sees a React
   // hydration warning (different ISO strings on server vs. client).
   useEffect(() => {
-    const d = new Date();
-    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-    setForm((p) => p.expense_date ? p : { ...p, expense_date: d.toISOString().slice(0, 10) });
-  }, []);
+    const today = time.today();
+    setMonth(today.slice(0, 7));
+    setForm((p) => p.expense_date ? p : { ...p, expense_date: today });
+  }, [time]);
 
   const fetchExpenses = useCallback(async () => {
     setLoading(true);
@@ -188,9 +191,9 @@ export function ExpenseTracker() {
           <option value="">All Categories</option>
           {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
-        <button onClick={() => { setShowForm(true); setMessage(null); setForm({ category: 'supplies', description: '', amount: '', expense_date: new Date().toISOString().slice(0, 10), is_recurring: false, recurrence_period: '', notes: '' }); }}
+        <button onClick={() => { setShowForm(true); setMessage(null); setForm({ category: 'supplies', description: '', amount: '', expense_date: time.today(), is_recurring: false, recurrence_period: '', notes: '' }); }}
           /* R49: this onClick fires on user interaction (not during
-             render), so `new Date()` here is safe — no hydration gap. */
+             render), so reading the clock here is safe — no hydration gap. */
           className="touch-button px-4 py-2 rounded-lg bg-teal-700 text-white font-semibold text-sm hover:bg-teal-800 ml-auto">+ Add Expense</button>
       </div>
 
@@ -252,7 +255,7 @@ export function ExpenseTracker() {
             <tbody>
               {expenses.map((e) => (
                 <tr key={e.id} className="border-b border-zinc-100 hover:bg-zinc-50/50">
-                  <td className="px-3 py-2.5 text-zinc-600 text-xs">{new Date(e.expense_date).toLocaleDateString()}</td>
+                  <td className="px-3 py-2.5 text-zinc-600 text-xs">{formatDay(e.expense_date)}</td>
                   <td className="px-3 py-2.5"><span className={`px-2 py-0.5 rounded-full text-xs font-bold ${CAT_COLORS[e.category] || CAT_COLORS.other}`}>{e.category}</span></td>
                   <td className="px-3 py-2.5 text-zinc-800">{e.description}{e.notes && <span className="text-xs text-zinc-400 ml-1">— {e.notes}</span>}</td>
                   <td className="px-3 py-2.5 text-right font-medium text-zinc-900">{formatCurrency(Number(e.amount))}</td>

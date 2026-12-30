@@ -48,6 +48,32 @@ export async function getOrgToday(orgId: string): Promise<string> {
   return (rows[0] as { today: string }).today;
 }
 
+/**
+ * SQL for the date and time on the store's wall clock. `orgParam` is the
+ * query's placeholder for the organization id, such as "$1".
+ */
+export function storeClockSql(at: string, orgParam: string): string {
+  return `(${at} AT TIME ZONE COALESCE((SELECT timezone FROM organizations WHERE id = ${orgParam}), 'UTC'))`;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Start and end moments for a list's date filter, for `>= start` and `< end`.
+ * A plain date covers the store's whole day; a full timestamp is used as sent.
+ */
+export async function filterRange(
+  orgId: string,
+  from: string | null,
+  to: string | null,
+): Promise<{ start: string | null; end: string | null }> {
+  const fromDay = from && DAY_RE.test(from) ? from : null;
+  const toDay = to && DAY_RE.test(to) ? to : null;
+  if (!fromDay && !toDay) return { start: from, end: to };
+  const range = await buildOrgDayRange(orgId, (fromDay ?? toDay)!, (toDay ?? fromDay)!);
+  return { start: fromDay ? range.fromTs : from, end: toDay ? range.toTs : to };
+}
+
 export async function buildOrgDayRange(
   orgId: string,
   from: string,

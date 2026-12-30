@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { StoreOverview } from "@/lib/persistence/types";
 import type { GiftCardLedger, LayawayLedger } from "@/lib/admin/customer-ledgers";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays } from "@/lib/utils/store-time";
 
 interface DashboardKPIsProps {
   store: StoreOverview;
@@ -14,15 +16,13 @@ interface DashboardKPIsProps {
 }
 
 export function DashboardKPIs({ store, giftCards, layaways, locationId }: DashboardKPIsProps) {
+  const time = useStoreTime();
   // Use a stable placeholder on first render (matches server) then hydrate
-  // the real "today" on the client to avoid React #418 when the server's
-  // UTC day differs from the client's local day around midnight.
+  // the real "today" on the client to avoid React #418 around midnight.
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => { setNow(new Date()); }, []);
-  const todayStr = (now ?? new Date(0)).toISOString().slice(0, 10);
-  const yesterdayStr = new Date((now ?? new Date(0)).getTime() - 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  const todayStr = time.day(now ?? 0);
+  const yesterdayStr = addDays(todayStr, -1);
 
   const kpis = useMemo(() => {
     const today = todayStr;
@@ -38,9 +38,9 @@ export function DashboardKPIs({ store, giftCards, layaways, locationId }: Dashbo
         (!e.payload?.location_id || e.payload.location_id === locationId),
     );
 
-    const todaySales = allTxns.filter((e) => e.createdAt?.startsWith(today) && e.payload?.is_return !== "true");
-    const todayReturns = allTxns.filter((e) => e.createdAt?.startsWith(today) && e.payload?.is_return === "true");
-    const yesterdaySales = allTxns.filter((e) => e.createdAt?.startsWith(yesterday) && e.payload?.is_return !== "true");
+    const todaySales = allTxns.filter((e) => time.day(e.createdAt) === today && e.payload?.is_return !== "true");
+    const todayReturns = allTxns.filter((e) => time.day(e.createdAt) === today && e.payload?.is_return === "true");
+    const yesterdaySales = allTxns.filter((e) => time.day(e.createdAt) === yesterday && e.payload?.is_return !== "true");
 
     const todayGross = todaySales.reduce((s, e) => s + Number(e.payload?.grand_total ?? 0), 0);
     const todayReturnTotal = todayReturns.reduce((s, e) => s + Math.abs(Number(e.payload?.grand_total ?? 0)), 0);
@@ -54,7 +54,7 @@ export function DashboardKPIs({ store, giftCards, layaways, locationId }: Dashbo
       : todayGross > 0 ? 100 : 0;
 
     // Shift info
-    const todayShifts = (store.shifts ?? []).filter((s) => s.openedAt?.startsWith(today));
+    const todayShifts = (store.shifts ?? []).filter((s) => time.day(s.openedAt) === today);
     const openShifts = todayShifts.filter((s) => s.status === "open");
     const closedShifts = todayShifts.filter((s) => s.status === "closed");
     const totalVariance = closedShifts.reduce((s, sh) => s + Math.abs(sh.closingVariance ?? 0), 0);
@@ -66,7 +66,7 @@ export function DashboardKPIs({ store, giftCards, layaways, locationId }: Dashbo
 
     // Behavior flags (unreviewed)
     const unreviewedFlags = (store.behaviorFlags ?? []).filter((f) => !f.isReviewed).length;
-    const todayFlags = (store.behaviorFlags ?? []).filter((f) => f.createdAt?.startsWith(today)).length;
+    const todayFlags = (store.behaviorFlags ?? []).filter((f) => time.day(f.createdAt) === today).length;
 
     // Customer metrics
     const totalCustomers = (store.customers ?? []).length;
@@ -87,7 +87,7 @@ export function DashboardKPIs({ store, giftCards, layaways, locationId }: Dashbo
       todayFlags,
       totalCustomers,
     };
-  }, [store, locationId, todayStr, yesterdayStr]);
+  }, [store, locationId, todayStr, yesterdayStr, time]);
 
   const attentionItems = buildAttentionItems(kpis);
   const primaryAction = attentionItems[0] ?? {
@@ -127,7 +127,7 @@ export function DashboardKPIs({ store, giftCards, layaways, locationId }: Dashbo
                 year: "numeric",
                 month: "long",
                 day: "numeric",
-                timeZone: "America/Los_Angeles",
+                timeZone: time.timeZone,
               })
             : "\u00a0"/* nbsp reserves line height on SSR */}
         </p>

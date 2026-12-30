@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { authFetch } from '@/lib/api/client';
+import { useStoreTime } from '@/components/system/store-time-zone';
 
 interface Supplier { id: string; name: string }
 interface ReturnRow { id: string; rtv_number: string; supplier_name: string; status: string; reason: string; total_units: number; line_count: number; created_at: string }
 interface Variant { id: string; sku: string; product_name: string; name: string; on_hand: number }
 
 export default function SupplierReturnsPage() {
+  const time = useStoreTime();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [returns, setReturns] = useState<ReturnRow[]>([]);
   const [supplierId, setSupplierId] = useState('');
@@ -84,7 +86,7 @@ export default function SupplierReturnsPage() {
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3"><label className="grid gap-2 text-sm font-medium text-slate-700">Quantity<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className="rounded-lg border border-slate-300 px-3 py-2" /></label><label className="grid gap-2 text-sm font-medium text-slate-700 md:col-span-2">Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" /></label></div>
           <button onClick={createReturn} disabled={saving || !selected} className="mt-5 rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:bg-slate-300">{saving ? 'Creating…' : 'Create RTV'}</button>
         </section>
-        <section className="rounded-xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-200 px-5 py-4"><h2 className="text-xl font-semibold text-slate-900">Return history</h2></div><table className="w-full text-sm"><thead className="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-600"><tr><th className="px-4 py-3">RTV</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Units</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th></tr></thead><tbody>{returns.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No supplier returns yet.</td></tr> : returns.map((r) => <tr key={r.id} className="border-t border-slate-100"><td className="px-4 py-3 font-mono text-xs">{r.rtv_number}</td><td className="px-4 py-3">{r.supplier_name}</td><td className="px-4 py-3">{r.reason}</td><td className="px-4 py-3 text-right font-semibold">{r.total_units}</td><td className="px-4 py-3">{r.status}</td><td className="px-4 py-3">{new Date(r.created_at).toLocaleString()}</td></tr>)}</tbody></table></section>
+        <section className="rounded-xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-200 px-5 py-4"><h2 className="text-xl font-semibold text-slate-900">Return history</h2></div><table className="w-full text-sm"><thead className="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-600"><tr><th className="px-4 py-3">RTV</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Units</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th></tr></thead><tbody>{returns.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No supplier returns yet.</td></tr> : returns.map((r) => <tr key={r.id} className="border-t border-slate-100"><td className="px-4 py-3 font-mono text-xs">{r.rtv_number}</td><td className="px-4 py-3">{r.supplier_name}</td><td className="px-4 py-3">{r.reason}</td><td className="px-4 py-3 text-right font-semibold">{r.total_units}</td><td className="px-4 py-3">{r.status}</td><td className="px-4 py-3">{time.dateTime(r.created_at)}</td></tr>)}</tbody></table></section>
       </main>
     </div>
   );

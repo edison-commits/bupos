@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays, calendarDate, dayKey } from '@/lib/utils/store-time';
 
 interface Employee {
   id: string;
@@ -47,10 +49,6 @@ function getWeekDates(baseDate: Date): Date[] {
   return dates;
 }
 
-function formatDateKey(d: Date): string {
-  return d.toISOString().split('T')[0];
-}
-
 function formatDayHeader(d: Date): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
@@ -77,13 +75,10 @@ function getEmployeeColor(index: number) {
 type ViewMode = 'week' | 'day';
 
 export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
+  const time = useStoreTime();
   const activeEmployees = employees.filter((e) => e.isActive);
 
-  const [weekBase, setWeekBase] = useState(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  });
+  const [weekBase, setWeekBase] = useState(() => calendarDate(time.today()));
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -112,8 +107,8 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
   // Weekly hours per employee
   const weeklyHours = useMemo(() => {
     const hours: Record<string, number> = {};
-    const weekStart = formatDateKey(weekDates[0]);
-    const weekEnd = formatDateKey(weekDates[6]);
+    const weekStart = dayKey(weekDates[0]);
+    const weekEnd = dayKey(weekDates[6]);
     shifts.forEach((s) => {
       if (s.date >= weekStart && s.date <= weekEnd) {
         hours[s.employeeId] = (hours[s.employeeId] || 0) + getShiftHours(s.startTime, s.endTime);
@@ -125,8 +120,8 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
   // Stats
   const totalScheduledHours = Object.values(weeklyHours).reduce((a, b) => a + b, 0);
   const employeesScheduled = new Set(shifts.filter((s) => {
-    const weekStart = formatDateKey(weekDates[0]);
-    const weekEnd = formatDateKey(weekDates[6]);
+    const weekStart = dayKey(weekDates[0]);
+    const weekEnd = dayKey(weekDates[6]);
     return s.date >= weekStart && s.date <= weekEnd;
   }).map((s) => s.employeeId)).size;
 
@@ -143,14 +138,12 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
   };
 
   const handleThisWeek = () => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    setWeekBase(d);
+    setWeekBase(calendarDate(time.today()));
   };
 
   const openAddForm = (dateKey?: string, employeeId?: string) => {
     setEditingShift(null);
-    setFormDate(dateKey || formatDateKey(weekDates[0]));
+    setFormDate(dateKey || dayKey(weekDates[0]));
     setFormEmployee(employeeId || activeEmployees[0]?.id || '');
     setFormStart('09:00');
     setFormEnd('17:00');
@@ -205,17 +198,15 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
   };
 
   const handleCopyWeek = () => {
-    const weekStart = formatDateKey(weekDates[0]);
-    const weekEnd = formatDateKey(weekDates[6]);
+    const weekStart = dayKey(weekDates[0]);
+    const weekEnd = dayKey(weekDates[6]);
     const weekShifts = shifts.filter((s) => s.date >= weekStart && s.date <= weekEnd);
 
     const copied = weekShifts.map((s) => {
-      const d = new Date(s.date);
-      d.setDate(d.getDate() + 7);
       return {
         ...s,
         id: `shift-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        date: formatDateKey(d),
+        date: addDays(s.date, 7),
         published: false,
       };
     });
@@ -225,16 +216,14 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
   };
 
   const handlePublishWeek = () => {
-    const weekStart = formatDateKey(weekDates[0]);
-    const weekEnd = formatDateKey(weekDates[6]);
+    const weekStart = dayKey(weekDates[0]);
+    const weekEnd = dayKey(weekDates[6]);
     setShifts((prev) =>
       prev.map((s) => (s.date >= weekStart && s.date <= weekEnd ? { ...s, published: true } : s))
     );
   };
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayKey = formatDateKey(today);
+  const todayKey = time.today();
 
   const employeeColorMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof getEmployeeColor>>();
@@ -384,7 +373,7 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
                 <tr className="bg-zinc-50">
                   <th className="text-left px-3 py-3 text-sm font-semibold text-zinc-700 w-40 border-r border-zinc-200">Employee</th>
                   {weekDates.map((d) => {
-                    const dk = formatDateKey(d);
+                    const dk = dayKey(d);
                     const isToday = dk === todayKey;
                     return (
                       <th
@@ -418,7 +407,7 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
                         </div>
                       </td>
                       {weekDates.map((d) => {
-                        const dk = formatDateKey(d);
+                        const dk = dayKey(d);
                         const isToday = dk === todayKey;
                         const dayShifts = shiftsByDateEmployee.get(`${dk}|${emp.id}`) || [];
 
@@ -480,7 +469,7 @@ export function EmployeeScheduler({ employees }: EmployeeSchedulerProps) {
           {/* Day selector */}
           <div className="flex gap-1 overflow-x-auto pb-1">
             {weekDates.map((d) => {
-              const dk = formatDateKey(d);
+              const dk = dayKey(d);
               const isToday = dk === todayKey;
               const isSelected = selectedDay === dk || (!selectedDay && isToday);
               return (

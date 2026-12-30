@@ -9,6 +9,7 @@ import type { TenderEntry } from "./tender-panel";
 import { formatReceipt, type ReceiptData } from "@/lib/receipt/format-receipt";
 import { formatCurrency } from "@/lib/format";
 import { OfflineSurfaceGate } from "./offline-surface-gate";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ReceiptViewProps {
   transactionId: string;
@@ -47,6 +48,7 @@ export function ReceiptView({
   receiptHeader,
   receiptFooter,
 }: ReceiptViewProps) {
+  const time = useStoreTime();
   // R82-FE-H1: Esc dismisses (equivalent to "New Sale"). R81 added
   // role=dialog so keyboard-shortcuts.tsx global Esc yielded — but
   // there was no own Esc listener, so Esc did nothing.
@@ -145,7 +147,7 @@ export function ReceiptView({
               {storeName || "STORE"}
             </p>
             <p className="text-sm text-gray-600 mt-1">{locationName}</p>
-            <p className="text-xs text-gray-500 mt-1">{formatReceiptDate(timestamp)}</p>
+            <p className="text-xs text-gray-500 mt-1">{time.dateTime(timestamp)}</p>
             <p className="text-xs text-gray-500 mt-1">Cashier: {cashierName}</p>
             {cart.customerName && (
               <p className="text-xs text-gray-500">Customer: {cart.customerName}</p>
@@ -557,16 +559,4 @@ function ThermalPrintButton({
       </span>
     </button>
   );
-}
-
-function formatReceiptDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
 }

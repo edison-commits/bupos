@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import type { Customer, TransactionEventPlaceholder, TransactionTenderPlaceholder } from '@/lib/domain/types';
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ReceiptDetailProps {
   transaction: TransactionEventPlaceholder;
@@ -12,6 +13,7 @@ interface ReceiptDetailProps {
 }
 
 function ReceiptDetail({ transaction, customer, tenders, onClose }: ReceiptDetailProps) {
+  const time = useStoreTime();
   const transactionTenders = tenders.filter(t => t.transactionId === transaction.transactionId);
   const totalAmount = transactionTenders.reduce((sum, t) => sum + t.amount, 0);
 
@@ -70,13 +72,7 @@ function ReceiptDetail({ transaction, customer, tenders, onClose }: ReceiptDetai
               <div className="text-right">
                 <p className="text-xs font-medium text-zinc-600 uppercase tracking-wide">Date</p>
                 <p className="text-lg text-zinc-900 mt-1">
-                  {new Date(transaction.createdAt).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {time.dateTime(transaction.createdAt)}
                 </p>
               </div>
             </div>
@@ -183,6 +179,7 @@ export function CustomerReceiptLookup({
   transactions: TransactionEventPlaceholder[];
   tenders: TransactionTenderPlaceholder[];
 }) {
+  const time = useStoreTime();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionEventPlaceholder | null>(null);
@@ -359,16 +356,9 @@ export function CustomerReceiptLookup({
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
                           <p className="font-medium text-zinc-900">
-                            {new Date(transaction.createdAt).toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}{' '}
+                            {time.date(transaction.createdAt)}{' '}
                             at{' '}
-                            {new Date(transaction.createdAt).toLocaleTimeString('en-US', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
+                            {time.time(transaction.createdAt)}
                           </p>
                           <p className="text-sm text-zinc-600 mt-1">
                             {getTransactionItemsPreview(transaction)}

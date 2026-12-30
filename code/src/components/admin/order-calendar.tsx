@@ -3,6 +3,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { EntityId, Supplier, PurchaseOrder } from '@/lib/domain/types';
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { calendarDate, dayKey } from '@/lib/utils/store-time';
 
 // Event types and data structures
 export type EventType = 'order_due' | 'order_placed' | 'expected_delivery' | 'delivery_received' | 'custom_note';
@@ -68,10 +70,6 @@ const SHIPMENT_STATUS_COLORS: Record<ShipmentStatus, string> = {
   delayed: 'bg-red-100 text-red-800',
 };
 
-function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
-}
-
 function getRecurringDates(baseDate: Date, recurrence: RecurrenceType, monthsAhead: number = 3): Date[] {
   if (recurrence === 'none') return [baseDate];
 
@@ -112,8 +110,8 @@ function getStoreColor(locationId: string, locations: StoreLocation[]) {
 }
 
 export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees, locations, currentLocationId }: OrderCalendarProps) {
-  const today = useMemo(() => new Date(), []);
-  today.setHours(0, 0, 0, 0);
+  const time = useStoreTime();
+  const today = useMemo(() => calendarDate(time.today()), [time]);
 
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date(today));
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -169,7 +167,7 @@ export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees
       });
 
       if (po.expectedDate) {
-        const expectedDate = new Date(po.expectedDate);
+        const expectedDate = calendarDate(po.expectedDate);
         autoEvents.push({
           id: `po-expected-${po.id}`,
           date: expectedDate,
@@ -239,7 +237,7 @@ export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees
     const grouped = new Map<string, CalendarEvent[]>();
 
     filteredEvents.forEach((event) => {
-      const dateStr = formatDate(event.date);
+      const dateStr = dayKey(event.date);
       if (!grouped.has(dateStr)) {
         grouped.set(dateStr, []);
       }
@@ -454,7 +452,7 @@ export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees
           <div className="grid grid-cols-7 gap-0">
             {daysCells.map((day, idx) => {
               const isToday = day && day === today.getDate() && currentMonth.getMonth() === today.getMonth() && currentMonth.getFullYear() === today.getFullYear();
-              const dateStr = day ? formatDate(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day)) : '';
+              const dateStr = day ? dayKey(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day)) : '';
               const dayEvents = day ? eventsByDate.get(dateStr) || [] : [];
 
               return (
@@ -709,7 +707,7 @@ export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees
           )}
 
           <div className="space-y-2">
-            {(eventsByDate.get(formatDate(selectedDay)) || []).map((event) => {
+            {(eventsByDate.get(dayKey(selectedDay)) || []).map((event) => {
               const storeColor = getStoreColor(event.locationId || currentLocationId, locations);
               return (
                 <div
@@ -731,7 +729,7 @@ export function OrderCalendar({ suppliers, purchaseOrders, employees: _employees
                 </div>
               );
             })}
-            {(eventsByDate.get(formatDate(selectedDay)) || []).length === 0 && !showAddForm && (
+            {(eventsByDate.get(dayKey(selectedDay)) || []).length === 0 && !showAddForm && (
               <div className="text-sm text-zinc-500">No events scheduled</div>
             )}
           </div>

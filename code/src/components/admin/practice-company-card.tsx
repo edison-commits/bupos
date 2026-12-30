@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api/client";
-import { formatDateTime } from "@/lib/format";
 import { PRACTICE_MANAGER_PIN } from "@/lib/practice/constants";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 type Practice = { organizationId: string; createdAt: string } | null;
 
 /** Settings: set up practice mode, or start it over from today's catalog. */
 export function PracticeCompanyCard() {
+  const time = useStoreTime();
   const [practice, setPractice] = useState<Practice | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -65,7 +66,7 @@ export function PracticeCompanyCard() {
       {practice && (
         <div className="mt-3 grid gap-3 text-sm text-gray-700">
           <p data-testid="practice-ready">
-            Ready. Copied from your catalog on {formatDateTime(practice.createdAt)}. Staff
+            Ready. Copied from your catalog on {time.dateTime(practice.createdAt)}. Staff
             open it with the Practice mode button on the register&apos;s clock-in
             screen. The practice manager&apos;s PIN is {PRACTICE_MANAGER_PIN}.
           </p>

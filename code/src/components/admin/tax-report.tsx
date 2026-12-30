@@ -4,49 +4,42 @@ import React, { useState, useMemo } from 'react';
 import { StoreOverview } from '@/lib/persistence/types';
 import { formatCurrency } from "@/lib/format";
 import { csvCell } from "@/lib/format/csv-sanitize";
+import { useStoreTime } from "@/components/system/store-time-zone";
+import { addDays, formatDay } from '@/lib/utils/store-time';
 
 type DateRange = {
-  startDate: Date;
-  endDate: Date;
+  startDate: string;
+  endDate: string;
 };
 
 type PeriodType = 'custom' | 'monthly' | 'quarterly' | 'yearly';
 
 type MonthOption = {
   label: string;
-  startDate: Date;
-  endDate: Date;
+  startDate: string;
+  endDate: string;
 };
 
 type QuarterOption = {
   label: string;
-  startDate: Date;
-  endDate: Date;
+  startDate: string;
+  endDate: string;
 };
 
-const getCurrentYear = () => new Date().getFullYear();
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const getMonthOptions = (year: number): MonthOption[] => [
-  { label: `Jan ${year}`, startDate: new Date(year, 0, 1), endDate: new Date(year, 0, 31) },
-  { label: `Feb ${year}`, startDate: new Date(year, 1, 1), endDate: new Date(year, 1, 28) },
-  { label: `Mar ${year}`, startDate: new Date(year, 2, 1), endDate: new Date(year, 2, 31) },
-  { label: `Apr ${year}`, startDate: new Date(year, 3, 1), endDate: new Date(year, 3, 30) },
-  { label: `May ${year}`, startDate: new Date(year, 4, 1), endDate: new Date(year, 4, 31) },
-  { label: `Jun ${year}`, startDate: new Date(year, 5, 1), endDate: new Date(year, 5, 30) },
-  { label: `Jul ${year}`, startDate: new Date(year, 6, 1), endDate: new Date(year, 6, 31) },
-  { label: `Aug ${year}`, startDate: new Date(year, 7, 1), endDate: new Date(year, 7, 31) },
-  { label: `Sep ${year}`, startDate: new Date(year, 8, 1), endDate: new Date(year, 8, 30) },
-  { label: `Oct ${year}`, startDate: new Date(year, 9, 1), endDate: new Date(year, 9, 31) },
-  { label: `Nov ${year}`, startDate: new Date(year, 10, 1), endDate: new Date(year, 10, 30) },
-  { label: `Dec ${year}`, startDate: new Date(year, 11, 1), endDate: new Date(year, 11, 31) },
-];
+/** Whole months, with the first and last day both included. `first` counts from 0. */
+const monthsRange = (year: number, first: number, count: number): DateRange => {
+  const start = (month: number) =>
+    `${year + Math.floor(month / 12)}-${String((month % 12) + 1).padStart(2, '0')}-01`;
+  return { startDate: start(first), endDate: addDays(start(first + count), -1) };
+};
 
-const getQuarterOptions = (year: number): QuarterOption[] => [
-  { label: `Q1 ${year}`, startDate: new Date(year, 0, 1), endDate: new Date(year, 2, 31) },
-  { label: `Q2 ${year}`, startDate: new Date(year, 3, 1), endDate: new Date(year, 5, 30) },
-  { label: `Q3 ${year}`, startDate: new Date(year, 6, 1), endDate: new Date(year, 8, 30) },
-  { label: `Q4 ${year}`, startDate: new Date(year, 9, 1), endDate: new Date(year, 11, 31) },
-];
+const getMonthOptions = (year: number): MonthOption[] =>
+  MONTHS.map((name, month) => ({ label: `${name} ${year}`, ...monthsRange(year, month, 1) }));
+
+const getQuarterOptions = (year: number): QuarterOption[] =>
+  [0, 1, 2, 3].map((quarter) => ({ label: `Q${quarter + 1} ${year}`, ...monthsRange(year, quarter * 3, 3) }));
 
 interface DailyTaxData {
   date: string;
@@ -75,7 +68,8 @@ interface TaxSummary {
 }
 
 export function TaxReport({ store }: { store: StoreOverview }) {
-  const currentYear = getCurrentYear();
+  const time = useStoreTime();
+  const currentYear = Number(time.today().slice(0, 4));
   const [periodType, setPeriodType] = useState<PeriodType>('monthly');
   const [selectedMonthOption, setSelectedMonthOption] = useState<string>('Jan 2026');
   const [selectedQuarterOption, setSelectedQuarterOption] = useState<string>('Q1 2026');
@@ -89,8 +83,8 @@ export function TaxReport({ store }: { store: StoreOverview }) {
   const dateRange = useMemo((): DateRange => {
     if (periodType === 'custom') {
       return {
-        startDate: new Date(customStartDate),
-        endDate: new Date(customEndDate),
+        startDate: customStartDate,
+        endDate: customEndDate || time.today(),
       };
     }
 
@@ -105,14 +99,11 @@ export function TaxReport({ store }: { store: StoreOverview }) {
     }
 
     if (periodType === 'yearly') {
-      return {
-        startDate: new Date(selectedYear, 0, 1),
-        endDate: new Date(selectedYear, 11, 31),
-      };
+      return monthsRange(selectedYear, 0, 12);
     }
 
-    return { startDate: new Date(), endDate: new Date() };
-  }, [periodType, selectedMonthOption, selectedQuarterOption, customStartDate, customEndDate, selectedYear, monthOptions, quarterOptions]);
+    return { startDate: time.today(), endDate: time.today() };
+  }, [periodType, selectedMonthOption, selectedQuarterOption, customStartDate, customEndDate, selectedYear, monthOptions, quarterOptions, time]);
 
   const taxRate = useMemo(() => {
     if (store.locations && store.locations.length > 0) {
@@ -126,7 +117,7 @@ export function TaxReport({ store }: { store: StoreOverview }) {
     const tenders = store.transactionTenderPlaceholders || [];
 
     const filteredTransactions = transactions.filter((tx) => {
-      const txDate = new Date(tx.createdAt || new Date());
+      const txDate = time.day(tx.createdAt);
       return txDate >= dateRange.startDate && txDate <= dateRange.endDate;
     });
 
@@ -142,7 +133,7 @@ export function TaxReport({ store }: { store: StoreOverview }) {
       const txTax = Number(payload.tax_total ?? 0);
       const isReturn = payload.is_return === "true";
 
-      const dateKey = new Date(tx.createdAt || new Date()).toISOString().split('T')[0];
+      const dateKey = time.day(tx.createdAt);
 
       if (isReturn) {
         totalReturns += Math.abs(subtotal);
@@ -195,7 +186,7 @@ export function TaxReport({ store }: { store: StoreOverview }) {
     const variance = taxCollected - expectedTax;
 
     const dailyBreakdown = Array.from(dailyMap.values()).sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+      (a, b) => a.date.localeCompare(b.date)
     );
 
     return {
@@ -209,7 +200,10 @@ export function TaxReport({ store }: { store: StoreOverview }) {
       dailyBreakdown,
       taxRate,
     };
-  }, [store.transactionEventPlaceholders, store.transactionTenderPlaceholders, dateRange, taxRate]);
+  }, [store.transactionEventPlaceholders, store.transactionTenderPlaceholders, dateRange, taxRate, time]);
+
+  // A custom date can be cleared.
+  const showDay = (day: string) => (day ? formatDay(day) : 'any date');
 
   const handleExportCSV = () => {
     const { organization } = store;
@@ -217,8 +211,8 @@ export function TaxReport({ store }: { store: StoreOverview }) {
 
     const headers = [
       csvCell(`Tax Report - ${businessName}`),
-      csvCell(`Period: ${dateRange.startDate.toLocaleDateString()} to ${dateRange.endDate.toLocaleDateString()}`),
-      csvCell(`Generated: ${new Date().toLocaleDateString()}`),
+      csvCell(`Period: ${showDay(dateRange.startDate)} to ${showDay(dateRange.endDate)}`),
+      csvCell(`Generated: ${formatDay(time.today())}`),
       '',
       'Daily Breakdown',
       ['Date', 'Gross Sales', 'Returns', 'Net Sales', 'Tax Collected'].map(csvCell).join(','),
@@ -251,7 +245,7 @@ export function TaxReport({ store }: { store: StoreOverview }) {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `tax-report-${dateRange.startDate.getTime()}.csv`;
+    link.download = `tax-report-${dateRange.startDate}.csv`;
     link.click();
     window.URL.revokeObjectURL(url);
   };

@@ -36,10 +36,12 @@ import { ThemeToggle } from "./theme-toggle";
 import { AudioToggle } from "./audio-toggle";
 import { ProductRecommendations } from "./product-recommendations";
 import { formatCurrency } from "@/lib/format";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 export type { POSTerminalProps, Screen, ReceiptData, VoidState, HeldCart };
 
 export function POSTerminal(props: POSTerminalProps) {
+  const time = useStoreTime();
   const {
     products,
     variants,
@@ -262,7 +264,7 @@ export function POSTerminal(props: POSTerminalProps) {
             <div>
               <p className="font-black">Unsaved sale recovered from this register</p>
               <p className="text-sm font-medium text-amber-800">
-                Saved {new Date(restorableDraft.savedAt).toLocaleString()}. Restore it, or discard it and start fresh.
+                Saved {time.dateTime(restorableDraft.savedAt)}. Restore it, or discard it and start fresh.
               </p>
             </div>
             <div className="flex gap-2">
@@ -286,7 +288,7 @@ export function POSTerminal(props: POSTerminalProps) {
       )}
       {cart.items.length > 0 && !restorableDraft && (
         <div className="px-1 text-xs font-semibold text-zinc-500" aria-live="polite">
-          {autosaveStatus === "saved" && lastAutosavedAt ? `Autosaved ${new Date(lastAutosavedAt).toLocaleTimeString()}` : null}
+          {autosaveStatus === "saved" && lastAutosavedAt ? `Autosaved ${time.time(lastAutosavedAt)}` : null}
           {autosaveStatus === "error" ? "Autosave unavailable — keep this tab open until checkout or hold." : null}
         </div>
       )}
@@ -693,7 +695,7 @@ export function POSTerminal(props: POSTerminalProps) {
                       className="touch-button w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-left hover:bg-blue-50 active:bg-blue-100"
                     >
                       <p className="font-semibold">{held.label}</p>
-                      <p className="text-xs text-zinc-500">Held {new Date(held.heldAt).toLocaleTimeString()}</p>
+                      <p className="text-xs text-zinc-500">Held {time.time(held.heldAt)}</p>
                     </button>
                   ))}
                 </div>

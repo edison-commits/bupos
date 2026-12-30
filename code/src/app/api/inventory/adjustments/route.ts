@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import { orgQuery } from "@/lib/supabase-rest";
 import { withAdminAuth } from "@/lib/api/with-auth";
 import { safeErr } from "@/lib/logging/safe-err";
+import { filterRange, storeClockSql } from "@/lib/reports/day-range";
 
 const MAX_PAGE_SIZE = 200;
 const LARGE_NEGATIVE_THRESHOLD = -10;
+/** Before 7 AM or from 9 PM on the store's clock. $1 is the organization. */
+const STORE_HOUR = `EXTRACT(HOUR FROM ${storeClockSql("ia.created_at", "$1")})`;
+const AFTER_HOURS = `(${STORE_HOUR} < 7 OR ${STORE_HOUR} >= 21)`;
 
 type QueryValue = string | number | string[];
 
@@ -53,10 +57,11 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
 
     if (reason) conditions.push(`ia.reason = ${addParam(values, reason)}`);
     if (employeeId) conditions.push(`ia.employee_id = ${addParam(values, employeeId)}::uuid`);
-    if (from) conditions.push(`ia.created_at >= ${addParam(values, from)}::timestamptz`);
-    if (to) conditions.push(`ia.created_at < ${addParam(values, to)}::timestamptz`);
+    const { start, end } = await filterRange(orgId, from, to);
+    if (start) conditions.push(`ia.created_at >= ${addParam(values, start)}::timestamptz`);
+    if (end) conditions.push(`ia.created_at < ${addParam(values, end)}::timestamptz`);
     if (risk === "large_negative") conditions.push(`ia.delta <= ${LARGE_NEGATIVE_THRESHOLD}`);
-    if (risk === "after_hours") conditions.push(`(EXTRACT(HOUR FROM ia.created_at) < 7 OR EXTRACT(HOUR FROM ia.created_at) >= 21)`);
+    if (risk === "after_hours") conditions.push(AFTER_HOURS);
     if (search) {
       const escaped = search.replace(/[%_\\]/g, "\\$&");
       conditions.push(`(LOWER(p.name) ILIKE ${addParam(values, `%${escaped}%`)} OR LOWER(pv.sku) ILIKE $${values.length})`);
@@ -83,7 +88,7 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
          COALESCE(SUM(CASE WHEN ia.delta < 0 THEN ABS(ia.delta) ELSE 0 END), 0)::int AS units_removed,
          COALESCE(SUM(CASE WHEN ia.delta > 0 THEN ia.delta ELSE 0 END), 0)::int AS units_added,
          COUNT(*) FILTER (WHERE ia.delta <= ${LARGE_NEGATIVE_THRESHOLD})::int AS large_negative_count,
-         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM ia.created_at) < 7 OR EXTRACT(HOUR FROM ia.created_at) >= 21)::int AS after_hours_count
+         COUNT(*) FILTER (WHERE ${AFTER_HOURS})::int AS after_hours_count
        FROM inventory_adjustments ia
        JOIN product_variants pv ON pv.id = ia.product_variant_id AND pv.organization_id = $1
        JOIN products p ON p.id = pv.product_id AND p.organization_id = $1
@@ -156,7 +161,7 @@ export const GET = withAdminAuth("inventory.adjust", async (request, ctx) => {
          e.display_name AS employee_name,
          (ia.resulting_on_hand - ia.delta) AS previous_on_hand,
          (ia.delta <= ${LARGE_NEGATIVE_THRESHOLD}) AS is_large_negative,
-         (EXTRACT(HOUR FROM ia.created_at) < 7 OR EXTRACT(HOUR FROM ia.created_at) >= 21) AS is_after_hours,
+         ${AFTER_HOURS} AS is_after_hours,
          (ia.delta < 0 AND COUNT(*) FILTER (WHERE ia.delta < 0) OVER (PARTITION BY ia.employee_id, ia.product_variant_id) >= 3) AS is_repeat_pattern
        FROM inventory_adjustments ia
        JOIN product_variants pv ON pv.id = ia.product_variant_id AND pv.organization_id = $1

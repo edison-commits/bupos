@@ -47,6 +47,7 @@ import {
 } from "@/lib/offline/z-day";
 import { opTypeOf } from "@/lib/offline/op-log";
 import { closeShiftEnhancedAction } from "@/app/register/shift-actions";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 interface ZDraftPanelProps {
   cashierName: string;
@@ -71,6 +72,7 @@ export function serverZFromReport(report: {
 }
 
 export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanelProps) {
+  const time = useStoreTime();
   const { entries } = useOutbox();
   const { isOnline } = useOnlineStatus();
   const [acked, setAcked] = useState<AckedOpRow[]>([]);
@@ -259,7 +261,7 @@ export function ZDraftPanel({ cashierName, openingFloat, onCancel }: ZDraftPanel
           <div className="rounded-2xl border px-4 py-4" style={{ borderColor: "var(--bp-panel-line)", background: "var(--bp-panel-muted)" }} data-testid="z-projection">
             <p className="text-sm font-semibold">Day so far — projection (display only)</p>
             <p className="mt-1 text-xs" style={{ color: "var(--color-text-secondary)" }}>
-              server baseline {baseline ? `captured ${new Date(baseline.capturedAt).toLocaleTimeString()}` : "none yet"} ·{" "}
+              server baseline {baseline ? `captured ${time.time(baseline.capturedAt)}` : "none yet"} ·{" "}
               {projection.basis.ackedSinceCount} acked since · {projection.basis.pendingCount} pending
             </p>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-sm" data-testid="z-projection-lines">

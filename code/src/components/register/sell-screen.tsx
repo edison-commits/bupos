@@ -65,6 +65,7 @@ import { hasPermission } from "@/lib/domain/permissions";
 import { TAX_EXEMPT_PERMISSION } from "@/lib/register/tax-exempt";
 
 import "./sell-screen.css";
+import { useStoreTime } from "@/components/system/store-time-zone";
 
 /** Under this many, the stock count on a tile is highlighted. */
 const LOW_STOCK = 5;
@@ -81,6 +82,7 @@ const MAX_TILES = 120;
 export type CatalogStatus = Pick<CatalogState, "complete" | "loaded" | "total" | "failed" | "checkedAt"> & { retry: () => void };
 
 export function SellScreen(props: POSTerminalProps & { commitNotice?: string; practice?: boolean; catalogStatus?: CatalogStatus }) {
+  const time = useStoreTime();
   const { catalogStatus } = props;
   const itemsLoading = catalogStatus?.complete === false;
   const pos = usePOSTerminal(props);
@@ -605,7 +607,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
         {restorableDraft && (
           <div className="bp-draftnote" role="status" data-testid="draft-restore">
             <span>
-              Unsaved sale recovered from this register, saved {new Date(restorableDraft.savedAt).toLocaleString()}.
+              Unsaved sale recovered from this register, saved {time.dateTime(restorableDraft.savedAt)}.
             </span>
             <span className="bp-draftnote__actions">
               <BpButton label="Restore saved sale" onClick={handleRestoreDraft} data-testid="draft-restore-yes">

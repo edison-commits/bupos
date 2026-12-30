@@ -8,6 +8,7 @@ import { validateBody, returnCreateSchema, returnUpdateSchema } from '@/lib/vali
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { storeClockSql } from '@/lib/reports/day-range';
 /**
  * Returns API
  * GET  - List all returns (paginated)
@@ -378,10 +379,9 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
     // Generate return number: RET-BEL-YYMMDD-NNN — retry loop handles concurrent collision.
     // Reuse the same client so we're still inside the FOR UPDATE lock.
     // R30-C3: belt+suspenders org filter.
-    const { rows: locRows } = await client.query('SELECT name FROM locations WHERE id = $1 AND organization_id = $2', [locationId, orgId]);
+    const { rows: locRows } = await client.query(`SELECT name, to_char(${storeClockSql('now()', '$2')}, 'YYMMDD') AS today FROM locations WHERE id = $1 AND organization_id = $2`, [locationId, orgId]);
     const locCode = ((locRows[0] as { name?: string })?.name || 'STR').slice(0, 3).toUpperCase();
-    const now = new Date();
-    const dateStr = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const dateStr = (locRows[0] as { today?: string })?.today ?? '';
 
     const returnId = randomUUID();
     let returnNumber = '';

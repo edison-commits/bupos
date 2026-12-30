@@ -13,6 +13,7 @@ import { useSearchParams } from 'next/navigation';
 import { authFetch } from '@/lib/api/client';
 
 import { safeErr } from "@/lib/logging/safe-err";
+import { useStoreTime } from "@/components/system/store-time-zone";
 interface AuditEvent {
   id: string;
   transaction_id: string;
@@ -51,33 +52,6 @@ const EVENT_KIND_COLORS: Record<string, string> = {
 
 const getEventColor = (eventKind: string): string => {
   return EVENT_KIND_COLORS[eventKind] || 'bg-gray-100 text-gray-800';
-};
-
-const formatDate = (isoString: string): string => {
-  try {
-    const date = new Date(isoString);
-    return date.toLocaleDateString('en-US', {
-      month: '2-digit',
-      day: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return isoString;
-  }
-};
-
-const formatTime = (isoString: string): string => {
-  try {
-    const date = new Date(isoString);
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    });
-  } catch {
-    return isoString;
-  }
 };
 
 const helpActionLabel = (event: AuditEvent): string => {
@@ -259,6 +233,7 @@ const helpActionDetails = (
 };
 
 function AuditPageInner() {
+  const time = useStoreTime();
   const searchParams = useSearchParams();
   const initialEventKind = searchParams.get('event_kind') ?? '';
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -614,10 +589,10 @@ function AuditPageInner() {
                       <tr className="hover:bg-slate-50 transition-colors">
                         <td className="px-4 py-3 text-sm whitespace-nowrap">
                           <div className="font-medium text-slate-900">
-                            {formatDate(event.created_at)}
+                            {time.date(event.created_at)}
                           </div>
                           <div className="text-xs text-slate-500">
-                            {formatTime(event.created_at)}
+                            {time.time(event.created_at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-sm">
