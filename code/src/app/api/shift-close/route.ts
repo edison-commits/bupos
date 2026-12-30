@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MONEY_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { registerPaymentTotals, type RegisterPaymentTotal } from "@/lib/register/register-payments";
 import { orgQuery, orgTx } from "@/lib/supabase-rest";
 import { withDualAuth, withAdminAuth } from "@/lib/api/with-auth";
@@ -371,7 +372,7 @@ export async function buildZReport(
           `SELECT tt.tender_type, SUM(tt.amount)::numeric AS amount, COUNT(*)::int AS count
            FROM transaction_tenders tt
            JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
-           WHERE tt.transaction_id = ANY($1)
+           WHERE tt.transaction_id = ANY($1) AND ${MONEY_TENDER_SQL}
            GROUP BY tt.tender_type
            ORDER BY amount DESC`,
           [allShiftTxnIds, orgId],
@@ -381,7 +382,7 @@ export async function buildZReport(
           `SELECT tt.tender_type, SUM(tt.amount)::numeric AS amount, COUNT(*)::int AS count
            FROM transaction_tenders tt
            JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
-           WHERE tt.transaction_id = ANY($1)
+           WHERE tt.transaction_id = ANY($1) AND ${MONEY_TENDER_SQL}
            GROUP BY tt.tender_type
            ORDER BY amount DESC`,
           [allShiftTxnIds, orgId],

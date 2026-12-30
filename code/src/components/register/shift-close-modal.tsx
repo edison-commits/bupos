@@ -1,5 +1,6 @@
 "use client";
 
+import { tenderName } from "@/lib/receipt/printable-receipt";
 import { useState, useMemo, useEffect } from "react";
 import { NumpadInput } from "./numpad-input";
 import { REGISTER_PAYMENT_LABELS, type RegisterPaymentTotal } from "@/lib/register/register-payments";
@@ -132,7 +133,7 @@ function ShiftCloseBody({
                 <div className="space-y-1">
                   {tenderBreakdown.map((t) => (
                     <div key={t.type} className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-2 text-sm">
-                      <span className="capitalize">{t.type === "store_credit" ? "Store credit" : t.type}</span>
+                      <span>{tenderName(t.type)}</span>
                       <span className="font-semibold">{t.count} txn · {formatCurrency(t.total)}</span>
                     </div>
                   ))}
@@ -146,7 +147,7 @@ function ShiftCloseBody({
                 <div className="space-y-1">
                   {registerPayments.map((p) => (
                     <div key={`${p.kind}-${p.tenderType}`} className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-2 text-sm">
-                      <span>{REGISTER_PAYMENT_LABELS[p.kind]}, {p.tenderType}</span>
+                      <span>{REGISTER_PAYMENT_LABELS[p.kind]}, {tenderName(p.tenderType).toLowerCase()}</span>
                       <span className="font-semibold">{p.count} · {formatCurrency(p.amount)}</span>
                     </div>
                   ))}

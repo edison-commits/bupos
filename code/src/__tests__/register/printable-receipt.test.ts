@@ -3,6 +3,7 @@ import type { ReceiptData } from "@/components/register/usePOSTerminal";
 import { formatPrintableReceipt, wrapText } from "@/lib/receipt/escpos-receipt";
 import {
   printableFromRegister,
+  receiptHeadline,
   tendersAsHandedOver,
   toReceiptLine,
   touchesCash,
@@ -101,5 +102,37 @@ describe("ESC/POS receipt", () => {
   it("wraps at spaces and splits a word longer than the paper", () => {
     expect(wrapText("one two three", 7)).toEqual(["one two", "three"]);
     expect(wrapText("abcdefghij", 4)).toEqual(["abcd", "efgh", "ij"]);
+  });
+});
+
+describe("exchange receipt", () => {
+  const line = (productName: string, unitPrice: number) => ({ productName, variantName: "", unitPrice, quantity: 1 });
+  const exchange = (o: { back: number; next: number; refund?: number; paid?: number; change?: number }) => printableFromRegister(sale({
+    variant: "return", referenceSaleNumber: "FFFF0000", changeDue: o.change ?? 0,
+    cart: { id: "cart", items: [line("Old shirt", o.back)] } as unknown as ReceiptData["cart"],
+    totals: { subtotal: -o.back, modifiersTotal: 0, discountTotal: 0, taxTotal: 0, grandTotal: -o.back, itemCount: 1 },
+    tenders: o.refund ? [{ type: "cash", amount: o.refund }] : [],
+    exchange: { saleNumber: "EEEE1111", items: [line("New jacket", o.next)], total: o.next, tenders: o.paid ? [{ type: "cash", amount: o.paid }] : [] },
+  }), store);
+
+  it.each([
+    ["customer pays with the right money", { back: 50, next: 80, paid: 30 }, { label: "Customer paid", amount: 30 }, ["Paid, Cash"], true],
+    ["customer gets change", { back: 50, next: 80, paid: 30, change: 10 }, { label: "Change due", amount: 10 }, ["Paid, Cash", "Change"], true],
+    ["customer gets money back", { back: 80, next: 50, refund: 30 }, { label: "Refund", amount: 30 }, ["Refund, Cash"], true],
+    ["same price", { back: 50, next: 50 }, { label: "Even exchange", amount: 0 }, ["Even exchange"], false],
+  ])("shows only the money that moved: %s", (_name, amounts, headline, rows, drawer) => {
+    const r = exchange(amounts);
+    expect(receiptHeadline(r)).toEqual(headline);
+    expect(touchesCash(r)).toBe(drawer);
+    const printed = text(r);
+    for (const row of rows) expect(printed).toContain(row);
+    expect(printed).toContain("EXCHANGE");
+    expect(printed).toContain("Old shirt");
+    expect(printed).toContain("New items, sale EEEE1111");
+    expect(printed).toContain("New jacket");
+  });
+
+  it("shows the cash handed over, with the change under it", () => {
+    expect(exchange({ back: 50, next: 80, paid: 30, change: 10 }).exchange!.paid).toEqual([{ type: "cash", amount: 40 }]);
   });
 });

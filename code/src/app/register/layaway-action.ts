@@ -70,6 +70,7 @@ export async function startLayawayAction(input: {
   cardReference?: string;
   dueDate?: string;
   notes?: string;
+  itemsInHand?: boolean;
 }): Promise<LayawayActionResult<LayawayResult>> {
   return run("layaway_start", (client, actor, context, config) =>
     startLayaway(client, actor, {

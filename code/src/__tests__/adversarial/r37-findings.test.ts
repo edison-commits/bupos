@@ -28,23 +28,12 @@ describe("R37 findings", () => {
   });
 
   describe("R37-H2: admin refund paths include modifier upcharges + correct denominator", () => {
-    it("/api/returns/process tracks paidModifierTotal + uses origTaxableBase", () => {
-      // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
-// shared commit core (single replay authority); pins scan route + core.
-const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
-      expect(src).toMatch(/paidModifierTotal/);
-      expect(src).toMatch(/const origTaxableBase = origSubtotal \+ origModifiersTotal/);
-      expect(src).toMatch(/weightedModifierUnit/);
-      // Denominators switched from origSubtotal → origTaxableBase
-      expect(src).toMatch(/1 - origDiscount \/ origTaxableBase/);
-      expect(src).toMatch(/origTaxTotal \/ origTaxableBase/);
-    });
-    it("/api/returns POST tracks paidModifierTotal + uses origTaxableBase", () => {
-      const src = read("src/app/api/returns/route.ts");
-      expect(src).toMatch(/paidModifierTotal/);
-      expect(src).toMatch(/const origTaxableBase = origSubtotal \+ origModifiersTotal/);
-      // The refund multiplier now adds weightedModifierUnit
-      expect(src).toMatch(/\(orig\.unitPrice \+ weightedModifierUnit\) \* paidShare/);
+    // Both take the per-line amounts from paidPerLine, which counts modifiers
+    // in the amount paid and in the base for discounts and tax (refund-math.test.ts).
+    it.each(["src/lib/returns/commit-return.ts", "src/app/api/returns/route.ts"])("%s refunds from paidPerLine", (file) => {
+      const src = read(file);
+      expect(src).toMatch(/const \{ paid, taxRate \} = paidPerLine\(/);
+      expect(src).toMatch(/paidTotal: \(prev\?\.paidTotal \?\? 0\) \+ paid\[i\]/);
     });
   });
 

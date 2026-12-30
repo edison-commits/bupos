@@ -134,9 +134,10 @@ describe("R28 MEDIUM+LOW cleanup", () => {
   });
 
   describe("M9 register-side refund tax-rate cap", () => {
+    // The rate now comes from paidPerLine; refund-math.test.ts checks the cap itself.
     const src = read("src/app/register/return-action.ts");
-    it("caps origTaxRate at 0.5", () => {
-      expect(src).toMatch(/Math\.min\(0\.5, Math\.max\(0, rawRate\)\)/);
+    it("takes its tax rate from paidPerLine, which caps it at 0.5", () => {
+      expect(src).toMatch(/taxRate: paidTaxRate \} = paidPerLine\(/);
     });
   });
 

@@ -13,7 +13,7 @@ import { checkoutAction } from "@/app/register/checkout-action";
 import { voidCommittedSaleAction } from "@/app/register/void-commit-action";
 import { hasPermission } from "@/lib/domain/permissions";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
-import { printableFromRegister } from "@/lib/receipt/printable-receipt";
+import { printableFromRegister, type ReceiptLineSource } from "@/lib/receipt/printable-receipt";
 import { saveCachedReceipt, savePendingTransaction, cacheCatalog, getAllCartDrafts, getCartDraft, removeCartDraft, saveCartDraft, takeCartDraft, getCachedCatalog, type CartDraft } from "@/lib/offline/idb-store";
 import type { CatalogState } from "@/lib/register/catalog-sync";
 import { classifyFreshness, gatePriceSensitiveResync, sourceVersionFor, sourceVersionOfJson, RESYNC_COOLDOWN_MS } from "@/lib/offline/read-models";
@@ -171,8 +171,8 @@ export interface ReceiptData {
   noReceipt?: boolean;
   /** Shown after a refund to store credit. */
   storeCreditBalance?: number;
-  exchangeSaleNumber?: string;
-  exchangeTotal?: number;
+  /** The new sale in an exchange. `tenders` then holds only money given back. */
+  exchange?: { saleNumber: string; items: ReceiptLineSource[]; total: number; tenders: { type: string; amount: number }[] };
 }
 
 export interface VoidState {
@@ -633,7 +633,10 @@ export function usePOSTerminal({
   }, [employee.id]);
 
   const logEvent = useCallback((eventType: TransactionEventType, referenceId: string, payload: Record<string, string>) => {
-    logTransactionEvent({
+    // Cart updaters call this while React is drawing. A server call started there
+    // holds up everything typed until it answers, so a scan made meanwhile lost
+    // digits. It starts once the drawing is done.
+    setTimeout(() => void logTransactionEvent({
       organizationId: employee.organizationId,
       locationId: location.id,
       employeeId: employee.id,
@@ -641,7 +644,7 @@ export function usePOSTerminal({
       referenceId,
       eventType,
       payload,
-    }).catch(() => { /* fire-and-forget for non-critical events */ });
+    }).catch(() => { /* fire-and-forget for non-critical events */ }), 0);
   }, [employee.organizationId, employee.id, location.id, registerSession.id]);
 
   // Build product grid items
@@ -699,6 +702,7 @@ export function usePOSTerminal({
 
   const handleAddItem = useCallback((variant: ProductVariant, product: Product) => {
     setError(null);
+    setVoidedNotice(null);
     setCart((prev) => {
       const next = addItem(prev, {
         productVariantId: variant.id,
@@ -1312,6 +1316,7 @@ export function usePOSTerminal({
     cardReference?: string;
     dueDate?: string;
     notes?: string;
+    itemsInHand?: boolean;
   }): Promise<string | null> => {
     setProcessing(true);
     setError(null);
@@ -1376,8 +1381,8 @@ export function usePOSTerminal({
         playVoid();
         setVoidedNotice(
           res.cardRefundPending
-            ? "Sale voided — CARD REFUND PENDING at the terminal"
-            : "Sale voided; stock and balances restored",
+            ? "Sale voided. Refund the card on the card terminal."
+            : "Sale voided. Stock and balances are back as they were.",
         );
         setReceipt(null);
         setScreen("selling");
@@ -1695,7 +1700,7 @@ export function usePOSTerminal({
     (result: Extract<ReturnCommitResult, { ok: true }>, exchanged: boolean) => {
       setReceipt({
         transactionId: result.returnTransactionId,
-        cart: freshCart(),
+        cart: { ...freshCart(), items: result.items as CartLineItem[] },
         totals: {
           subtotal: -result.refundSubtotal,
           modifiersTotal: 0,
@@ -1705,14 +1710,21 @@ export function usePOSTerminal({
           itemCount: 0,
         },
         tenders: result.refundTenders.map((t) => ({ type: t.type as TenderType, amount: t.amount })),
-        changeDue: 0,
+        changeDue: result.exchange?.changeDue ?? 0,
         timestamp: new Date().toISOString(),
         loyaltyPointsEarned: 0,
         loyaltyPointsRedeemed: 0,
         variant: "return",
         referenceSaleNumber: result.originalSaleNumber,
         ...(result.exchange
-          ? { exchangeSaleNumber: result.exchange.saleNumber, exchangeTotal: result.exchange.saleTotal }
+          ? {
+              exchange: {
+                saleNumber: result.exchange.saleNumber,
+                items: result.exchange.items,
+                total: result.exchange.saleTotal,
+                tenders: result.exchange.saleTenders,
+              },
+            }
           : {}),
       });
       if (exchanged) {

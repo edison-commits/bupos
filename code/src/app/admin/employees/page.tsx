@@ -1,6 +1,7 @@
 'use client';
 
 
+import { locationLabel } from "@/lib/locations/location-label";
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Plus, Search, Edit2, Lock, Eye, EyeOff } from 'lucide-react';
@@ -50,7 +51,7 @@ type ModalMode = 'create' | 'edit' | 'reset-pin' | null;
 
 export default function EmployeeManagement() {
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [locations, setLocations] = useState<Array<{ id: string; name: string; code?: string }>>([]);
+  const [locations, setLocations] = useState<Array<{ id: string; name: string; code?: string; city?: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -133,7 +134,7 @@ export default function EmployeeManagement() {
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
-        const locs: Array<{ id: string; name: string; code?: string }> = data.locations || [];
+        const locs: Array<{ id: string; name: string; code?: string; city?: string }> = data.locations || [];
         setLocations(locs);
         // Default the create-form to all available locations so assignment is explicit
         setFormData((prev) => (
@@ -732,7 +733,7 @@ export default function EmployeeManagement() {
                             }}
                             className="rounded border-slate-300"
                           />
-                          <span className="text-sm">{loc.name}{loc.code ? ` (${loc.code})` : ''}</span>
+                          <span className="text-sm">{locationLabel(loc)}{loc.name && loc.code ? ` (${loc.code})` : ''}</span>
                         </label>
                       );
                     })}

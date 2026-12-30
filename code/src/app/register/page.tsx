@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { locationLabel } from "@/lib/locations/location-label";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import RegisterShell from "@/components/register/register-shell";
@@ -59,7 +60,7 @@ async function getStoresWithRoster(orgId: string): Promise<RosterStore[]> {
     // satisfies the pool-org-filter guardrail without an escape comment.
     const { rows } = await pool.query(
       `SELECT l.id::text AS location_id,
-              CASE WHEN COALESCE(l.name, '') = '' THEN 'Store' ELSE l.name END AS location_name,
+              l.name AS location_name, l.city, l.code,
               e.id::text AS employee_id,
               COALESCE(e.display_name, e.first_name || ' ' || e.last_name) AS employee_name,
               e.role_key
@@ -76,7 +77,7 @@ async function getStoresWithRoster(orgId: string): Promise<RosterStore[]> {
     const { hasPermission } = await import("@/lib/domain/permissions");
     const byLoc = new Map<string, RosterStore>();
     for (const r of rows as Array<{
-      location_id: string; location_name: string;
+      location_id: string; location_name: string | null; city: string | null; code: string | null;
       employee_id: string; employee_name: string; role_key: string;
     }>) {
       const role = r.role_key as RoleKey;
@@ -84,7 +85,7 @@ async function getStoresWithRoster(orgId: string): Promise<RosterStore[]> {
       if (!hasPermission(role, "register.open") || !hasPermission(role, "register.pin_login")) continue;
       let loc = byLoc.get(r.location_id);
       if (!loc) {
-        loc = { id: r.location_id, name: r.location_name, employees: [] };
+        loc = { id: r.location_id, name: locationLabel({ name: r.location_name, city: r.city, code: r.code }), employees: [] };
         byLoc.set(r.location_id, loc);
       }
       loc.employees.push({ id: r.employee_id, name: r.employee_name, role: r.role_key });
@@ -156,6 +157,21 @@ export default async function RegisterPage({
       tokenOrgId = await verifyRegisterStoreToken(storeToken);
     } catch (e: unknown) {
       console.error("[register/page] store-token verify failed:", safeErr(e));
+    }
+  }
+  // On a device that was never set up, someone signed in to the back office who
+  // could copy that link anyway gets their own company's, instead of a dead end.
+  if (!session && !tokenOrgId) {
+    try {
+      const { getAdminSession } = await import("@/lib/auth/session");
+      const admin = await getAdminSession();
+      if (admin && hasPermission(admin.employee.roleKey, "employee.manage")) {
+        const { signRegisterStoreToken } = await import("@/lib/auth/device-cookie");
+        storeToken = await signRegisterStoreToken(admin.employee.organizationId);
+        tokenOrgId = admin.employee.organizationId;
+      }
+    } catch (e: unknown) {
+      console.error("[register/page] back office session lookup failed:", safeErr(e));
     }
   }
   const stores: RosterStore[] = session || !tokenOrgId ? [] : await getStoresWithRoster(tokenOrgId);

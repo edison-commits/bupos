@@ -1,4 +1,5 @@
 import 'server-only';
+import { MONEY_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { defaultApprovalThresholds } from '@/lib/config/thresholds';
 import { roleDefinitions } from '@/lib/domain/permissions';
 import { STOCK_ALERT_LIMIT, type CustomerDisplayBrandingData, type LocationStock, type StockAlert, type StoreOverview } from '@/lib/persistence/types';
@@ -273,9 +274,10 @@ async function _doFetchStore(orgId: string): Promise<StoreOverview> {
          'pay_in_outs', (SELECT json_agg(pio.*) FROM (
                            SELECT * FROM pay_in_outs WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50) pio),
          'transaction_tenders', (SELECT json_agg(tt.*) FROM transaction_tenders tt JOIN transactions t ON t.id = tt.transaction_id
-                                  WHERE t.organization_id = $1 AND tt.created_at >= now() - interval '7 days'),
+                                  WHERE t.organization_id = $1 AND t.status <> 'voided' AND ${MONEY_TENDER_SQL} AND tt.created_at >= now() - interval '7 days'),
          'transaction_events', (SELECT json_agg(te.*) FROM transaction_events te JOIN transactions t ON t.id = te.transaction_id
-                                 WHERE t.organization_id = $1 AND te.created_at >= now() - interval '7 days')
+                                 -- A voided sale keeps its other events, but no longer counts as a sale.
+                                 WHERE t.organization_id = $1 AND NOT (t.status = 'voided' AND te.event_kind = 'transaction_placeholder') AND te.created_at >= now() - interval '7 days')
        ) AS result`,
       [orgId],
     );

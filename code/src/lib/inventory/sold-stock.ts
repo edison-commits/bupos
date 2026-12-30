@@ -1,6 +1,7 @@
 /**
  * Take sold items out of stock. Every register sale goes through here: online
- * checkout, the new items in an exchange, and sales replayed after being offline.
+ * checkout, the new items in an exchange, sales replayed after being offline, and
+ * items set aside for a layaway.
  *
  * A sale is never refused because of the count. The customer has the item in
  * hand, so the count is wrong, and the register has already warned the cashier.
@@ -18,6 +19,7 @@ export async function takeSoldStock(
     employeeId: string;
     /** Units sold per variant. Add up repeated lines first. */
     quantities: Map<string, number>;
+    reason?: "sale" | "layaway_hold";
   },
 ): Promise<void> {
   // One fixed order, so two sales of the same items can't deadlock.
@@ -40,9 +42,9 @@ export async function takeSoldStock(
      )
      INSERT INTO inventory_adjustments
        (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-     SELECT $1, sold.id, sold.product_variant_id, $2, $3, 'sale', delta.qty, sold.on_hand
+     SELECT $1, sold.id, sold.product_variant_id, $2, $3, $6, delta.qty, sold.on_hand
        FROM sold
        JOIN unnest($4::uuid[], $5::int[]) AS delta(variant_id, qty) ON delta.variant_id = sold.product_variant_id`,
-    [sale.organizationId, sale.locationId, sale.employeeId, variantIds, deltas],
+    [sale.organizationId, sale.locationId, sale.employeeId, variantIds, deltas, sale.reason ?? "sale"],
   );
 }

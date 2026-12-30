@@ -12,7 +12,7 @@
  * change needs one, and carries on with that change after a yes.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import type { CatalogState } from "@/lib/register/catalog-sync";
@@ -70,6 +70,10 @@ import "./sell-screen.css";
 const LOW_STOCK = 5;
 /** Drawing thousands of tiles freezes the register, so the rest are reached by search or category. */
 const MAX_TILES = 120;
+/** A scanner types faster than this between two keys. A person doesn't. */
+const SCAN_KEY_GAP_MS = 80;
+/** Shorter than any item number or barcode a scanner reads. */
+const SCAN_MIN_LENGTH = 5;
 
 /**
  * WEB-6 (t_406ef922): the sell screen now owns the money path — TAKE PAYMENT
@@ -322,9 +326,10 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     }
     const input = scanEntryRef.current?.querySelector<HTMLInputElement>("input");
     if (!input) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && (active === input || input.contains(active))) return;
-    input.focus();
+    if (document.activeElement !== input) input.focus();
+    // A search stays in the box after its item is added. Selected, it is
+    // replaced by the next scan or search instead of joining it.
+    input.select();
   }, [work.id, voidState, lineDiscountLineId, approvalRequest, returnDeskOpen, showZDraft, receiptPanel, screen]);
 
   useEffect(() => {
@@ -427,10 +432,27 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     return m;
   }, [variants, products]);
 
+  // A scanner types into whatever is already in the box: an old search, or a
+  // number that wasn't found. So the characters that came in one quick burst are
+  // also looked up by themselves.
+  const burst = useRef({ before: "", at: 0 });
+  const noteScanKey = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key.length !== 1 || !(e.target instanceof HTMLInputElement)) return;
+    const now = performance.now();
+    if (now - burst.current.at > SCAN_KEY_GAP_MS) burst.current.before = e.target.value;
+    burst.current.at = now;
+  }, []);
+
   const handleScanEnter = useCallback(() => {
     const q = scanText.trim().toLowerCase();
     if (!q) return;
-    const match = scanEntries.get(q) ?? scanEntries.get(barcodeKey(q));
+    const { before, at } = burst.current;
+    const quick = performance.now() - at <= SCAN_KEY_GAP_MS && scanText.startsWith(before)
+      ? scanText.slice(before.length).trim().toLowerCase()
+      : "";
+    const match = [q, quick].filter((code) => code === q || code.length >= SCAN_MIN_LENGTH)
+      .map((code) => scanEntries.get(code) ?? scanEntries.get(barcodeKey(code)))
+      .find(Boolean);
     if (match) {
       // Exact SKU/barcode: the scan contract (UX-1 P1.3) -- add + clear.
       handleAddItem(match.variant, match.product);
@@ -443,6 +465,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
     // and the top tile could be the wrong item.
     if (itemsLoading) {
       setError(ITEMS_LOADING);
+      refocusScan();
       return;
     }
     // LAY-2 merged entry: no exact match => Enter adds the TOP FILTERED hit
@@ -453,6 +476,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
       // not-found is an INLINE state beside the field (recovery copy, clears
       // on the next keystroke) — no toast for a typo.
       setScanNotFound(true);
+      refocusScan();
       return;
     }
     addFromTile(top);
@@ -639,7 +663,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             <div className="bp-itembar">
               {/* One field: it filters the tiles as you type, and Enter adds an
                   exact SKU or barcode match, else the first tile. */}
-              <div ref={scanEntryRef} data-testid="scan-entry" className="bp-scanentry">
+              <div ref={scanEntryRef} data-testid="scan-entry" className="bp-scanentry" onKeyDownCapture={noteScanKey}>
                 <BpTouchInput
                   label="Scan or search items"
                   value={scanText}
@@ -895,6 +919,7 @@ export function SellScreen(props: POSTerminalProps & { commitNotice?: string; pr
             customerName={cart.customerName ?? "this customer"}
             slip={slip}
             items={cart.items.map((i) => `${i.quantity} x ${i.productName}, ${i.variantName}`)}
+            shortages={stockShortages}
             isOnline={isOnline}
             busy={processing}
             onStart={startLayaway}

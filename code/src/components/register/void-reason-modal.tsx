@@ -46,7 +46,7 @@ export function VoidReasonModal({ target, itemName, onConfirm, onCancel }: VoidR
       <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl">
         <div className="rounded-t-2xl bg-red-700 px-5 py-4 text-white">
           <h2 className="text-lg font-bold">
-            {target === "cart" ? "Void entire cart" : target === "sale" ? "Void committed sale" : "Remove item"}
+            {target === "cart" ? "Void entire cart" : target === "sale" ? "Void this sale" : "Remove item"}
           </h2>
           {itemName && <p className="mt-1 text-sm text-red-200">{itemName}</p>}
         </div>
@@ -94,7 +94,7 @@ export function VoidReasonModal({ target, itemName, onConfirm, onCancel }: VoidR
             data-testid="void-confirm"
             className="touch-button flex-1 rounded-2xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
           >
-            {submitting ? "…" : target === "cart" ? "Void cart" : "Remove"}
+            {submitting ? "…" : target === "cart" ? "Void cart" : target === "sale" ? "Void sale" : "Remove"}
           </button>
         </div>
       </div>

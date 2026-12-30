@@ -12,7 +12,8 @@ import { collectLayawayAction, listLayawaysAction, payLayawayAction } from "@/ap
 import type { CartTotals } from "@/lib/cart/types";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { OFFLINE_BLOCK_REASONS } from "@/lib/offline/degradation-matrix";
-import { layawayMinimumDeposit } from "@/lib/register/layaway-rules";
+import type { StockShortage } from "@/lib/inventory/stock-shortages";
+import { LAYAWAY_CHECK_ITEMS, layawayMinimumDeposit } from "@/lib/register/layaway-rules";
 import type { LayawaySummary } from "@/lib/register/layaway-service";
 import type { PaymentReceipt } from "@/lib/receipt/printable-receipt";
 import type { RegisterPaymentTender } from "@/lib/register/register-payments";
@@ -39,13 +40,16 @@ export interface LayawayInput {
   cardReference?: string;
   dueDate?: string;
   notes?: string;
+  itemsInHand?: boolean;
 }
 
-export function LayawayStartPanel({ totals, customerName, items, slip, isOnline, busy, onStart, onDone, onBack }: {
+export function LayawayStartPanel({ totals, customerName, items, shortages, slip, isOnline, busy, onStart, onDone, onBack }: {
   totals: CartTotals;
   customerName: string;
   /** What is being set aside, one line each. */
   items: string[];
+  /** Items the stock count says aren't here. */
+  shortages: StockShortage[];
   slip: SlipSetup;
   isOnline: boolean;
   busy: boolean;
@@ -60,6 +64,9 @@ export function LayawayStartPanel({ totals, customerName, items, slip, isOnline,
   const [notes, setNotes] = useState("");
   const [money, setMoney] = useState(NO_MONEY);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [itemsInHand, setItemsInHand] = useState(false);
+  // The server counts again, and can find one short that this register didn't.
+  const countIsShort = shortages.length > 0 || refusal?.includes(LAYAWAY_CHECK_ITEMS) === true;
   const [saved, setSaved] = useState<{ customer: string; paid: number; owed: number; change: number; due: string; cash: boolean; receipt: PaymentReceipt } | null>(null);
   const keypad = useKeypad({ deposit: [depositText, setDepositText], ...cashField(money, setMoney) }, "deposit");
 
@@ -86,7 +93,7 @@ export function LayawayStartPanel({ totals, customerName, items, slip, isOnline,
   }
 
   const start = async () => {
-    if (problem || busy) return;
+    if (problem || busy || (countIsShort && !itemsInHand)) return;
     setRefusal(null);
     const due = daysFromNow(dueIn);
     const result = await onStart({
@@ -95,6 +102,7 @@ export function LayawayStartPanel({ totals, customerName, items, slip, isOnline,
       cardReference: money.slip.trim() || undefined,
       dueDate: due,
       notes: notes.trim() || undefined,
+      itemsInHand,
     });
     if (result) {
       setRefusal(result);
@@ -148,9 +156,18 @@ export function LayawayStartPanel({ totals, customerName, items, slip, isOnline,
             <span className="sp-hint">Due by {day(daysFromNow(dueIn))}.</span>
           </div>
           <TextField label="Note (optional)" value={notes} onChange={setNotes} maxLength={500} data-testid="layaway-note" />
+          {(countIsShort || itemsInHand) && (
+            <label className="sp-tick" data-testid="layaway-in-hand">
+              <input type="checkbox" checked={itemsInHand} onChange={(e) => setItemsInHand(e.target.checked)} />
+              <span>
+                The items are here, ready to set aside. BUPOS shows too few in stock
+                {shortages.length === 1 ? ` of ${shortages[0].label}` : shortages.length > 1 ? ` of ${shortages.length} items` : ""}.
+              </span>
+            </label>
+          )}
           <PanelError>{!isOnline ? OFFLINE_BLOCK_REASONS.layaway : refusal ?? problem}</PanelError>
           <div className="sp-actions">
-            <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!isOnline || busy || problem !== null} data-testid="layaway-start">
+            <button type="submit" className="bp-btn bp-btn--primary sp-main" disabled={!isOnline || busy || problem !== null || (countIsShort && !itemsInHand)} data-testid="layaway-start">
               {busy ? "Saving" : `Take ${formatCurrency(deposit)} and start layaway`}
             </button>
           </div>

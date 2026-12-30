@@ -1,5 +1,6 @@
 "use server";
 
+import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refund-math";
 import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
@@ -165,7 +166,8 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
               `SELECT cart_snapshot FROM transactions
                  WHERE organization_id = $1
                    AND status = 'completed'
-                   AND cart_snapshot->>'originalTransactionId' = $2`,
+                   AND cart_snapshot->>'originalTransactionId' = $2
+                   AND ${RETURNS_ONLY_SQL}`,
               [context.employee.organizationId, input.originalTransactionId],
             )
           : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
@@ -261,49 +263,14 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
         bundleId?: string;
         bundleComponents?: { productVariantId: string; quantity: number }[];
         promoCodeId?: string;
+        modifierTotal?: number;
+        lineDiscount?: SoldLine["lineDiscount"];
       }>;
 
-      const origSubtotal = Number(origRow.subtotal ?? 0);
-      const origDiscountTotal = Number(origRow.discount_total ?? 0) || 0;
-      const origTaxTotal = Number(origRow.tax_total ?? 0);
-
-      // R36-H3: compute the FULL sale base the customer was taxed/
-      // discounted against: `subtotal + modifiers`. computeTotals applies
-      // cart discount against `(subtotal + modifiers - lineDiscounts)`,
-      // so deriving tax/discount ratios from `subtotal` alone (old code)
-      // under-counts modifier upcharges — any cart with modifiers saw
-      // `origTaxRate` inflated (because denominator is smaller) and
-      // `origDiscountFactor` skewed. The refund denominator now tracks
-      // the real taxable/discounted base; customers who paid for
-      // modifier upcharges now get them refunded.
-      const origModifiersTotal = origItems.reduce(
-        (s, it) => s + (Number(it.quantity) || 0) * (Number((it as { modifierTotal?: number }).modifierTotal ?? 0) || 0),
-        0,
-      );
-      const origTaxableBase = origSubtotal + origModifiersTotal;
-
-      let origTaxRate: number | null = null;
-      let origDiscountFactor = 1;
-      if (origTaxableBase > 0) {
-        // R28-M9: cap derived tax rate at 0.5 (50%). Defense-in-depth
-        // for a hypothetical future path that might forge `tax_total`
-        // on the original transaction — without the cap, the attacker's
-        // refund = origUnitPrice × qty × discountFactor × (1 + forgedRate)
-        // could inflate arbitrarily. Real jurisdictions top out around
-        // 20%; 50% is a sanity ceiling that can't hide a real tax
-        // rate but blocks absurd forgeries. Mirrors the admin path.
-        const rawRate = origTaxTotal / origTaxableBase;
-        origTaxRate = Number(Math.min(0.5, Math.max(0, rawRate)).toFixed(6));
-        // R30-C4 + R36-H3: clamp to [0, 1]. Denominator is the full
-        // taxable base (subtotal + modifiers), matching computeTotals.
-        // Prior shape used `subtotal` alone, so a sale with modifier
-        // upcharges + cart discount produced factor < 0 (bounds-clamped
-        // to 0 → no refund at all) even when the customer had legitimately
-        // paid for the modifiers after the discount.
-        origDiscountFactor = Math.min(1, Math.max(0, 1 - origDiscountTotal / origTaxableBase));
-      } else if (input.originalTransactionId) {
-        origTaxRate = 0;
-      }
+      const { paid, taxRate: paidTaxRate } = paidPerLine(origItems, {
+        subtotal: origRow.subtotal, discountTotal: origRow.discount_total, taxTotal: origRow.tax_total,
+      });
+      const origTaxRate: number | null = input.originalTransactionId ? paidTaxRate : null;
 
       // Partition prior returns by line kind.
       const priorReturnedByVariant: Record<string, number> = {};
@@ -396,50 +363,21 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
         }
       }
 
-      // Apply discountFactor so the refund matches what the customer actually
-      // paid for the returned items (pre-tax). Full list price would over-refund.
-      //
-      // Free-item promo lines contribute $0 — the customer paid nothing for
-      // them at sale time. Refunding unitPrice × quantity would be a direct
-      // cash-out ($22 back on a $0 tee). The line's unitPrice stays in the
-      // snapshot for auditability; the refund math just ignores it.
-      //
-      // R32-H6: ALSO skip lines whose original cart had overridePrice=0
-      // even when promoCodeId was absent. A manager can legitimately comp
-      // a non-promo line to $0 via the price-override approval path. The
-      // admin refund paths `/api/returns/process` and `/api/returns` POST
-      // already track this via `isFree: !!i.promoCodeId || Number(i.overridePrice ?? i.unitPrice) === 0`
-      // (R30-H11 + R31-H8). The register-side was not updated in those
-      // rounds — closing the sibling gap here. `origFromSnapshot` below
-      // re-finds the original snapshot entry so we can read overridePrice
-      // authoritatively; the reducer trusts origFromSnapshot, not the
-      // client's item.
+      // What the customer paid for these units, after discounts and before tax.
+      // Free lines, and lines a manager priced at $0, refund nothing.
       const refundTotal = Number(
         input.items.reduce((sum, item) => {
           if (item.promoCodeId) return sum; // free-item line → $0 refund
           // Match bundle lines by bundleId (the origLine's productVariantId
           // is a sentinel pointing at the bundle id in bundle lines).
-          const origFromSnapshot = item.bundleId
-            ? origItems.find((o) => o.bundleId === item.bundleId)
-            : origItems.find(
+          const line = item.bundleId
+            ? origItems.findIndex((o) => o.bundleId === item.bundleId)
+            : origItems.findIndex(
                 (o) => o.productVariantId === item.productVariantId && !o.bundleId && !o.promoCodeId,
               );
-          if (origFromSnapshot && Number(origFromSnapshot.overridePrice ?? origFromSnapshot.unitPrice) === 0) {
-            return sum; // $0 override at sale time → $0 refund.
-          }
-          // R36-H3: include modifier upcharges so customers who paid
-          // `unitPrice + modifierTotal` per unit get refunded that full
-          // per-unit amount (prorated by origDiscountFactor). Prior
-          // shape only refunded `unitPrice × qty × factor`, leaving
-          // modifier cash with the shop even though the customer paid
-          // for them. Bundle lines don't have modifiers (bundle price
-          // is package-priced) so the fallback is 0.
-          const origModifierTotal = origFromSnapshot
-            ? Number((origFromSnapshot as { modifierTotal?: number }).modifierTotal ?? 0) || 0
-            : 0;
-          // A changed price refunds what was paid, not the shelf price.
-          const paidUnit = Number(origFromSnapshot?.overridePrice ?? item.unitPrice);
-          return sum + (paidUnit + origModifierTotal) * item.quantity * origDiscountFactor;
+          if (line === -1) return sum + item.unitPrice * item.quantity;
+          const sold = Number(origItems[line].quantity) || 0;
+          return sold > 0 ? sum + (paid[line] / sold) * item.quantity : sum;
         }, 0).toFixed(2),
       );
       // Refund tax: use the ORIGINAL transaction's effective rate (tax_total/subtotal)
@@ -837,6 +775,7 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
             WHERE organization_id = $1
               AND status = 'completed'
               AND cart_snapshot->>'originalTransactionId' = $2
+              AND ${RETURNS_ONLY_SQL}
               AND id <> $3`,
           [context.employee.organizationId, input.originalTransactionId, returnTransactionId],
         );
@@ -892,6 +831,7 @@ export async function processReturnAction(input: ReturnInput): Promise<ReturnRes
             WHERE organization_id = $1
               AND status = 'completed'
               AND cart_snapshot->>'originalTransactionId' = $2
+              AND ${RETURNS_ONLY_SQL}
               AND id <> $3`,
           [context.employee.organizationId, input.originalTransactionId, returnTransactionId],
         );

@@ -1,6 +1,7 @@
 import type { Cart, CartLineItem } from "@/lib/cart/types";
 import { computeTotals, manualDiscountTotal, priceOverrideImpact } from "@/lib/cart/cart";
 import { formatCurrency } from "@/lib/format";
+import { takeSoldStock } from "@/lib/inventory/sold-stock";
 import { randomUUID } from "@/lib/uuid";
 import type { RegisterConfig } from "@/lib/config/register-config";
 import {
@@ -11,7 +12,7 @@ import {
 } from "./register-payments";
 import { loadSessionApprovals, type ApprovalCode } from "./session-approvals";
 import { settleScheduledDiscounts } from "./scheduled-discount-service";
-import { layawayBlockReason, layawayMinimumDeposit } from "./layaway-rules";
+import { LAYAWAY_CHECK_ITEMS, layawayBlockReason, layawayMinimumDeposit } from "./layaway-rules";
 
 /**
  * Layaways: the customer pays over time, the store holds the goods, and the
@@ -62,6 +63,8 @@ export interface StartLayawayInput {
   /** The store's sales tax rate. An exempt customer pays none. */
   taxRate: number;
   thresholds: RegisterConfig["approvalThresholds"];
+  /** The cashier has the items in front of them, so a count that says otherwise is wrong. */
+  itemsInHand?: boolean;
   idempotencyKey: string;
 }
 
@@ -188,7 +191,7 @@ export async function startLayaway(client: DbClient, actor: LayawayActor, input:
     layawayId, customerId: cart.customerId!, amount: deposit, tenderType: input.tenderType,
     cardReference: input.cardReference, idempotencyKey: input.idempotencyKey, note: "First layaway payment",
   });
-  await holdStock(client, actor, items);
+  await holdStock(client, actor, items, input.itemsInHand === true);
   await approvals.consume(used);
   await audit(client, actor, actor.locationId, layawayId, "layaway_created", {
     customer_id: cart.customerId, grand_total: totals.grandTotal.toFixed(2), deposit: deposit.toFixed(2),
@@ -224,7 +227,7 @@ async function recordLayawayMoney(
 }
 
 /** Take the goods off the shelf count so nobody else can sell them. */
-async function holdStock(client: DbClient, actor: LayawayActor, items: CartLineItem[]) {
+async function holdStock(client: DbClient, actor: LayawayActor, items: CartLineItem[], itemsInHand: boolean) {
   // One row per variant: two lines of the same size would otherwise be
   // checked, and counted, separately.
   const wanted = new Map<string, number>();
@@ -237,28 +240,16 @@ async function holdStock(client: DbClient, actor: LayawayActor, items: CartLineI
     [ids, actor.locationId, actor.organizationId],
   );
   const onHand = new Map(rows.map((r) => [r.product_variant_id as string, Number(r.on_hand)]));
-  for (const id of ids) {
-    const have = Math.max(0, onHand.get(id) ?? 0);
-    if (have < wanted.get(id)!) {
-      const name = items.find((i) => i.productVariantId === id);
-      throw new RegisterPaymentError(
-        `Only ${have} of ${name?.productName ?? "this item"}${name?.variantName ? ` (${name.variantName})` : ""} in stock, and a layaway has to be held on the shelf.`,
-      );
-    }
+  const short = ids.find((id) => Math.max(0, onHand.get(id) ?? 0) < wanted.get(id)!);
+  if (short && !itemsInHand) {
+    const item = items.find((i) => i.productVariantId === short);
+    const name = `${item?.productName ?? "this item"}${item?.variantName ? ` (${item.variantName})` : ""}`;
+    throw new RegisterPaymentError(`BUPOS shows only ${Math.max(0, onHand.get(short) ?? 0)} of ${name} in stock. ${LAYAWAY_CHECK_ITEMS}`);
   }
-  await client.query(
-    `WITH updated AS (
-       UPDATE inventory_levels il
-          SET on_hand = il.on_hand - delta.qty, updated_at = now()
-         FROM (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::int[]) AS qty) AS delta
-        WHERE il.product_variant_id = delta.variant_id AND il.location_id = $3 AND il.organization_id = $5
-        RETURNING il.id, il.product_variant_id, il.on_hand, delta.qty
-     )
-     INSERT INTO inventory_adjustments
-       (organization_id, inventory_level_id, product_variant_id, location_id, employee_id, reason, delta, resulting_on_hand)
-     SELECT $5, id, product_variant_id, $3, $4, 'layaway_hold', -qty, on_hand FROM updated`,
-    [ids, ids.map((id) => wanted.get(id)), actor.locationId, actor.employeeId, actor.organizationId],
-  );
+  await takeSoldStock(client, {
+    organizationId: actor.organizationId, locationId: actor.locationId, employeeId: actor.employeeId,
+    quantities: wanted, reason: "layaway_hold",
+  });
 }
 
 async function lockLayaway(client: DbClient, actor: LayawayActor, layawayId: string) {
