@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { CatalogCopyMeta } from "@/lib/offline/catalog-copy";
 import { CATALOG_FORMAT, toCatalog, type CatalogPage, type CatalogRow } from "@/lib/register/catalog-rows";
-import { createCatalogSync, FULL_REFRESH_MS, OVERLAP_MS, type CatalogState } from "@/lib/register/catalog-sync";
+import { createCatalogSync, FULL_REFRESH_MS, OVERLAP_MS, PARALLEL_PARTS, splitRemaining, type CatalogRequest, type CatalogState } from "@/lib/register/catalog-sync";
 
 const SCOPE = { organizationId: "org", locationId: "store" };
 const NOW = Date.parse("2026-12-27T12:00:00Z");
@@ -20,7 +22,7 @@ const meta = (change: Partial<CatalogCopyMeta> = {}): CatalogCopyMeta => ({
 
 function setup(answers: (CatalogPage | Error)[], copy: { meta: CatalogCopyMeta; rows: CatalogRow[] } | null = null) {
   const states: CatalogState[] = [];
-  const fetchPage = vi.fn<(r: { after?: string; since?: string }) => Promise<CatalogPage>>(async () => {
+  const fetchPage = vi.fn<(r: CatalogRequest) => Promise<CatalogPage>>(async () => {
     const answer = answers.shift();
     if (!answer) throw new Error("No more answers");
     if (answer instanceof Error) throw answer;
@@ -42,6 +44,64 @@ describe("register item sync", () => {
     expect(t.states[0].variants).toHaveLength(2);
     expect(t.last().variants).toHaveLength(3);
     expect(t.saveCopy).toHaveBeenCalledWith(expect.objectContaining(SCOPE), expect.anything(), true);
+  });
+
+  /** A store of random ids that answers like the server does, `size` items at a time. */
+  function bigStore(count: number, size: number, idOf: (i: number) => string = () => randomUUID()) {
+    const all = Array.from({ length: count }, (_, i) => row(idOf(i))).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    let open = 0;
+    let most = 0;
+    const answer = vi.fn(async ({ after, until }: CatalogRequest) => {
+      most = Math.max(most, ++open);
+      await new Promise((done) => setTimeout(done, 1));
+      open--;
+      const rows = all.filter((r) => (!after || r[0] > after) && (!until || r[0] <= until)).slice(0, size);
+      return page(rows, count, { next: rows.length === size ? rows[size - 1][0] : null });
+    });
+    return { all, answer, most: () => most };
+  }
+
+  it("fetches a long list side by side, every item once and in order", async () => {
+    const s = bigStore(3000, 400);
+    const t = setup([]);
+    t.fetchPage.mockImplementation(s.answer);
+    await t.catalog.sync();
+    expect(t.last()).toMatchObject({ complete: true, loaded: 3000 });
+    expect(t.last().variants.map((v) => v.id)).toEqual(s.all.map((r) => r[0]));
+    expect(s.most()).toBe(PARALLEL_PARTS);
+    const loaded = t.states.map((x) => x.loaded);
+    expect(loaded).toEqual([...loaded].sort((a, b) => a - b));
+  });
+
+  it("still gets every item when the ids are bunched together", async () => {
+    const s = bigStore(500, 50, (i) => `00000001-0000-4000-8000-${i.toString(16).padStart(12, "0")}`);
+    const t = setup([]);
+    t.fetchPage.mockImplementation(s.answer);
+    await t.catalog.sync();
+    expect(t.last().variants.map((v) => v.id)).toEqual(s.all.map((r) => r[0]));
+  });
+
+  it("stops asking when one of the parts fails", async () => {
+    const s = bigStore(4000, 100);
+    const t = setup([]);
+    t.fetchPage.mockImplementation(async (r) => {
+      if (t.fetchPage.mock.calls.length === 3) throw new Error("cut off");
+      return s.answer(r);
+    });
+    await t.catalog.sync();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(t.last()).toMatchObject({ complete: false, failed: true });
+    expect(t.fetchPage.mock.calls.length).toBeLessThanOrEqual(1 + PARALLEL_PARTS);
+  });
+
+  it("splits what is left into ranges that touch and don't overlap", () => {
+    const from = "1fffffff-0000-4000-8000-000000000000";
+    const ranges = splitRemaining(from, 27_479, 4000);
+    expect(ranges).toHaveLength(8);
+    expect(ranges[0].after).toBe(from);
+    expect(ranges[7].until).toBeUndefined();
+    for (let i = 1; i < 8; i++) expect(ranges[i].after).toBe(ranges[i - 1].until);
+    expect(splitRemaining("ffffffff-0000-4000-8000-000000000000", 9000, 4000)).toHaveLength(1);
   });
 
   it("opens from the saved copy, then asks only for changes", async () => {
