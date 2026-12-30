@@ -7,7 +7,9 @@
 
 import { requireRegisterPermission } from "@/lib/authz";
 import { orgQuery } from "@/lib/supabase-rest";
+import { isExchangeCredit } from "@/lib/register/deposit-tender";
 import {
+  exchangeTendersAsHandedOver,
   tendersAsHandedOver,
   toReceiptLine,
   type PrintableReceipt,
@@ -37,6 +39,8 @@ interface StoredSnapshot {
   isReturn?: boolean;
   noReceipt?: boolean;
   originalTransactionId?: string;
+  /** On the return half of an exchange: the sale of the new items. */
+  exchangeSaleTransactionId?: string;
 }
 
 function parseSnapshot(raw: unknown): StoredSnapshot {
@@ -73,6 +77,54 @@ export async function listRecentReceipts(): Promise<RecentReceipt[]> {
   });
 }
 
+type Metadata = Record<string, string> | null;
+
+/** The money on a transaction. Change handed back is kept on a tender row. */
+async function readTenders(organizationId: string, transactionId: string) {
+  const { rows } = await orgQuery(
+    organizationId,
+    `SELECT tt.tender_type, tt.amount, tt.metadata
+       FROM transaction_tenders tt
+       JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
+      WHERE tt.transaction_id = $1
+      ORDER BY tt.created_at ASC, tt.id ASC`,
+    [transactionId, organizationId],
+  );
+  let changeDue = 0;
+  for (const t of rows) {
+    const recorded = Number((t.metadata as Metadata)?.change_due);
+    if (recorded > 0) changeDue = recorded;
+  }
+  const tenders = rows.map((t) => ({
+    type: isExchangeCredit(String(t.tender_type), t.metadata as Metadata) ? "exchange_credit" : String(t.tender_type),
+    amount: Number(t.amount),
+  }));
+  return { tenders, changeDue };
+}
+
+const realMoney = (t: { type: string }) => t.type !== "exchange_credit";
+
+/** The new items of an exchange, for the receipt that covers both halves. */
+async function readExchange(organizationId: string, saleId: string) {
+  const { rows } = await orgQuery(
+    organizationId,
+    `SELECT grand_total, cart_snapshot FROM transactions
+      WHERE id = $1 AND organization_id = $2 AND status = 'completed'`,
+    [saleId, organizationId],
+  );
+  if (!rows[0]) return null;
+  const { tenders, changeDue } = await readTenders(organizationId, saleId);
+  return {
+    changeDue,
+    exchange: {
+      saleNumber: saleNumberOf(saleId),
+      lines: (parseSnapshot(rows[0].cart_snapshot).items ?? []).map(toReceiptLine),
+      total: Number(rows[0].grand_total) || 0,
+      paid: exchangeTendersAsHandedOver(tenders.filter(realMoney), changeDue),
+    },
+  };
+}
+
 /** One receipt, by the number printed on it or by its full transaction id. */
 export async function findReceipt(rawQuery: string): Promise<ReceiptLookupResult> {
   const context = await requireRegisterPermission("register.open");
@@ -103,27 +155,16 @@ export async function findReceipt(rawQuery: string): Promise<ReceiptLookupResult
   if (!row) return { ok: false, error: "No completed sale matches that number." };
 
   const transactionId = String(row.id);
-  const { rows: tenderRows } = await orgQuery(
-    organizationId,
-    `SELECT tt.tender_type, tt.amount, tt.metadata
-       FROM transaction_tenders tt
-       JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
-      WHERE tt.transaction_id = $1
-      ORDER BY tt.created_at ASC, tt.id ASC`,
-    [transactionId, organizationId],
-  );
-
-  // Change handed back is kept on a tender row; the column is 0 for those sales.
-  let changeDue = Number(row.change_due) || 0;
-  for (const t of tenderRows) {
-    const recorded = Number((t.metadata as Record<string, string> | null)?.change_due);
-    if (recorded > 0) changeDue = recorded;
-  }
-
+  const stored = await readTenders(organizationId, transactionId);
   const snapshot = parseSnapshot(row.cart_snapshot);
   const grandTotal = Number(row.grand_total) || 0;
   const taxTotal = Number(row.tax_total) || 0;
   const discountTotal = Number(row.discount_total) || 0;
+  const exchanged = snapshot.isReturn && snapshot.exchangeSaleTransactionId
+    ? await readExchange(organizationId, snapshot.exchangeSaleTransactionId)
+    : null;
+  // The column is 0 for sales that keep the change on a tender row.
+  const changeDue = exchanged?.changeDue || stored.changeDue || Number(row.change_due) || 0;
   return {
     ok: true,
     receipt: {
@@ -144,14 +185,13 @@ export async function findReceipt(rawQuery: string): Promise<ReceiptLookupResult
       discountTotal,
       taxTotal,
       grandTotal,
-      tenders: tendersAsHandedOver(
-        tenderRows.map((t) => ({ type: String(t.tender_type), amount: Number(t.amount) })),
-        grandTotal,
-        changeDue,
-      ),
+      tenders: exchanged
+        ? stored.tenders.filter(realMoney)
+        : tendersAsHandedOver(stored.tenders, grandTotal, changeDue),
       changeDue,
       noReceipt: snapshot.noReceipt === true || undefined,
       referenceSaleNumber: snapshot.originalTransactionId ? saleNumberOf(snapshot.originalTransactionId) : undefined,
+      exchange: exchanged?.exchange,
     },
   };
 }

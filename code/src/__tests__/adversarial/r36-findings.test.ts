@@ -18,7 +18,8 @@ describe("R36 findings", () => {
     it("aggregates per-variant, locks the rows and refuses more than is on hand", () => {
       expect(reg).toMatch(/const wanted = new Map<string, number>\(\);/);
       expect(reg).toMatch(/FROM inventory_levels[\s\S]{0,250}FOR UPDATE/);
-      expect(reg).toMatch(/if \(have < wanted\.get\(id\)!\)/);
+      // Refused, unless the cashier confirms the items are in hand.
+      expect(reg).toMatch(/if \(short && !itemsInHand\)/);
     });
     it("clamps discountAmount before computeTotals (Infinity/negative guard)", () => {
       // computeTotals clamps; nothing here may read the raw amount.
@@ -51,14 +52,9 @@ describe("R36 findings", () => {
 
   describe("R36-H3: return-action refund math includes modifier upcharges + right denominator", () => {
     const src = read("src/app/register/return-action.ts");
-    it("origTaxableBase = subtotal + modifiers (matches computeTotals)", () => {
-      expect(src).toMatch(/const origTaxableBase = origSubtotal \+ origModifiersTotal;/);
-      expect(src).toMatch(/rawRate = origTaxTotal \/ origTaxableBase/);
-      expect(src).toMatch(/1 - origDiscountTotal \/ origTaxableBase/);
-    });
-    it("refund reducer adds origModifierTotal per unit", () => {
-      expect(src).toMatch(/const origModifierTotal = origFromSnapshot/);
-      expect(src).toMatch(/\(paidUnit \+ origModifierTotal\) \* item\.quantity \* origDiscountFactor/);
+    it("refunds from paidPerLine, which counts modifiers (refund-math.test.ts)", () => {
+      expect(src).toMatch(/= paidPerLine\(origItems, \{/);
+      expect(src).toMatch(/modifierTotal\?: number;/);
     });
   });
 

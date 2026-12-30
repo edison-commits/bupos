@@ -1,5 +1,6 @@
 "use server";
 
+import { withoutSettlementMarks } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -833,7 +834,7 @@ export async function checkoutAction(
         // the returns desk credits per-original-tender from THIS row; card
         // terminal refs, etc). change_due stays authoritative on the last cash
         // row (WEB-6 rule) and wins over any client-supplied key.
-        const base = { ...(tenders[i].metadata ?? {}) } as Record<string, string>;
+        const base = withoutSettlementMarks(tenders[i].metadata) as Record<string, string>;
         if (i === lastCashIdx) base.change_due = changeDue.toFixed(2);
         return JSON.stringify(base);
       });

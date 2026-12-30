@@ -57,6 +57,8 @@
  * card receipt.
  */
 
+import { MONEY_TENDER_SQL } from "@/lib/register/deposit-tender";
+import { locationLabel, type LocationName } from "@/lib/locations/location-label";
 import { orgQuery } from "@/lib/supabase-rest";
 import { buildOrgDayRange, getOrgToday } from "@/lib/reports/day-range";
 
@@ -182,10 +184,10 @@ function round2(n: number): number {
 export async function ledgerLocations(orgId: string): Promise<LedgerLocation[]> {
   const { rows } = await orgQuery(
     orgId,
-    `SELECT id, name FROM locations WHERE organization_id = $1 AND is_active = true ORDER BY name`,
+    `SELECT id, name, city, code FROM locations WHERE organization_id = $1 AND is_active = true ORDER BY name`,
     [orgId],
   );
-  return rows.map((r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name) }));
+  return rows.map((r: Record<string, unknown>) => ({ id: String(r.id), name: locationLabel(r as unknown as LocationName) }));
 }
 
 /** The org's today, in the org's own timezone — the picker's default end day. */
@@ -282,6 +284,7 @@ const TENDERS_SQL = `
      ${NOT_VOIDED}
      AND t.grand_total >= 0
      AND tt.amount > 0
+     AND ${MONEY_TENDER_SQL}
 GROUP BY tt.tender_type
 ORDER BY 3 DESC, 1 ASC`;
 
@@ -386,6 +389,7 @@ const RECON_SQL = `
    WHERE ${TX_WINDOW}
      ${NOT_VOIDED}
      AND t.grand_total >= 0
+     AND ${MONEY_TENDER_SQL}
 GROUP BY tt.tender_type
 ORDER BY 1`;
 

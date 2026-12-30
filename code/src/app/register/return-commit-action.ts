@@ -20,15 +20,16 @@
  *   terminal, fact-of-refund, no integration); gift card → gift credit on
  *   the SAME card; mixed → mixed. NO cash-for-credit cross refunds: every
  *   refund cent lands on the tender type it came in on.
- * - exchange = return + new sale in ONE db transaction under ONE intent key:
- *   the return leg ALWAYS refunds the full returned value per original
- *   tender; the sale leg is tendered by the returned-value credit (booked as
- *   a `store_credit`-type row flagged `exchange_credit` — no customer ledger
- *   touch; the value cancels against the refund inside the same commit) plus
- *   the cashier-captured difference. Balanced (credit == sale total) → no
- *   difference tender rows beyond the credit. WEB-6 cash rules apply to the
- *   difference (applied cash net of change; change on the last cash row's
- *   metadata; transactions.change_due = 0).
+ * - exchange = return + new sale in ONE db transaction under ONE intent key.
+ *   Only money that really changes hands is booked as cash, card, gift card or
+ *   store credit. The returned value put towards the new items is a pair of
+ *   `store_credit` rows flagged `exchange_credit`: negative on the return,
+ *   positive on the sale, so the drawer and the tender totals see nothing.
+ *   `paid_by` keeps how that part was first paid, for a later return. What the
+ *   new items don't use up is refunded per original tender; what they cost on
+ *   top is the cashier-captured difference. WEB-6 cash rules apply to it
+ *   (applied cash net of change; change on the last cash row's metadata;
+ *   transactions.change_due = 0).
  * - restock mirrors the sale's inventory shape inverted: inventory_levels up
  *   + inventory_adjustments rows reason 'return' (the sale wrote 'sale'), at
  *   the ORIGINAL sale's location, org-scoped, in-tx.
@@ -40,7 +41,9 @@
  * (`return:<originalTransactionId>`).
  */
 
-import { settledTenderType } from "@/lib/register/deposit-tender";
+import { isExchangeCredit, settledTenderType, withoutSettlementMarks } from "@/lib/register/deposit-tender";
+import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refund-math";
+import type { ReceiptLineSource } from "@/lib/receipt/printable-receipt";
 import { randomUUID } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { requireRegisterPermission } from "@/lib/authz";
@@ -103,20 +106,26 @@ export type ReturnCommitResult =
       duplicate: boolean;
       returnTransactionId: string;
       returnSaleNumber: string;
-      /** Total refunded (value incl. tax), positive. */
+      /** Value of the returned goods, tax included, positive. */
       refundTotal: number;
       /** The subtotal / tax halves of refundTotal (receipt rendering), positive. */
       refundSubtotal: number;
       refundTax: number;
       /** The ORIGINAL sale's number — the receipt's "against sale" reference. */
       originalSaleNumber: string;
+      /** Money given back. In an exchange, only what the new items left over. */
       refundTenders: ReturnCommitTenderRow[];
+      /** The returned goods, for the receipt. */
+      items: ReceiptLineSource[];
       exchange?: {
         saleTransactionId: string;
         saleNumber: string;
         saleTotal: number;
+        /** Money taken for the new items, change already taken off. */
         saleTenders: { type: string; amount: number }[];
-        /** Credit applied to the sale from the return (store_credit row). */
+        /** The new goods, for the receipt. */
+        items: ReceiptLineSource[];
+        /** Value of the returned goods put towards the sale. */
         creditApplied: number;
         /** Cash handed back on the difference, if any (WEB-6 metadata rule). */
         changeDue: number;
@@ -132,6 +141,13 @@ interface WinnerRow {
   subtotal: string | number;
   tax_total: string | number;
   original_transaction_id: string | null;
+  cart_snapshot: unknown;
+}
+
+interface TenderRow {
+  type: string;
+  amount: string;
+  metadata: Record<string, string> | null;
 }
 
 interface LockedClient {
@@ -140,10 +156,15 @@ interface LockedClient {
 
 interface WinnerState {
   returnTx: WinnerRow;
-  returnTenders: { type: string; amount: string }[];
+  returnTenders: TenderRow[];
   saleTx: WinnerRow | null;
-  saleTenders: { type: string; amount: string; metadata: Record<string, string> | null }[];
+  saleTenders: TenderRow[];
 }
+
+const snapshotItems = (raw: unknown): ReceiptLineSource[] => {
+  const snapshot = (typeof raw === "string" ? JSON.parse(raw) : raw) as { items?: ReceiptLineSource[] } | null;
+  return snapshot?.items ?? [];
+};
 
 function duplicateResult(w: WinnerState): ReturnCommitResult {
   const refundTotal = Math.abs(Number(w.returnTx.grand_total) || 0);
@@ -155,14 +176,16 @@ function duplicateResult(w: WinnerState): ReturnCommitResult {
   let exchange: Extract<ReturnCommitResult, { ok: true }>["exchange"];
   if (w.saleTx) {
     const saleTotal = Number(w.saleTx.grand_total) || 0;
-    const creditRow = w.saleTenders.find((r) => r.metadata?.exchange_credit === "true");
     const changeRow = w.saleTenders.find((r) => r.type === "cash" && r.metadata?.change_due);
-    const creditApplied = creditRow ? Number(creditRow.amount) : Math.min(refundTotal, saleTotal);
+    const creditApplied = Number(Math.min(refundTotal, saleTotal).toFixed(2));
     exchange = {
       saleTransactionId: w.saleTx.id,
       saleNumber: saleNumberOf(w.saleTx.id),
       saleTotal,
-      saleTenders: w.saleTenders.map((r) => ({ type: r.type, amount: Number(r.amount) })),
+      saleTenders: w.saleTenders
+        .filter((r) => !isExchangeCredit(r.type, r.metadata))
+        .map((r) => ({ type: r.type, amount: Number(r.amount) })),
+      items: snapshotItems(w.saleTx.cart_snapshot),
       creditApplied,
       changeDue: changeRow ? Number(changeRow.metadata?.change_due ?? 0) : 0,
       differenceDue: Number((saleTotal - creditApplied).toFixed(2)),
@@ -177,7 +200,10 @@ function duplicateResult(w: WinnerState): ReturnCommitResult {
     refundSubtotal,
     refundTax,
     originalSaleNumber,
-    refundTenders: w.returnTenders.map((r) => ({ type: r.type, amount: Math.abs(Number(r.amount)) })),
+    refundTenders: w.returnTenders
+      .filter((r) => !isExchangeCredit(r.type, r.metadata))
+      .map((r) => ({ type: r.type, amount: Math.abs(Number(r.amount)) })),
+    items: snapshotItems(w.returnTx.cart_snapshot),
     ...(exchange ? { exchange } : {}),
   };
 }
@@ -188,7 +214,7 @@ async function readIdempotentWinner(
   key: string,
 ): Promise<WinnerState | null> {
   const { rows } = await client.query(
-    `SELECT id, grand_total, subtotal, tax_total,
+    `SELECT id, grand_total, subtotal, tax_total, cart_snapshot,
             cart_snapshot->>'originalTransactionId' AS original_transaction_id
        FROM transactions
       WHERE organization_id = $1 AND idempotency_key = $2 LIMIT 1`,
@@ -200,12 +226,12 @@ async function readIdempotentWinner(
     // check-pool-org-filter: scoped-by-org-filtered-transaction-id — returnTx.id
     // came from the org-scoped transactions SELECT above; transaction_tenders
     // keys on transaction_id alone (no organization_id column).
-    `SELECT tender_type, amount FROM transaction_tenders
+    `SELECT tender_type AS type, amount, metadata FROM transaction_tenders
       WHERE transaction_id = $1 ORDER BY created_at ASC, id ASC`,
     [returnTx.id],
   );
   const { rows: saleRows } = await client.query(
-    `SELECT id, grand_total FROM transactions
+    `SELECT id, grand_total, cart_snapshot FROM transactions
       WHERE organization_id = $1 AND idempotency_key = $2 LIMIT 1`,
     [organizationId, `${key}:sale`],
   );
@@ -217,7 +243,7 @@ async function readIdempotentWinner(
       // check-pool-org-filter: scoped-by-org-filtered-transaction-id — saleTx.id
       // came from the org-scoped transactions SELECT above; transaction_tenders
       // keys on transaction_id alone (no organization_id column).
-      `SELECT tender_type, amount, metadata FROM transaction_tenders
+      `SELECT tender_type AS type, amount, metadata FROM transaction_tenders
         WHERE transaction_id = $1 ORDER BY created_at ASC, id ASC`,
       [saleTx.id],
     );
@@ -249,6 +275,13 @@ function splitByWeights(totalCents: number, weights: number[]): number[] {
     left -= 1;
   }
   return base;
+}
+
+/** Part of a return's value, on the tender the customer first paid with. */
+interface RefundPart {
+  type: string;
+  amount: number;
+  giftCardId?: string;
 }
 
 export async function commitReturnAction(input: ReturnCommitInput): Promise<ReturnCommitResult> {
@@ -309,14 +342,17 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
   let refundSubtotalR = 0;
   let refundTax = 0;
   let refundGrand = 0;
-  let refundPlan: { type: string; amount: number; giftCardId?: string }[] = [];
+  let refundPlan: RefundPart[] = [];
+  let creditPlan: RefundPart[] = [];
   let creditApplied = 0;
   let differenceDue = 0;
   let changeDue = 0;
   let saleTotals: ReturnType<typeof computeTotals> | null = null;
   let saleCustomerId: string | null = null;
-  // The sale leg's APPLIED tender rows (credit + net cash/card) for the result.
+  // Money taken on the sale leg (net cash/card), for the result.
   let exchangeSaleTenders: { type: string; amount: number }[] = [];
+  const returnSnapshotItems: (ReceiptLineSource & Record<string, unknown>)[] = [];
+  let exchangeSnapshotItems: ReceiptLineSource[] = [];
 
   try {
     // Serialize every return path for this sale (register legacy, admin, this
@@ -340,17 +376,18 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       return duplicateResult(replay);
     }
 
-    const [origRes, priorTxRes, priorTableRes] = await Promise.all([
+    const [origRes, priorTxRes, priorTableRes, priorAdminRes] = await Promise.all([
       client.query(
-        `SELECT cart_snapshot, subtotal, discount_total, tax_total, location_id, customer_id
+        `SELECT cart_snapshot, subtotal, discount_total, tax_total, grand_total, location_id, customer_id
            FROM transactions
           WHERE id = $1 AND organization_id = $2 AND status = 'completed'`,
         [input.originalTransactionId, organizationId],
       ),
       client.query(
-        `SELECT cart_snapshot FROM transactions
+        `SELECT cart_snapshot, grand_total FROM transactions
           WHERE organization_id = $1 AND status = 'completed'
-            AND cart_snapshot->>'originalTransactionId' = $2`,
+            AND cart_snapshot->>'originalTransactionId' = $2
+            AND ${RETURNS_ONLY_SQL}`,
         [organizationId, input.originalTransactionId],
       ),
       client.query(
@@ -359,6 +396,12 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
            JOIN returns r ON r.id = rl.return_id
           WHERE r.organization_id = $1 AND r.transaction_id = $2
             AND r.status IN ('pending', 'completed')`,
+        [organizationId, input.originalTransactionId],
+      ),
+      client.query(
+        `SELECT COALESCE(SUM(refund_amount), 0)::numeric AS refunded
+           FROM returns
+          WHERE organization_id = $1 AND transaction_id = $2 AND status IN ('pending', 'completed')`,
         [organizationId, input.originalTransactionId],
       ),
     ]);
@@ -370,6 +413,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       subtotal: string | number;
       discount_total: string | number;
       tax_total: string | number;
+      grand_total: string | number;
       location_id: string;
       customer_id: string | null;
     };
@@ -394,6 +438,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       overridePrice?: number;
       quantity: number;
       modifierTotal?: number;
+      lineDiscount?: SoldLine["lineDiscount"];
       bundleId?: string;
       bundleComponents?: { productVariantId: string; quantity: number }[];
       promoCodeId?: string;
@@ -431,27 +476,14 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       returnedByPromo[r.product_variant_id] = (returnedByPromo[r.product_variant_id] ?? 0) + qty;
     }
 
-    // ── Per-line once-guard + refund math (legacy-parity) ───────────────────
-    const origSubtotal = Number(origRow.subtotal) || 0;
-    const origDiscountTotal = Number(origRow.discount_total) || 0;
-    const origTaxTotal = Number(origRow.tax_total) || 0;
-    const origModifiersTotal = origItems.reduce(
-      (s, it) => s + (Number(it.quantity) || 0) * (Number(it.modifierTotal ?? 0) || 0),
-      0,
-    );
-    const origTaxableBase = origSubtotal + origModifiersTotal;
-    let origTaxRate: number;
-    let origDiscountFactor = 1;
-    if (origTaxableBase > 0) {
-      const rawRate = origTaxTotal / origTaxableBase;
-      origTaxRate = Number(Math.min(0.5, Math.max(0, rawRate)).toFixed(6));
-      origDiscountFactor = Math.min(1, Math.max(0, 1 - origDiscountTotal / origTaxableBase));
-    } else {
-      origTaxRate = 0;
-    }
+    // ── Per-line once-guard + refund math ───────────────────────────────────
+    const { paid, taxRate: origTaxRate } = paidPerLine(origItems, {
+      subtotal: origRow.subtotal,
+      discountTotal: origRow.discount_total,
+      taxTotal: origRow.tax_total,
+    });
 
     let refundSubtotal = 0;
-    const returnSnapshotItems: Record<string, unknown>[] = [];
     for (const item of items) {
       let origLine;
       if (item.bundleId) {
@@ -491,14 +523,12 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
 
       const unit = Number(origLine.unitPrice) || 0;
       const lineModifier = Number(origLine.modifierTotal ?? 0) || 0;
-      const isFreeLine = item.promoCodeId
-        ? true
-        : Number(origLine.overridePrice ?? unit) === 0;
-      if (!isFreeLine) {
-        // A changed price refunds what was paid, not the shelf price.
-        const paidUnit = Number(origLine.overridePrice ?? unit);
-        refundSubtotal += (paidUnit + lineModifier) * item.quantity * origDiscountFactor;
-      }
+      const soldQuantity = Number(origLine.quantity) || 0;
+      const lineRefund = soldQuantity > 0 ? (paid[origItems.indexOf(origLine)] / soldQuantity) * item.quantity : 0;
+      refundSubtotal += lineRefund;
+      // What the discounts took off the units coming back, so the receipt adds up.
+      const asPriced = item.promoCodeId ? 0 : (Number(origLine.overridePrice ?? unit) + lineModifier) * item.quantity;
+      const takenOff = Number((asPriced - lineRefund).toFixed(2));
       returnSnapshotItems.push({
         productVariantId: item.bundleId ?? item.productVariantId,
         productName: name,
@@ -506,6 +536,8 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         sku: String(origLine.sku ?? ""),
         unitPrice: unit,
         quantity: item.quantity,
+        ...(lineModifier ? { modifierTotal: lineModifier } : {}),
+        ...(takenOff > 0 ? { lineDiscount: { mode: "fixed" as const, value: takenOff } } : {}),
         ...(item.bundleId ? { bundleId: item.bundleId } : {}),
         ...(item.bundleId && origLine.bundleComponents ? { bundleComponents: origLine.bundleComponents } : {}),
         ...(item.promoCodeId
@@ -519,6 +551,17 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
     refundSubtotalR = Number(refundSubtotal.toFixed(2));
     refundTax = Number((refundSubtotalR * origTaxRate).toFixed(2));
     refundGrand = Number((refundSubtotalR + refundTax).toFixed(2));
+    // Several part returns can each round up a cent. Together they never give
+    // back more than the customer paid.
+    const refundedBefore = (priorTxRes.rows as { grand_total: string | number }[])
+      .reduce((sum, r) => sum + Math.abs(Number(r.grand_total) || 0), 0)
+      + (Number((priorAdminRes.rows[0] as { refunded: string | number }).refunded) || 0);
+    const leftToRefund = Number(Math.max(0, (Number(origRow.grand_total) || 0) - refundedBefore).toFixed(2));
+    if (refundGrand > leftToRefund) {
+      refundGrand = leftToRefund;
+      refundTax = Number(Math.max(0, refundGrand - refundSubtotalR).toFixed(2));
+      refundSubtotalR = Number((refundGrand - refundTax).toFixed(2));
+    }
 
     // ── Refund split per ORIGINAL tender ────────────────────────────────────
     const { rows: origTenderRows } = await client.query(
@@ -555,7 +598,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       if (!REFUNDABLE_TENDERS.has(t.tender_type)) {
         return { ok: false, error: `Refunds to ${t.tender_type} are not supported on the desk yet.` };
       }
-      const plan: { type: string; amount: number; giftCardId?: string } = {
+      const plan: RefundPart = {
         type: t.tender_type,
         amount: Number((cents / 100).toFixed(2)),
       };
@@ -569,24 +612,12 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         }
         plan.giftCardId = giftId;
       }
-      refundPlan.push(plan);
+      // Two payments of one kind (an exchange paid partly in cash leaves two)
+      // go back as one refund, on one line of the receipt.
+      const same = refundPlan.find((p) => p.type === plan.type && p.giftCardId === plan.giftCardId);
+      if (same) same.amount = Number((same.amount + plan.amount).toFixed(2));
+      else refundPlan.push(plan);
     }
-    if (refundPlan.some((p) => p.type === "cash")) {
-      const { rows: shiftLock } = await client.query(
-        `SELECT id FROM shifts
-          WHERE organization_id = $1 AND location_id = $2 AND status = 'open'
-          ORDER BY opened_at DESC LIMIT 1
-          FOR UPDATE SKIP LOCKED`,
-        [organizationId, context.location.id],
-      );
-      if (shiftLock.length === 0) {
-        return {
-          ok: false,
-          error: "Cash refund requires an open shift at this location (or the shift is closing — retry).",
-        };
-      }
-    }
-
     // ── Exchange sale-side validation (server-priced, DB-checked) ───────────
     let saleItems: CartLineItem[] | null = null;
     if (saleTxId) {
@@ -753,6 +784,35 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       }
     }
 
+    // The value the new items use up never leaves the store: it moves from the
+    // return to the sale. Only the rest of the refund is paid out.
+    if (creditApplied > 0) {
+      const planCents = refundPlan.map((p) => Math.round(p.amount * 100));
+      const creditCents = splitByWeights(Math.round(creditApplied * 100), planCents);
+      creditPlan = refundPlan
+        .map((p, i) => ({ ...p, amount: Number((creditCents[i] / 100).toFixed(2)) }))
+        .filter((p) => p.amount > 0);
+      refundPlan = refundPlan
+        .map((p, i) => ({ ...p, amount: Number(((planCents[i] - creditCents[i]) / 100).toFixed(2)) }))
+        .filter((p) => p.amount > 0);
+    }
+    const cashIn = differenceDue > 0 && diffTenders.some((t) => t.type === "cash");
+    if (cashIn || refundPlan.some((p) => p.type === "cash")) {
+      const { rows: shiftLock } = await client.query(
+        `SELECT id FROM shifts
+          WHERE organization_id = $1 AND location_id = $2 AND status = 'open'
+          ORDER BY opened_at DESC LIMIT 1
+          FOR UPDATE SKIP LOCKED`,
+        [organizationId, context.location.id],
+      );
+      if (shiftLock.length === 0) {
+        return {
+          ok: false,
+          error: `${cashIn ? "Taking cash" : "Cash refund"} requires an open shift at this location (or the shift is closing — retry).`,
+        };
+      }
+    }
+
     // ── Writes. Return leg first, then the exchange sale leg. ───────────────
     const returnSnapshot = {
       items: returnSnapshotItems,
@@ -762,8 +822,11 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       ...(note ? { note } : {}),
       ...(saleTxId ? { exchangeSaleTransactionId: saleTxId } : {}),
     };
+    const paidOut = Number(refundPlan.reduce((sum, p) => sum + p.amount, 0).toFixed(2));
     const returnTenderType =
-      refundPlan.length === 1 ? refundPlan[0].type : refundPlan.length > 1 ? "split" : "cash";
+      refundPlan.length === 1 ? refundPlan[0].type
+      : refundPlan.length > 1 ? "split"
+      : creditPlan.length > 0 ? "store_credit" : "cash";
 
     const insertReturn = await client.query(
       `INSERT INTO transactions (id, organization_id, location_id, register_session_id, employee_id,
@@ -784,7 +847,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         -refundTax,
         -refundGrand,
         returnTenderType,
-        -refundGrand,
+        -paidOut,
         idempotencyKey,
       ],
     );
@@ -798,19 +861,24 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
 
     // Refund tender rows — NEGATIVE amounts per the 058 refund-row exemption
     // shape, is_refund set, metadata naming the original sale + reason.
-    for (const plan of refundPlan) {
+    const returnTenderRows = [
+      ...refundPlan.map((plan) => ({ plan, credit: false })),
+      ...creditPlan.map((plan) => ({ plan, credit: true })),
+    ];
+    for (const { plan, credit } of returnTenderRows) {
       await client.query(
         `INSERT INTO transaction_tenders (id, transaction_id, tender_type, amount, is_refund, metadata)
          VALUES ($1, $2, $3, $4, true, $5)`,
         [
           randomUUID(),
           returnTxId,
-          plan.type,
+          credit ? "store_credit" : plan.type,
           -plan.amount,
           JSON.stringify({
             original_transaction_id: input.originalTransactionId,
             is_return: "true",
             reason,
+            ...(credit ? { exchange_credit: "true", paid_by: plan.type, sale_transaction_id: saleTxId } : {}),
             ...(plan.giftCardId ? { gift_card_id: plan.giftCardId } : {}),
           }),
         ],
@@ -890,7 +958,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         randomUUID(),
         returnTxId,
         context.employee.id,
-        `Return processed by ${context.employee.displayName}: ${items.reduce((s, i) => s + i.quantity, 0)} unit(s), -${formatCurrency(refundGrand)} per original tender`,
+        `Return processed by ${context.employee.displayName}: ${items.reduce((s, i) => s + i.quantity, 0)} unit(s), -${formatCurrency(refundGrand)}${creditApplied > 0 ? `, ${formatCurrency(creditApplied)} of it towards an exchange` : " per original tender"}`,
         JSON.stringify({
           location_id: context.location.id,
           register_session_id: context.registerSession.id,
@@ -900,6 +968,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           refund_tax: refundTax.toFixed(2),
           grand_total: (-refundGrand).toFixed(2),
           refund_tenders: refundPlan.map((p) => ({ type: p.type, amount: p.amount })),
+          ...(creditApplied > 0 ? { exchange_credit: creditApplied.toFixed(2) } : {}),
           reason,
           note,
           is_return: "true",
@@ -922,6 +991,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           item_count: items.reduce((s, i) => s + i.quantity, 0),
           refund_grand_total: refundGrand.toFixed(2),
           refund_tenders: refundPlan.map((p) => ({ type: p.type, amount: p.amount })),
+          ...(creditApplied > 0 ? { exchange_credit: creditApplied.toFixed(2) } : {}),
           register_session_id: context.registerSession.id,
           ...(saleTxId ? { exchange_sale_transaction_id: saleTxId } : {}),
         }),
@@ -979,18 +1049,18 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
     // ── Exchange sale leg ────────────────────────────────────────────────────
     if (saleTxId && saleItems && saleTotals) {
       const saleTenderRowsFinal: { type: string; amount: number; metadata: Record<string, string> }[] = [];
-      if (creditApplied > 0) {
-        // The return value applied to this sale. Booked store_credit-typed so
-        // tender math stays a positive-sum-equals-total identity (058); the
-        // metadata marks it an exchange credit cancelling inside this commit —
-        // no customers.store_credit_balance touch, no issuance approval.
+      // The return's value applied to this sale: the other half of the marked
+      // rows on the return leg. No store-credit balance is touched.
+      for (const part of creditPlan) {
         saleTenderRowsFinal.push({
           type: "store_credit",
-          amount: creditApplied,
+          amount: part.amount,
           metadata: {
             exchange_credit: "true",
+            paid_by: part.type,
             return_transaction_id: returnTxId,
             original_transaction_id: input.originalTransactionId,
+            ...(part.giftCardId ? { gift_card_id: part.giftCardId } : {}),
           },
         });
       }
@@ -1015,7 +1085,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           saleTenderRowsFinal.push({
             type: t.type,
             amount: Number(t.amount.toFixed(2)),
-            metadata: { ...(t.metadata ?? {}) },
+            metadata: { ...withoutSettlementMarks(t.metadata) } as Record<string, string>,
           });
         }
       }
@@ -1027,7 +1097,9 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           }
         }
       }
-      exchangeSaleTenders = saleTenderRowsFinal.map((t) => ({ type: t.type, amount: t.amount }));
+      const taken = saleTenderRowsFinal.filter((t) => !isExchangeCredit(t.type, t.metadata));
+      exchangeSaleTenders = taken.map((t) => ({ type: t.type, amount: t.amount }));
+      exchangeSnapshotItems = saleItems;
 
       const saleSnapshot = {
         items: saleItems,
@@ -1037,11 +1109,11 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
         reason,
       };
       const saleTenderType =
-        saleTenderRowsFinal.length === 1
-          ? saleTenderRowsFinal[0].type
-          : saleTenderRowsFinal.length > 1
-            ? "split"
-            : "cash";
+        saleTenderRowsFinal.length === 0
+          ? "cash"
+          : new Set(saleTenderRowsFinal.map((t) => t.type)).size === 1
+            ? saleTenderRowsFinal[0].type
+            : "split";
       await client.query(
         `INSERT INTO transactions (id, organization_id, location_id, register_session_id, employee_id,
            cart_snapshot, subtotal, discount_total, tax_total, grand_total,
@@ -1061,12 +1133,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
           saleTenderType,
           // Physical money captured on the pad; the exchange credit is value
           // cancellation, not tendered cash/card (WEB-6 amount_tendered parity).
-          Number(
-            saleTenderRowsFinal
-              .filter((t) => !(t.type === "store_credit" && t.metadata.exchange_credit === "true"))
-              .reduce((s, t) => s + t.amount, 0)
-              .toFixed(2),
-          ),
+          Number(taken.reduce((s, t) => s + t.amount, 0).toFixed(2)),
           `${idempotencyKey}:sale`,
           saleCustomerId,
         ],
@@ -1171,6 +1238,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
     refundTax,
     originalSaleNumber: saleNumberOf(input.originalTransactionId),
     refundTenders: refundPlan.map((p) => ({ type: p.type, amount: p.amount })),
+    items: returnSnapshotItems,
   };
   if (saleTxId && saleTotals) {
     result.exchange = {
@@ -1178,6 +1246,7 @@ export async function commitReturnAction(input: ReturnCommitInput): Promise<Retu
       saleNumber: saleNumberOf(saleTxId),
       saleTotal: saleTotals.grandTotal,
       saleTenders: exchangeSaleTenders,
+      items: exchangeSnapshotItems,
       creditApplied,
       changeDue,
       differenceDue,

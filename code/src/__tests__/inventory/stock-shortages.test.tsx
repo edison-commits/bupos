@@ -40,3 +40,12 @@ it("tells the cashier the sale can go ahead, and never shows a count below zero"
   expect(html).toContain("You can still sell this");
   expect(html).toContain("BUPOS shows 0 in stock, and this sale has 1.");
 });
+
+it("stays one line tall however many items are short", () => {
+  const html = renderToStaticMarkup(
+    <StockWarning shortages={["Polo", "Work pant", "Scrub top"].map((label) => ({ productVariantId: label, label, onHand: 0, selling: 1 }))} />,
+  );
+  expect(html).toMatch(/<summary>The stock count is too low for 3 items\. You can still sell these\.<\/summary>/);
+  expect(html).not.toMatch(/<details[^>]* open/);
+  expect(html.match(/<li>/g)).toHaveLength(3);
+});

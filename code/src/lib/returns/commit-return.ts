@@ -19,6 +19,7 @@
  * the caller decides retryability — money movement is never re-driven
  * blindly by the retry loop.
  */
+import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refund-math";
 import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { safeErr } from "@/lib/logging/safe-err";
@@ -225,44 +226,31 @@ export async function commitReturn(
       bundleId: i.bundleId,
       isFree: !!i.promoCodeId || Number(i.overridePrice ?? i.unitPrice) === 0,
     }));
-    // SUM quantities when the same variant appears on multiple cart_snapshot
-    // lines (e.g. same variant with different modifiers). Previously the Map
-    // overwrote earlier entries, undercounting available return quantity.
-    // R30-H11 / R31-H9: paidQuantity + paidSubtotal track the exact
-    // $ the customer paid per variant. Prior R30-H11 shape used
-    // `Math.max(unitPrice)` which OVER-refunded when the same variant
-    // appeared on two paid lines with different prices (e.g., 2 @ $5
-    // + 2 @ $15 override): max=$15, return 4 units → $60 refund vs.
-    // $40 actually paid. NEW shape sums the line-level paid dollars
-    // (paidQuantity × line unitPrice) and divides at refund time so
-    // the effective per-unit is the actual weighted average.
-    // R37-H2: also track `paidModifierTotal` — the dollars the customer
-    // actually paid for modifier upcharges on each variant. The register-
-    // side refund (return-action.ts R36-H3) already includes these in
-    // the refund; this admin path was still using unitPrice only, so any
-    // admin-processed return of a modifier-heavy line (e.g. burger +
-    // cheese + bacon) under-refunded by the modifier sum. Track per-
-    // variant so `weightedPaidUnit + weightedModifierUnit` gives the true
-    // per-unit amount the customer paid.
+    // What was paid for each line, after discounts and with modifiers, plus the
+    // tax rate paid on it. The same figures the register refunds from.
+    const { paid, taxRate } = paidPerLine((origSnapshot?.items ?? []) as SoldLine[], {
+      subtotal: txnResult.rows[0].subtotal,
+      discountTotal: txnResult.rows[0].discount_total,
+      taxTotal: txnResult.rows[0].tax_total,
+    });
+    // The same variant can be on several lines, at different prices. Summing the
+    // quantities and the dollars paid gives the true average paid per unit
+    // (R30-H11 / R31-H9: never the highest price, and nothing for free units).
     const origByVariant = new Map<string, {
       quantity: number;
       paidQuantity: number;
-      paidSubtotal: number;
-      paidModifierTotal: number;
+      paidTotal: number;
       bundleId?: string;
     }>();
-    for (const it of origItems) {
+    origItems.forEach((it, i) => {
       const prev = origByVariant.get(it.productVariantId);
-      const lineIsPaid = !it.isFree;
-      const lineModifierTotal = Number((it as { modifierTotal?: number }).modifierTotal ?? 0) || 0;
       origByVariant.set(it.productVariantId, {
         quantity: (prev?.quantity ?? 0) + it.quantity,
-        paidQuantity: (prev?.paidQuantity ?? 0) + (lineIsPaid ? it.quantity : 0),
-        paidSubtotal: (prev?.paidSubtotal ?? 0) + (lineIsPaid ? it.quantity * it.unitPrice : 0),
-        paidModifierTotal: (prev?.paidModifierTotal ?? 0) + (lineIsPaid ? it.quantity * lineModifierTotal : 0),
+        paidQuantity: (prev?.paidQuantity ?? 0) + (it.isFree ? 0 : it.quantity),
+        paidTotal: (prev?.paidTotal ?? 0) + paid[i],
         bundleId: it.bundleId ?? prev?.bundleId,
       });
-    }
+    });
 
     // For any bundle lines in the original transaction, fetch their
     // AUTHORITATIVE component breakdown from `bundle_items`. Used later to
@@ -309,7 +297,8 @@ export async function commitReturn(
       `SELECT cart_snapshot FROM transactions
        WHERE organization_id = $1
          AND status = 'completed'
-         AND cart_snapshot->>'originalTransactionId' = $2`,
+         AND cart_snapshot->>'originalTransactionId' = $2
+         AND ${RETURNS_ONLY_SQL}`,
       [orgId, transaction_id],
     );
     const priorReturnedByVariant: Record<string, number> = {};
@@ -346,56 +335,13 @@ export async function commitReturn(
       // + M free units and `alreadyReturned` < N, the current return
       // converts up to `(N - alreadyReturned)` paid units. After that
       // only free units remain — $0 refund on the tail.
-      // R31-H9: use weighted-average paid price (paidSubtotal /
-      // paidQuantity) so mixed-price paid lines (some at list, some
-      // at override-up / override-down) refund at their TRUE paid
-      // rate, not a max-of-prices inflation.
-      // R37-H2: also add weighted modifier upcharges per paid unit so
-      // customers who paid for modifiers get them refunded. Mirrors
-      // the register path's R36-H3 fix.
       const paidRemaining = Math.max(0, orig.paidQuantity - alreadyReturned);
       const paidShare = Math.min(item.quantity, paidRemaining);
-      const weightedPaidUnit = orig.paidQuantity > 0 ? orig.paidSubtotal / orig.paidQuantity : 0;
-      const weightedModifierUnit = orig.paidQuantity > 0 ? orig.paidModifierTotal / orig.paidQuantity : 0;
-      computedRefundSubtotal += (weightedPaidUnit + weightedModifierUnit) * paidShare;
+      const paidUnit = orig.paidQuantity > 0 ? orig.paidTotal / orig.paidQuantity : 0;
+      computedRefundSubtotal += paidUnit * paidShare;
     }
-
-    // Refund proration. We need to refund what the customer ACTUALLY paid
-    // per line, which = (listPrice + modifiers) × (1 - discount_rate) × (1 + tax_rate).
-    //   discountFactor = 1 - discount_total / (subtotal + modifiers)   (0..1)
-    //   taxRate        = tax_total / (subtotal + modifiers)
-    //
-    // R37-H2: denominator is now `subtotal + modifiers`, matching
-    // computeTotals() which applies cart-level discount against
-    // `(subtotal + modifiers - lineDiscounts)`. The previous shape used
-    // `subtotal` alone, inflating tax rate and producing a
-    // discountFactor below zero (clamped to 0, zero refund) on any
-    // heavily-modified sale with a cart discount.
-    const origSubtotal = Number(txnResult.rows[0].subtotal) || 0;
-    const origDiscount = Number(txnResult.rows[0].discount_total) || 0;
-    const origTaxTotal = Number(txnResult.rows[0].tax_total) || 0;
-    // Aggregate modifier total across the original cart_snapshot.
-    const origModifiersTotal = origItems.reduce(
-      (s, it) => s + (Number(it.quantity) || 0) * (Number((it as { modifierTotal?: number }).modifierTotal ?? 0) || 0),
-      0,
-    );
-    const origTaxableBase = origSubtotal + origModifiersTotal;
-    // R30-C4: clamp at [0, 1] — see src/app/api/returns/route.ts for
-    // the rationale. Negative stored discounts can't inflate factors.
-    const discountFactor = origTaxableBase > 0
-      ? Math.min(1, Math.max(0, 1 - origDiscount / origTaxableBase))
-      : 1;
-    // Cap the effective tax rate. A malformed original transaction
-    // (bundle-only line with zero subtotal contribution but non-zero
-    // tax_total, or a stale snapshot with a fractional issue) could yield
-    // a ratio > 1 and over-refund tax. No legitimate jurisdiction exceeds
-    // 50%; the cap is a belt-and-braces sanity guard.
-    const effectiveTaxRate = origTaxableBase > 0
-      ? Math.min(0.5, origTaxTotal / origTaxableBase)
-      : 0;
-    const computedRefundTotal = Number(
-      (computedRefundSubtotal * discountFactor * (1 + effectiveTaxRate)).toFixed(2),
-    );
+    const refundNet = Number(computedRefundSubtotal.toFixed(2));
+    const computedRefundTotal = Number((refundNet + Number((refundNet * taxRate).toFixed(2))).toFixed(2));
 
     // SIM-AUDIT8: cap the applied refund at the server-computed refundable
     // amount instead of hard-rejecting on a >1-cent mismatch. The prior
@@ -898,7 +844,8 @@ export async function commitReturn(
              FROM transactions
             WHERE organization_id = $1
               AND status = 'completed'
-              AND cart_snapshot->>'originalTransactionId' = $2`,
+              AND cart_snapshot->>'originalTransactionId' = $2
+         AND ${RETURNS_ONLY_SQL}`,
           [orgId, transaction_id],
         );
         const adminPrior = Number(priorReturnRows[0]?.admin_prior ?? 0) || 0;

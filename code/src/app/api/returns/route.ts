@@ -1,4 +1,5 @@
  
+import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refund-math";
 import { SETTLED_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { NextResponse } from 'next/server';
 import { randomUUID } from '@/lib/uuid';
@@ -175,7 +176,8 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
         `SELECT cart_snapshot FROM transactions
          WHERE organization_id = $1
            AND status = 'completed'
-           AND cart_snapshot->>'originalTransactionId' = $2`,
+           AND cart_snapshot->>'originalTransactionId' = $2
+           AND ${RETURNS_ONLY_SQL}`,
         [orgId, transaction_id],
       );
       priorTxn = r3.rows as Array<Record<string, unknown>>;
@@ -216,36 +218,31 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
     // doesn't downgrade the paid price, but never use the free $0).
     const origSnapshot = typeof origTxnRows[0].cart_snapshot === 'string'
       ? JSON.parse(origTxnRows[0].cart_snapshot as string) : origTxnRows[0].cart_snapshot;
-    const origItems: Array<{ productVariantId: string; unitPrice: number; quantity: number; isFree: boolean }> =
-      ((origSnapshot as { items?: Array<{ productVariantId?: string; variantId?: string; unitPrice: number; quantity: number; promoCodeId?: string; overridePrice?: number }> })?.items ?? []).map((i) => ({
-        productVariantId: i.productVariantId ?? (i as { variantId?: string }).variantId ?? '',
-        // What was paid: a changed price replaces the shelf price.
-        unitPrice: Number(i.overridePrice ?? i.unitPrice) || 0,
-        quantity: Number(i.quantity) || 0,
-        isFree: !!i.promoCodeId || Number(i.overridePrice ?? i.unitPrice) === 0,
-      }));
+    const soldLines = ((origSnapshot as { items?: Array<SoldLine & { productVariantId?: string; variantId?: string }> })?.items ?? []);
+    // What was paid for each line, after discounts and with modifiers, plus the
+    // tax rate paid on it. The same figures the register refunds from.
+    const { paid, taxRate } = paidPerLine(soldLines, {
+      subtotal: origTxnRows[0].subtotal,
+      discountTotal: origTxnRows[0].discount_total,
+      taxTotal: origTxnRows[0].tax_total,
+    });
     // Aggregate original quantities by variant. The same variant may appear on
-    // MULTIPLE cart_snapshot lines (different modifiers); summing quantities
-    // and keeping unit price gives the correct "how many were purchased".
-    // R37-H2: track `paidModifierTotal` per variant so refunds include
-    // modifier upcharges the customer paid (mirrors the register-side
-    // R36-H3 fix and /api/returns/process R37-H2).
-    const origByVariant = new Map<string, {
-      unitPrice: number;
-      quantity: number;
-      paidQuantity: number;
-      paidModifierTotal: number;
-    }>();
-    for (const it of origItems) {
-      const prev = origByVariant.get(it.productVariantId);
-      const lineModifierTotal = Number((it as { modifierTotal?: number }).modifierTotal ?? 0) || 0;
-      origByVariant.set(it.productVariantId, {
-        unitPrice: Math.max(prev?.unitPrice ?? 0, it.isFree ? 0 : it.unitPrice),
-        quantity: (prev?.quantity ?? 0) + it.quantity,
-        paidQuantity: (prev?.paidQuantity ?? 0) + (it.isFree ? 0 : it.quantity),
-        paidModifierTotal: (prev?.paidModifierTotal ?? 0) + (it.isFree ? 0 : it.quantity * lineModifierTotal),
+    // MULTIPLE cart_snapshot lines (different modifiers or prices); summing the
+    // quantities and the dollars paid gives the average paid per unit.
+    const origByVariant = new Map<string, { unitPrice: number; quantity: number; paidQuantity: number; paidTotal: number }>();
+    soldLines.forEach((line, i) => {
+      const variantId = line.productVariantId ?? line.variantId ?? '';
+      const quantity = Number(line.quantity) || 0;
+      const isFree = !!line.promoCodeId || Number(line.overridePrice ?? line.unitPrice) === 0;
+      const prev = origByVariant.get(variantId);
+      origByVariant.set(variantId, {
+        // The price before discounts, kept on the return line for reports.
+        unitPrice: Math.max(prev?.unitPrice ?? 0, isFree ? 0 : Number(line.overridePrice ?? line.unitPrice) || 0),
+        quantity: (prev?.quantity ?? 0) + quantity,
+        paidQuantity: (prev?.paidQuantity ?? 0) + (isFree ? 0 : quantity),
+        paidTotal: (prev?.paidTotal ?? 0) + paid[i],
       });
-    }
+    });
     const priorReturnedByVariant: Record<string, number> = {};
     for (const r of priorTable as Array<{ product_variant_id: string; qty: number }>) {
       priorReturnedByVariant[r.product_variant_id] = (priorReturnedByVariant[r.product_variant_id] ?? 0) + Number(r.qty);
@@ -258,39 +255,6 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
       }
     }
 
-    // Proration factors — refund should reflect what the customer ACTUALLY
-    // paid per item (after discounts) PLUS the tax charged on it. Without
-    // this, a 20%-off sale refunds at the full list price, and the tax
-    // component is either omitted (prior bug) or applied at the current
-    // location rate (also wrong).
-    const origSubtotal = Number(origTxnRows[0].subtotal) || 0;
-    const origDiscount = Number(origTxnRows[0].discount_total) || 0;
-    const origTax = Number(origTxnRows[0].tax_total) || 0;
-    // R37-H2: denominator is now (subtotal + modifiers) — matches
-    // computeTotals' cart-discount base. Prior shape used subtotal
-    // alone, inflating the tax rate on any modifier-heavy sale and
-    // clamping discountFactor to 0 when cart discount exceeded
-    // subtotal-but-not-(subtotal+modifiers).
-    const origModifiersTotal = origItems.reduce(
-      (s, it) => s + (Number(it.quantity) || 0) * (Number((it as { modifierTotal?: number }).modifierTotal ?? 0) || 0),
-      0,
-    );
-    const origTaxableBase = origSubtotal + origModifiersTotal;
-    // R30-C4: clamp to [0, 1]. A negative stored origDiscount (from
-    // legacy rows created before the clamp in cart.ts) would otherwise
-    // produce a factor > 1, inflating the refund beyond what the
-    // customer paid.
-    const discountFactor = origTaxableBase > 0
-      ? Math.min(1, Math.max(0, 1 - origDiscount / origTaxableBase))
-      : 1;
-    // R32-H8-tax: cap derived tax rate at 0.5 to match the admin
-    // `/api/returns/process` path (R28-M9) and the register-side
-    // return-action. Without the cap, a malformed original txn (huge
-    // forged tax_total on a small subtotal) inflates the refund.
-    const taxRateEffective = origTaxableBase > 0
-      ? Math.min(0.5, Math.max(0, origTax / origTaxableBase))
-      : 0;
-
     // Validate each line against (original qty - already returned) AND
     // recompute refundAmount server-side using original discount + tax rate.
     // Client unit_price is ignored.
@@ -298,7 +262,7 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
     // IMPORTANT: the client/tx is ALREADY open from the FOR UPDATE above.
     // Early-return paths must ROLLBACK + release before returning so we
     // don't leak a transaction or connection.
-    let refundAmount = 0;
+    let refundSubtotal = 0;
     const abort = async (status: number, error: string) => {
       await client.query('ROLLBACK').catch(() => {});
       client.release();
@@ -321,17 +285,13 @@ export const POST = withAdminAuth('employee.manage', async (request, ctx) => {
       // R31-H8 / R30-H11: only the PAID share of this line contributes
       // to the refund subtotal. Units beyond paidQuantity were free
       // (promo or $0 override) and refund at $0.
-      // R37-H2: include modifier upcharges — customers who paid for
-      // modifiers (add-ons, size bumps) get those dollars back too.
       const paidRemaining = Math.max(0, orig.paidQuantity - alreadyReturned);
       const paidShare = Math.min(line.quantity, paidRemaining);
-      const weightedModifierUnit = orig.paidQuantity > 0
-        ? orig.paidModifierTotal / orig.paidQuantity
-        : 0;
-      // Effective price paid = (listPrice + modifiers) * (1 - discount/base) * (1 + tax/base)
-      refundAmount += (orig.unitPrice + weightedModifierUnit) * paidShare * discountFactor * (1 + taxRateEffective);
+      const paidUnit = orig.paidQuantity > 0 ? orig.paidTotal / orig.paidQuantity : 0;
+      refundSubtotal += paidUnit * paidShare;
     }
-    refundAmount = Number(refundAmount.toFixed(2));
+    const refundNet = Number(refundSubtotal.toFixed(2));
+    const refundAmount = Number((refundNet + Number((refundNet * taxRate).toFixed(2))).toFixed(2));
 
     // R42-A: reject refund methods this PUT branch can't dispense. Prior
     // shape would happily accept `exchange` (or any future enum value)
@@ -903,7 +863,8 @@ export const PUT = withAdminAuth('approval.void_transaction', async (request, ct
                 `SELECT COALESCE(SUM(grand_total), 0)::numeric AS reg_prior
                    FROM transactions
                   WHERE organization_id = $1 AND status = 'completed'
-                    AND cart_snapshot->>'originalTransactionId' = $2`,
+                    AND cart_snapshot->>'originalTransactionId' = $2
+           AND ${RETURNS_ONLY_SQL}`,
                 [orgId, retRow.transaction_id],
               );
               const adminPrior = Number(priorAdminRows[0]?.admin_prior ?? 0) || 0;

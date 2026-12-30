@@ -1,6 +1,7 @@
 'use client';
 
 
+import { tenderName } from "@/lib/receipt/printable-receipt";
 import { useState, useEffect } from 'react';
 import { ChevronLeft, DollarSign, TrendingUp, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -44,6 +45,7 @@ export default function ShiftClosePage() {
   const [notes, setNotes] = useState<string>('');
   const [isClosing, setIsClosing] = useState(false);
   const [closeSuccess, setCloseSuccess] = useState(false);
+  const [noDrawer, setNoDrawer] = useState(false);
   const [promptPassword, passwordGate] = usePasswordGate();
 
   useEffect(() => {
@@ -55,6 +57,10 @@ export default function ShiftClosePage() {
       setLoading(true);
       setError(null);
       const response = await authFetch('/api/shift-close');
+      if (response.status === 404) {
+        setNoDrawer(true);
+        return;
+      }
       if (!response.ok) {
         throw new Error('Failed to load shift data');
       }
@@ -152,6 +158,11 @@ export default function ShiftClosePage() {
       <div className="max-w-5xl mx-auto px-6 py-8">
         {loading ? (
           <ShiftCloseSkeleton />
+        ) : noDrawer ? (
+          <div className="bg-white border border-gray-200 rounded-lg p-6">
+            <h3 className="font-semibold text-gray-900">No cash drawer is open at this store.</h3>
+            <p className="mt-1 text-gray-600">A drawer opens when someone enters the starting cash on the register.</p>
+          </div>
         ) : error && !data ? (
           <div className="bg-red-50 border border-red-200 rounded-lg p-6 flex items-start gap-4">
             <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
@@ -245,8 +256,8 @@ export default function ShiftClosePage() {
                         >
                           <div className="flex items-center gap-3">
                             <div className="w-3 h-3 rounded-full bg-teal-500" />
-                            <span className="text-sm font-medium text-gray-700 capitalize">
-                              {tender.type === 'card' ? 'Credit/Debit' : tender.type}
+                            <span className="text-sm font-medium text-gray-700">
+                              {tenderName(tender.type)}
                             </span>
                           </div>
                           <div className="text-right">

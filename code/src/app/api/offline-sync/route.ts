@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withoutSettlementMarks } from "@/lib/register/deposit-tender";
 import { randomUUID } from "@/lib/uuid";
 import { orgTx } from "@/lib/supabase-rest";
 import { withDualAuth } from "@/lib/api/with-auth";
@@ -1301,7 +1302,7 @@ export const POST = withDualAuth("register.open", async (request, ctx) => {
         // applied-money netting dropped emit null and are filtered — the
         // arrays stay index-aligned with includedIdx.
         const tenderMetas = tenders.map((t, i) => {
-          const metadata: Record<string, unknown> = t.metadata && typeof t.metadata === "object" ? { ...t.metadata } : {};
+          const metadata: Record<string, unknown> = t.metadata && typeof t.metadata === "object" ? withoutSettlementMarks(t.metadata) : {};
           if (i === lastCashIdx) metadata.change_due = changeDue.toFixed(2);
           return includedIdx.includes(i) ? JSON.stringify(metadata) : null;
         }).filter((m): m is string => m !== null);

@@ -184,8 +184,8 @@ describe("R32 findings", () => {
 
   describe("R32-H6: register refund $0 overridePrice lines", () => {
     const src = read("src/app/register/return-action.ts");
-    it("refund reducer skips $0 overridePrice lines", () => {
-      expect(src).toMatch(/origFromSnapshot\.overridePrice \?\? origFromSnapshot\.unitPrice\) === 0/);
+    it("refunds what paidPerLine says, which is nothing for a $0 line", () => {
+      expect(src).toMatch(/sum \+ \(paid\[line\] \/ sold\) \* item\.quantity/);
     });
   });
 
@@ -206,11 +206,9 @@ describe("R32 findings", () => {
       expect(src).toMatch(/idempotency_key\)\s*VALUES/);
     });
     it("caps the effective tax rate at 0.5", () => {
-      // R37-H2 swapped the denominator from `origSubtotal` to
-      // `origTaxableBase` (= subtotal + modifiers) so refunds correctly
-      // include modifier upcharges the customer paid. The 0.5 cap
-      // invariant this test was originally about is unchanged.
-      expect(src).toMatch(/Math\.min\(0\.5, Math\.max\(0, origTax \/ origTaxableBase\)\)/);
+      // paidPerLine holds the cap; refund-math.test.ts checks it.
+      expect(src).toMatch(/const \{ paid, taxRate \} = paidPerLine\(/);
+      expect(src).toMatch(/refundNet \* taxRate/);
     });
   });
 

@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readCatalogCopy, saveCatalogCopy } from "@/lib/offline/catalog-copy";
 import { registerFetch } from "@/lib/practice/practice-scope";
 import type { CatalogPage } from "@/lib/register/catalog-rows";
-import { createCatalogSync, INITIAL_CATALOG_STATE, type CatalogState } from "@/lib/register/catalog-sync";
+import { createCatalogSync, INITIAL_CATALOG_STATE, type CatalogRequest, type CatalogState } from "@/lib/register/catalog-sync";
 
-async function fetchPage(request: { after?: string; since?: string }): Promise<CatalogPage> {
+async function fetchPage(request: CatalogRequest): Promise<CatalogPage> {
   const query = new URLSearchParams(Object.entries(request).filter(([, value]) => value !== undefined));
   const response = await registerFetch(`/api/register/catalog?${query}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Items request failed (${response.status})`);

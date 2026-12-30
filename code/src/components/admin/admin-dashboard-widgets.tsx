@@ -1,3 +1,4 @@
+import { tenderName } from "@/lib/receipt/printable-receipt";
 import type { StoreOverview } from "@/lib/persistence/types";
 import { formatCurrency } from "@/lib/format";
 import { StoreDateTime } from "@/components/system/store-time-zone";
@@ -47,7 +48,7 @@ export function SalesSummary({ store }: { store: StoreOverview }) {
           <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">By tender type</p>
           {Array.from(tenderMap.entries()).map(([type, data]) => (
             <div key={type} className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-2 text-sm">
-              <span className="capitalize">{type === "store_credit" ? "Store credit" : type}</span>
+              <span>{tenderName(type)}</span>
               <span className="font-semibold">{data.count} · {formatCurrency(data.total)}</span>
             </div>
           ))}

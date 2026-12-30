@@ -1,5 +1,6 @@
 "use client";
 
+import { tenderName } from "@/lib/receipt/printable-receipt";
 import { useState, useEffect } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { NumpadInput } from "./numpad-input";
@@ -171,7 +172,7 @@ export function EODWizard({
                   <tbody>
                     {tenderBreakdown.map((tender, idx) => (
                       <tr key={idx} className={idx % 2 === 0 ? "bg-white" : "bg-zinc-50"}>
-                        <td className="px-4 py-3 text-sm font-medium text-zinc-900 capitalize">{tender.type}</td>
+                        <td className="px-4 py-3 text-sm font-medium text-zinc-900">{tenderName(tender.type)}</td>
                         <td className="px-4 py-3 text-right text-sm text-zinc-600">{tender.count}</td>
                         <td className="px-4 py-3 text-right text-sm font-semibold text-zinc-900">
                           {formatCurrency(tender.total)}

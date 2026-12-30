@@ -7,7 +7,9 @@ import { safeErr } from "@/lib/logging/safe-err";
 import { readCatalogPage } from "@/lib/register/catalog-query";
 
 const querySchema = z.object({
-  after: z.uuid().optional(),
+  // Any 128 bits: where the register splits the list is not always a real item.
+  after: z.guid().optional(),
+  until: z.guid().optional(),
   since: z.iso.datetime({ offset: true }).optional(),
 });
 
