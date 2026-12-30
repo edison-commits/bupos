@@ -4,10 +4,13 @@
  *
  * Each test runs in one transaction that rolls back.
  */
-import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
+import { closeLeftoverDrawer } from "@/lib/register/leftover-drawer";
 import { joinDrawerCore, listAvailableDrawers } from "@/lib/register/shared-drawer";
+
+vi.mock("server-only", () => ({}));
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/bupos_test";
@@ -177,5 +180,109 @@ describe("shared cash drawer", () => {
       `SELECT expires_at <= now() AS expired FROM register_session_exceptions WHERE id = $1`, [approvalId],
     );
     expect(rows[0].expired).toBe(true);
+  });
+});
+
+describe("closing the drawer someone left behind", () => {
+  /** What the register does: signing in ends that person's sign-in everywhere else. */
+  async function signInAgain(previous: SignIn, deviceId: string, locationId = store) {
+    await signOut(previous);
+    return signIn(previous.employeeId, deviceId, locationId);
+  }
+  async function shiftRow(id: string) {
+    const { rows } = await db.query(
+      `SELECT status, closing_expected_cash::float AS expected, closing_declared_cash AS counted,
+              closing_variance AS variance, closed_note FROM shifts WHERE id = $1`,
+      [id],
+    );
+    return rows[0];
+  }
+  const age = (id: string, hours: number) =>
+    db.query(`UPDATE shifts SET opened_at = now() - make_interval(hours => $2) WHERE id = $1`, [id, hours]);
+
+  it("closes a drawer left on another register, with the expected cash but no count", async () => {
+    const first = await signIn(ana, "till-1");
+    const shiftId = await openDrawer(first);
+    await db.query(
+      `INSERT INTO pay_in_outs (id, organization_id, shift_id, location_id, employee_id, direction, amount, reason)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, 'pay_in', 25, 'Change')`,
+      [org, shiftId, store, ana],
+    );
+    const second = await signInAgain(first, "till-2");
+    expect(await closeLeftoverDrawer(db, second)).toEqual({ shiftId, expectedCash: 125 });
+
+    expect(await shiftRow(shiftId)).toMatchObject({
+      status: "closed", expected: 125, counted: null, variance: null,
+      closed_note: expect.stringContaining("NOT counted"),
+    });
+    const audit = await db.query(
+      `SELECT payload FROM audit_events WHERE entity_id = $1 AND event_kind = 'shift_auto_closed'`, [shiftId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].payload).toMatchObject({ reason: "signed_in_again", expected_cash: "125.00" });
+    // Their name is free again. Before, this broke the one-drawer-per-person rule.
+    await openDrawer(second);
+  });
+
+  it("closes one left at another store", async () => {
+    const first = await signIn(ana, "till-1", otherStore);
+    const shiftId = await openDrawer(first);
+    expect(await closeLeftoverDrawer(db, await signInAgain(first, "till-2"))).toMatchObject({ shiftId });
+  });
+
+  it("carries on with today's drawer on the same register, but closes an old one", async () => {
+    const first = await signIn(ana, "till-1");
+    const shiftId = await openDrawer(first);
+    const second = await signInAgain(first, "till-1");
+    expect(await closeLeftoverDrawer(db, second)).toBeNull();
+    expect(await listAvailableDrawers(db, second)).toMatchObject([{ shiftId, onThisRegister: true }]);
+
+    await age(shiftId, 20);
+    expect(await closeLeftoverDrawer(db, second)).toMatchObject({ shiftId });
+    expect(await listAvailableDrawers(db, second)).toEqual([]);
+  });
+
+  it("never closes a drawer another cashier is signed in on, however old", async () => {
+    const first = await signIn(ana, "till-1");
+    const shiftId = await openDrawer(first);
+    await age(shiftId, 20);
+    await signOut(first);
+    // Ben is on the drawer, which is still in Ana's name.
+    const other = await signIn(ben, "till-1");
+    await db.query(
+      `UPDATE register_sessions SET status = 'active', auth_session_id = $1, employee_id = $2 WHERE id = $3`,
+      [other.authSessionId, ben, first.registerSessionId],
+    );
+    expect(await closeLeftoverDrawer(db, await signIn(ana, "till-2"))).toBeNull();
+    expect(await shiftRow(shiftId)).toMatchObject({ status: "open" });
+  });
+
+  it("leaves other people's drawers alone", async () => {
+    const first = await signIn(ana, "till-1");
+    const shiftId = await openDrawer(first);
+    await age(shiftId, 20);
+    await signOut(first);
+    expect(await closeLeftoverDrawer(db, await signIn(ben, "till-2"))).toBeNull();
+    expect(await shiftRow(shiftId)).toMatchObject({ status: "open" });
+  });
+
+  it("keeps a drawer that was opened for them in the back office", async () => {
+    const shiftId = randomUUID();
+    await db.query(
+      `INSERT INTO shifts (id, organization_id, location_id, employee_id, status, opened_at, opening_float)
+       VALUES ($1, $2, $3, $4, 'open', now(), 100)`,
+      [shiftId, org, store, ana],
+    );
+    const s = await signIn(ana, "till-1");
+    expect(await closeLeftoverDrawer(db, s)).toBeNull();
+    await age(shiftId, 20);
+    expect(await closeLeftoverDrawer(db, s)).toMatchObject({ shiftId });
+  });
+
+  it("does not guess when the register is unknown", async () => {
+    const first = await signIn(ana, "till-1");
+    await openDrawer(first);
+    await signInAgain(first, "till-2");
+    expect(await closeLeftoverDrawer(db, { ...first, deviceId: undefined })).toBeNull();
   });
 });

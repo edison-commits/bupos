@@ -484,9 +484,11 @@ async function getShiftSummary(orgId: string, locationId: string, from: string, 
     status: row.status,
     openingFloat: parseFloat(row.opening_float || 0),
     sales: parseFloat(row.sales || 0),
-    closingExpectedCash: parseFloat(row.closing_expected_cash || 0),
-    closingDeclaredCash: parseFloat(row.closing_declared_cash || 0),
-    variance: parseFloat(row.closing_variance || 0),
+    // Null when nobody counted the drawer, or it is still open. Never 0, which
+    // would read as a drawer that matched.
+    closingExpectedCash: row.closing_expected_cash != null ? Number(row.closing_expected_cash) : null,
+    closingDeclaredCash: row.closing_declared_cash != null ? Number(row.closing_declared_cash) : null,
+    variance: row.closing_variance != null ? Number(row.closing_variance) : null,
     transactionCount: parseInt(row.transaction_count || 0),
   }));
 

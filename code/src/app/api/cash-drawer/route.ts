@@ -166,7 +166,7 @@ async function handleGetHistory(orgId: string, locationId: string) {
 
   interface ShiftHistoryRow {
     id: string; employee_name: string; opened_at: string; closed_at: string;
-    opening_float: string; closing_expected_cash: string; closing_declared_cash: string; closing_variance: string;
+    opening_float: string; closing_expected_cash: string | null; closing_declared_cash: string | null; closing_variance: string | null;
   }
   const shifts = (shiftsRes.rows as ShiftHistoryRow[]).map((row) => ({
     id: row.id,
@@ -174,9 +174,10 @@ async function handleGetHistory(orgId: string, locationId: string) {
     openedAt: row.opened_at,
     closedAt: row.closed_at,
     openingFloat: Number(row.opening_float),
-    expectedCash: Number(row.closing_expected_cash),
-    declaredCash: Number(row.closing_declared_cash),
-    variance: Number(row.closing_variance),
+    // Left out when nobody counted the drawer, so it never reads as $0.00.
+    expectedCash: row.closing_expected_cash != null ? Number(row.closing_expected_cash) : undefined,
+    declaredCash: row.closing_declared_cash != null ? Number(row.closing_declared_cash) : undefined,
+    variance: row.closing_variance != null ? Number(row.closing_variance) : undefined,
   }));
 
   return NextResponse.json({ shifts });

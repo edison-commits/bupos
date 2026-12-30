@@ -44,8 +44,8 @@ interface ShiftMetrics {
   employeeName: string;
   openingFloat: number;
   expectedCash: number;
-  declaredCash: number;
-  variance: number;
+  declaredCash: number | null;
+  variance: number | null;
   blindClose: boolean;
 }
 
@@ -203,10 +203,11 @@ function computeDailyStats(store: StoreOverview, workedShifts: WorkedShift[], da
   const shiftData: ShiftMetrics[] = dayShifts.map((shift) => {
     const employee = store.employees?.find((e) => e.id === shift.employeeId);
     const expectedCash = shift.closingExpectedCash || 0;
-    const declaredCash = shift.closingDeclaredCash || 0;
-    const variance = declaredCash - expectedCash;
+    // No count means no difference, rather than the whole drawer missing.
+    const declaredCash = shift.closingDeclaredCash ?? null;
+    const variance = declaredCash === null ? null : declaredCash - expectedCash;
 
-    if (employeeMetrics[shift.employeeId]) {
+    if (variance !== null && employeeMetrics[shift.employeeId]) {
       employeeMetrics[shift.employeeId].cashVariance = variance;
     }
 
@@ -454,7 +455,7 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
   const filteredHours = Array.from({ length: 24 }, (_, h) => h).filter((h) => h >= hourStart && h <= hourEnd);
   const maxHourlyValue = Math.max(...filteredHours.map((h) => stats.hourlyBreakdown[h] || 0), 1);
   const filteredHourlyTotal = filteredHours.reduce((sum, h) => sum + (stats.hourlyBreakdown[h] || 0), 0);
-  const totalCashVariance = stats.shiftData.reduce((sum, s) => sum + s.variance, 0);
+  const totalCashVariance = stats.shiftData.reduce((sum, s) => sum + (s.variance ?? 0), 0);
 
   // Employees who worked (from metrics + clock entries)
   const employeeRoster = Object.values(stats.employeeMetrics).sort((a, b) => b.salesTotal - a.salesTotal);
@@ -882,7 +883,7 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
                 <div className="flex gap-4 text-sm">
                   <span className="text-zinc-700">Voids: {emp.voidCount}</span>
                   <span className={varianceColor}>
-                    Cash Var: {formatCurrency((emp.cashVariance || 0))}
+                    Cash Var: {emp.cashVariance === null ? '—' : formatCurrency(emp.cashVariance)}
                   </span>
                   {emp.exceptionCount > 0 && (
                     <span className="text-red-600 font-medium">{emp.exceptionCount} exceptions</span>
@@ -898,12 +899,12 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
       <div className="bg-white rounded-2xl p-6 mb-6 shadow-sm">
         <h2 className="text-lg font-bold text-zinc-900 mb-4">Cash Accountability</h2>
         <div className="space-y-3">
-          {stats.shiftData.map((shift) => {
-            const varianceColor = shift.variance >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200';
-            const varianceTextColor = shift.variance >= 0 ? 'text-green-700' : 'text-red-700';
+          {stats.shiftData.map((shift, i) => {
+            const varianceColor = shift.variance === null ? 'bg-zinc-50 border-zinc-200' : shift.variance >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200';
+            const varianceTextColor = shift.variance === null ? 'text-zinc-600' : shift.variance >= 0 ? 'text-green-700' : 'text-red-700';
 
             return (
-              <div key={shift.employeeId} className={`border rounded-xl p-4 ${varianceColor}`}>
+              <div key={`${shift.employeeId}-${i}`} className={`border rounded-xl p-4 ${varianceColor}`}>
                 <div className="flex justify-between items-start mb-2">
                   <p className="font-bold text-zinc-900">{shift.employeeName}</p>
                   {shift.blindClose && <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full">Blind Close</span>}
@@ -919,12 +920,12 @@ export function DailyManagerReport({ store, workedShifts }: { store: StoreOvervi
                   </div>
                   <div>
                     <p className="text-zinc-600 text-xs">Declared</p>
-                    <p className="font-bold text-zinc-900">{formatCurrency(shift.declaredCash)}</p>
+                    <p className="font-bold text-zinc-900">{shift.declaredCash === null ? 'Not counted' : formatCurrency(shift.declaredCash)}</p>
                   </div>
                   <div>
                     <p className="text-zinc-600 text-xs">Variance</p>
                     <p className={`font-bold ${varianceTextColor}`}>
-                      {shift.variance >= 0 ? '+' : ''} {formatCurrency(shift.variance)}
+                      {shift.variance === null ? '—' : `${shift.variance >= 0 ? '+' : ''} ${formatCurrency(shift.variance)}`}
                     </p>
                   </div>
                 </div>

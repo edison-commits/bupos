@@ -151,7 +151,8 @@ export async function registerLoginAction(formData: FormData) {
 /**
  * Shared post-authentication clock-in flow, used by BOTH the PIN path
  * (registerLoginAction) and the no-PIN tap-your-name path (clockInAction):
- * write the login audit, start the person's hours, join the register's open drawer if it has one, and
+ * write the login audit, start the person's hours, close a drawer they left
+ * behind, join the register's open drawer if it has one, and
  * redirect into the register.
  */
 async function finishRegisterClockIn(
@@ -160,6 +161,7 @@ async function finishRegisterClockIn(
   registerSession: { id: string; deviceId?: string },
   authSessionId: string,
 ) {
+  let closedShiftId: string | null = null;
   if (isPg()) {
     // Login audit — backgrounded (off the critical path; via
     // waitUntilOrAwait so it actually records on Workers).
@@ -184,6 +186,35 @@ async function finishRegisterClockIn(
       }
     } catch (err) {
       console.error("[finishRegisterClockIn] recording the clock-in failed (login still succeeds):", safeErr(err));
+    }
+
+    // A drawer they left open on another register, or on an earlier day, closes
+    // here without a count. Before joining, so that this register's drawer can
+    // go into their name. MUST NOT fail the login.
+    try {
+      const { cookies } = await import("next/headers");
+      if (!(await cookies()).get(SKIP_TIME_CLOCK_COOKIE)) {
+        const { orgTx } = await import("@/lib/supabase-rest");
+        const { closeLeftoverDrawer } = await import("@/lib/register/leftover-drawer");
+        const client = await orgTx(employee.organizationId);
+        try {
+          const closed = await closeLeftoverDrawer(client, {
+            organizationId: employee.organizationId,
+            locationId: location.id,
+            employeeId: employee.id,
+            deviceId: registerSession.deviceId,
+          });
+          await client.query("COMMIT");
+          closedShiftId = closed?.shiftId ?? null;
+        } catch (err) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+    } catch (err) {
+      console.error("[finishRegisterClockIn] closing the previous drawer failed (login still succeeds):", safeErr(err));
     }
 
     // Cashiers share the drawer: if this register already has one open, carry
@@ -219,7 +250,7 @@ async function finishRegisterClockIn(
 
   invalidateStoreCache(employee.organizationId);
   revalidatePath("/register");
-  redirect("/register?notice=Clocked+in");
+  redirect(`/register?notice=Clocked+in${closedShiftId ? `&closed=${closedShiftId}` : ""}`);
 }
 
 /**

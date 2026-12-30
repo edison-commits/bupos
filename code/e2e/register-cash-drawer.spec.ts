@@ -179,3 +179,65 @@ test("a shared drawer is opened, used by two cashiers and closed at the register
   await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("join-drawer")).toHaveCount(0);
 });
+
+test("signing in on another register closes the drawer left behind", async ({ browser, request, baseURL }) => {
+  test.setTimeout(180_000);
+  await pool.query(
+    `UPDATE shifts SET status = 'closed', closed_at = now() WHERE organization_id = $1 AND status = 'open'`,
+    [SEED.orgId],
+  );
+  const headers = { Origin: new URL(baseURL!).origin };
+  const login = await request.post("/api/auth/login", { headers, data: { email: SEED.email, password: SEED.password } });
+  expect(login.ok(), await login.text()).toBe(true);
+  const link = (await (await request.get("/api/register-terminal-link", { headers })).json()) as { path: string };
+
+  // Each browser context is its own register.
+  async function signIn(cookies: { name: string; value: string; url: string }[] = []) {
+    const context = await browser.newContext({ baseURL });
+    await context.addCookies(cookies);
+    const page = await context.newPage();
+    await page.goto(link.path);
+    await page.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();
+    await expect(page.getByTestId("start-drawer")).toBeVisible({ timeout: 30_000 });
+    return page;
+  }
+  async function open(page: Page, amount: string) {
+    await page.getByTestId("starting-cash").getByRole("textbox").click();
+    await typeAmount(page, amount);
+    await page.getByTestId("open-drawer").click();
+    await expect(page.getByTestId("start-drawer")).toBeHidden({ timeout: 15_000 });
+  }
+  const openDrawers = async () =>
+    (await pool.query(`SELECT opening_float::float AS opening FROM shifts WHERE organization_id = $1 AND status = 'open'`, [SEED.orgId])).rows;
+
+  const first = await signIn();
+  await expect(first.getByTestId("auto-closed-note")).toHaveCount(0);
+  await open(first, "100");
+  await sellTote(first); // 118
+
+  // The check after each release signs in under a real name and must not close anything.
+  const check = await signIn([{ name: "bupos_skip_time_clock", value: "1", url: baseURL! }]);
+  expect(await openDrawers()).toEqual([{ opening: 100 }]);
+  await check.context().close();
+
+  const second = await signIn();
+  await expect(second.getByTestId("auto-closed-note")).toContainText("closed without a count. It should have $118.00 in it.");
+  if (process.env.SHOT) await second.screenshot({ path: process.env.SHOT });
+  expect(await openDrawers()).toEqual([]);
+  await open(second, "50"); // This used to be refused.
+  expect(await openDrawers()).toEqual([{ opening: 50 }]);
+
+  const { rows } = await pool.query(
+    `SELECT closing_expected_cash::float AS expected, closing_declared_cash AS counted, closing_variance AS variance
+       FROM shifts WHERE organization_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1`,
+    [SEED.orgId],
+  );
+  expect(rows[0]).toEqual({ expected: 118, counted: null, variance: null });
+
+  // Back on the same register the same day, the drawer carries on.
+  await drawerMenu(second, "switch");
+  await second.getByTestId("clock-in-name").filter({ hasText: "Ana Drawer" }).click();
+  await expect(second.getByTestId("cashier-chip")).toContainText("Ana", { timeout: 30_000 });
+  await expect(second.getByTestId("start-drawer")).toBeHidden();
+  expect(await openDrawers()).toEqual([{ opening: 50 }]);
+});

@@ -6,7 +6,7 @@ import { RoleLanding } from "@/components/register/role-landing";
 import { RegisterSellScreen } from "@/components/register/register-sell-screen";
 import { ManagerMenu } from "@/components/register/manager-menu";
 import { PracticeClockInNote, PracticeEntry } from "@/components/register/practice-entry";
-import { CashDrawerDesk } from "@/components/register/cash-drawer-desk";
+import { CashDrawerDesk, type AutoClosedDrawer } from "@/components/register/cash-drawer-desk";
 import { StoreClockIn } from "@/components/register/store-clock-in";
 import { TimezoneBootstrap } from "@/components/system/timezone-bootstrap";
 import { getRegisterSession } from "@/lib/auth/session";
@@ -201,6 +201,33 @@ export default async function RegisterPage({
     }
   }
 
+  // Signing in just closed the drawer this person left behind. The link only
+  // names it; what the message says comes from the drawer itself.
+  let autoClosed: AutoClosedDrawer | null = null;
+  if (session && usesDrawer && process.env.USE_POSTGRES && typeof params.closed === "string" && /^[0-9a-f-]{36}$/i.test(params.closed)) {
+    try {
+      const { orgQuery } = await import("@/lib/supabase-rest");
+      const { rows } = await orgQuery(
+        session.employee.organizationId,
+        `SELECT s.opened_at, s.closing_expected_cash, l.name AS location_name
+           FROM shifts s
+           LEFT JOIN locations l ON l.id = s.location_id AND l.organization_id = $2
+          WHERE s.id::text = $1 AND s.organization_id = $2 AND s.employee_id = $3
+            AND s.status = 'closed' AND s.closing_declared_cash IS NULL`,
+        [params.closed, session.employee.organizationId, session.employee.id],
+      );
+      if (rows[0]) {
+        autoClosed = {
+          openedAt: new Date(rows[0].opened_at as string).toISOString(),
+          expectedCash: Number(rows[0].closing_expected_cash) || 0,
+          locationName: (rows[0].location_name as string | null) ?? null,
+        };
+      }
+    } catch (e: unknown) {
+      console.error("[register/page] loading the closed drawer failed:", safeErr(e));
+    }
+  }
+
   // R44-FE2: sanitize URL-param content — see lib/utils/sanitize-notice.
   const notice = sanitizeNotice(params.notice) ?? undefined;
   const error = sanitizeNotice(params.error) ?? undefined;
@@ -256,6 +283,8 @@ export default async function RegisterPage({
               : null
           }
           availableDrawers={availableDrawers}
+          autoClosed={autoClosed}
+          timeZone={orgTz}
           error={error}
         />
       ) : null}

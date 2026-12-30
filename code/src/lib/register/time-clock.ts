@@ -17,7 +17,10 @@ export const LOOKBACK_HOURS = 24;
 /** After this long, a clock-in without a clock-out was forgotten, and a new shift can start. */
 export const FORGOTTEN_AFTER_HOURS = 16;
 
-/** Set by the check that runs after each release, so that its sign-in adds no hours to anyone. */
+/**
+ * Set by the check that runs after each release. It signs in under a real name,
+ * so this keeps it from adding hours or closing that person's open drawer.
+ */
 export const SKIP_TIME_CLOCK_COOKIE = "bupos_skip_time_clock";
 
 const NEXT: Record<ClockState, TimeClockEventType[]> = {

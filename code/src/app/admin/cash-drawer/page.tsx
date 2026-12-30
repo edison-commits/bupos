@@ -678,7 +678,7 @@ export default function CashDrawerPage() {
                             {shift.expectedCash !== undefined ? formatCurrency(shift.expectedCash) : '-'}
                           </td>
                           <td className="px-6 py-4 text-sm font-medium text-right text-gray-900">
-                            {shift.declaredCash !== undefined ? formatCurrency(shift.declaredCash) : '-'}
+                            {shift.declaredCash !== undefined ? formatCurrency(shift.declaredCash) : 'Not counted'}
                           </td>
                           <td className={`px-6 py-4 text-sm font-bold text-right ${getVarianceColor(shift.variance || 0)}`}>
                             {shift.variance !== undefined
