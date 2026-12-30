@@ -18,6 +18,7 @@
  */
 
 import { settledTenderType } from "@/lib/register/deposit-tender";
+import { paidPerLine, RETURNS_ONLY_SQL, type SoldLine } from "@/lib/returns/refund-math";
 import { requireRegisterPermission } from "@/lib/authz";
 import { orgQuery } from "@/lib/supabase-rest";
 import { RETURN_SALE_NUMBER_ERROR, RETURN_UUID_RE, saleNumberOf } from "./return-shared";
@@ -38,6 +39,8 @@ export interface ReturnDeskLine {
   bundleId?: string;
   bundleComponents?: { productVariantId: string; quantity: number }[];
   promoCodeId?: string;
+  /** What the customer paid for one unit, after discounts and before tax. */
+  paidUnit: number;
   /** Units of this line already returned (all paths, pending + completed). */
   alreadyReturned: number;
   /** quantity − alreadyReturned, floored at 0. */
@@ -59,6 +62,8 @@ export type ReturnLookupResult =
       subtotal: number;
       discountTotal: number;
       taxTotal: number;
+      /** The tax rate the customer paid, as the commit refunds it. */
+      taxRate: number;
       grandTotal: number;
       locationId: string;
       /** True when the caller may return across locations (manager/owner). */
@@ -128,7 +133,8 @@ export async function lookupSaleForReturn(rawQuery: string): Promise<ReturnLooku
       organizationId,
       `SELECT cart_snapshot FROM transactions
         WHERE organization_id = $1 AND status = 'completed'
-          AND cart_snapshot->>'originalTransactionId' = $2`,
+          AND cart_snapshot->>'originalTransactionId' = $2
+          AND ${RETURNS_ONLY_SQL}`,
       [organizationId, tx.id],
     ),
     orgQuery(
@@ -197,12 +203,16 @@ export async function lookupSaleForReturn(rawQuery: string): Promise<ReturnLooku
     overridePrice?: number;
     quantity: number;
     modifierTotal?: number;
+    lineDiscount?: SoldLine["lineDiscount"];
     bundleId?: string;
     bundleComponents?: { productVariantId: string; quantity: number }[];
     promoCodeId?: string;
   }>;
+  const { paid, taxRate } = paidPerLine(items, {
+    subtotal: tx.subtotal, discountTotal: tx.discount_total, taxTotal: tx.tax_total,
+  });
 
-  const lines: ReturnDeskLine[] = items.map((it) => {
+  const lines: ReturnDeskLine[] = items.map((it, i) => {
     const already = it.bundleId
       ? returnedByBundle[it.bundleId] ?? 0
       : it.promoCodeId
@@ -220,6 +230,7 @@ export async function lookupSaleForReturn(rawQuery: string): Promise<ReturnLooku
       ...(it.bundleId ? { bundleId: it.bundleId } : {}),
       ...(it.bundleComponents ? { bundleComponents: it.bundleComponents } : {}),
       ...(it.promoCodeId ? { promoCodeId: it.promoCodeId } : {}),
+      paidUnit: Number(it.quantity) > 0 ? paid[i] / Number(it.quantity) : 0,
       alreadyReturned: already,
       remaining: Math.max(0, (Number(it.quantity) || 0) - already),
     };
@@ -243,6 +254,7 @@ export async function lookupSaleForReturn(rawQuery: string): Promise<ReturnLooku
     subtotal: Number(tx.subtotal) || 0,
     discountTotal: Number(tx.discount_total) || 0,
     taxTotal: Number(tx.tax_total) || 0,
+    taxRate,
     grandTotal: Number(tx.grand_total) || 0,
     locationId: tx.location_id,
     callerIsManager: context.employee.roleKey === "manager" || context.employee.roleKey === "owner",

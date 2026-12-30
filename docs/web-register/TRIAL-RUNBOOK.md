@@ -65,7 +65,7 @@ Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receip
 | 2 | Count the starting cash. The cashier taps their name and enters it. Try leaving it blank first. | Blank is refused. After a real amount the selling screen opens. | |
 | 3 | Scan 10 items from different shelves, then clear the cart. | Each scan adds the right item, size and price. | |
 | 4 | Search for an item with no barcode. | It is found by name and by SKU. | |
-| 5 | Compare the stock on 5 items with the shelf. | It matches what QuickBooks said. | |
+| 5 | Compare the stock on 5 items with the shelf. | It matches what QuickBooks said. If no counts are loaded, every item shows 0 and can still be sold. | |
 | 6 | From the cashier menu, record $20 cash in, then $20 cash out. | Both are accepted, with a manager's approval if the amount needs one. | |
 
 ### Trading
@@ -76,7 +76,7 @@ Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receip
 | 8 | Ring a card sale. Charge the card on the store's own terminal, then record it as **CREDIT (external terminal)**. | Both show the same amount. BUPOS does not charge the card itself. | |
 | 9 | **[unproven]** On a finished receipt press **Ctrl+P** and choose the receipt printer. | Write down what comes out, including nothing useful. This decides whether receipt printing must be built before opening. | |
 | 10 | Pay one sale part cash, part card. | One receipt with two payment lines. | |
-| 11 | Return one item from sale 7. | The refund is right, and stock on that item goes up by one. | |
+| 11 | Return one item from sale 7. Then exchange another item for a dearer one, paid in cash. | The refund is right, and stock on that item goes up by one. The exchange asks only for the difference, and the receipt lists both items. | |
 | 12 | Void a sale. The manager approves it with their PIN. | The sale shows as voided. | |
 | 13 | Compare the tax on 3 sales with QuickBooks. Include an item taxed differently, if the store has one. | Same tax to the cent. | |
 | 14 | Unplug the internet and ring 2 cash sales. Plug it back in. | Both queue, then send themselves within a minute. Each appears once. | |
@@ -89,7 +89,7 @@ Fill in **PASS**, or write exactly what you saw. Keep a paper tape: time, receip
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 18 | Check the register for unsent sales. | It says nothing is pending. | |
-| 19 | Work out the cash from the paper tape: starting cash, plus cash sales and cash in, less change, cash refunds and cash out. | Write the figure down before looking at the screen. | |
+| 19 | Work out the cash from the paper tape: starting cash, plus cash sales and cash in, less change, cash refunds and cash out. For an exchange, count only the difference that changed hands. | Write the figure down before looking at the screen. | |
 | 20 | On the register, open the cashier menu and choose to count and close. Count the drawer and enter the amount, but do not confirm yet. | The expected cash matches step 19 to the cent. | |
 | 21 | **[unproven]** Before closing, open `/admin/shift-close` in the back office, press **Print Z-Report** and choose the receipt printer. | It prints and can be read. | |
 | 22 | Confirm the close on the register. | The over or short amount equals the real difference. | |

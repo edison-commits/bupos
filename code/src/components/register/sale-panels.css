@@ -209,3 +209,17 @@
     min-height: 56px;
   }
 }
+
+.sp-tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.sp-tick input {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}

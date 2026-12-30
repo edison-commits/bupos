@@ -92,14 +92,13 @@ describe("R30 findings", () => {
       const a = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
       const b = read("src/app/api/returns/route.ts");
       const c = read("src/app/register/return-action.ts");
-      // R37-H2 ported the register-side R36-H3 denominator upgrade to
-      // the two admin paths: denominator is now `origTaxableBase =
-      // subtotal + modifiers` (matching computeTotals) instead of
-      // `origSubtotal` alone. All three paths still clamp at [0, 1]
-      // (the R30-C4 invariant this test was originally about).
-      expect(a).toMatch(/Math\.min\(1, Math\.max\(0, 1 - origDiscount \/ origTaxableBase\)\)/);
-      expect(b).toMatch(/Math\.min\(1, Math\.max\(0, 1 - origDiscount \/ origTaxableBase\)\)/);
-      expect(c).toMatch(/Math\.min\(1, Math\.max\(0, 1 - origDiscountTotal \/ origTaxableBase\)\)/);
+      // All four paths share paidPerLine, which clamps the discount factor at
+      // [0, 1]. refund-math.test.ts checks the clamp itself.
+      const d = read("src/app/register/return-commit-action.ts");
+      for (const src of [a, b, c, d]) {
+        expect(src).toMatch(/= paidPerLine\(/);
+        expect(src).not.toMatch(/const \w*[dD]iscountFactor/);
+      }
     });
   });
 

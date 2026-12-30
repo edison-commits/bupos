@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { RETURNS_ONLY_SQL } from "@/lib/returns/refund-math";
 import { orgQuery } from "@/lib/supabase-rest";
 import { withDualAuth } from "@/lib/api/with-auth";
 
@@ -87,7 +88,8 @@ export const GET = withDualAuth(
         orgId,
         `SELECT cart_snapshot FROM transactions
          WHERE organization_id = $1 AND status = 'completed'
-           AND cart_snapshot->>'originalTransactionId' = $2`,
+           AND cart_snapshot->>'originalTransactionId' = $2
+           AND ${RETURNS_ONLY_SQL}`,
         [orgId, id],
       ),
       orgQuery(

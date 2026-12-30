@@ -15,7 +15,7 @@ import type { ReceiptPrinter } from "./use-receipt-printer";
 import type { ReceiptData } from "./usePOSTerminal";
 import { formatCurrency } from "@/lib/format";
 import { PRACTICE_RECEIPT_MARK } from "@/lib/practice/constants";
-import { touchesCash, type PrintableReceipt } from "@/lib/receipt/printable-receipt";
+import { receiptHeadline, touchesCash, type PrintableReceipt } from "@/lib/receipt/printable-receipt";
 
 import "./receipt-stub.css";
 
@@ -40,6 +40,7 @@ export function ReceiptStub({
   // WEB-7 (t_77b2cd65): a return is visually distinct from a sale at a glance,
   // and names the sale it refunds (plus the exchange's sale leg, when paired).
   const isReturn = printable.kind === "return";
+  const headline = receiptHeadline(printable);
   const [emailOpen, setEmailOpen] = useState(false);
 
   // ── Cash drawer ───────────────────────────────────────────────────────────
@@ -51,7 +52,7 @@ export function ReceiptStub({
   const { settings, loaded, openDrawer, print } = printer;
   const direct = settings.connection === "serial";
   const slip = {
-    reason: isReturn ? "Cash refund" : `Cash sale ${printable.saleNumber ?? "saved offline"}`,
+    reason: printable.exchange ? `Exchange ${printable.saleNumber}` : isReturn ? "Cash refund" : `Cash sale ${printable.saleNumber ?? "saved offline"}`,
     cashierName: printable.cashierName,
   };
   const openForSale = async () => {
@@ -76,26 +77,28 @@ export function ReceiptStub({
         <div className="rs-actions">
           <div className="rs-done">
             <div className="rs-head">
-              <span className="rs-title">{isReturn ? "Return complete" : "Sale complete"}</span>
+              <span className="rs-title">{printable.exchange ? "Exchange complete" : isReturn ? "Return complete" : "Sale complete"}</span>
               <span className="rs-salenum" data-testid="receipt-sale-number">
                 {printable.saleNumber ? `#${printable.saleNumber}` : "Not numbered yet"}
               </span>
             </div>
-            <div className="rs-duelabel">{isReturn ? "Refund" : "Change due"}</div>
-            {isReturn ? (
-              <div className="rs-due" data-testid="receipt-refund">{formatCurrency(Math.abs(printable.grandTotal))}</div>
-            ) : (
-              <div className="rs-due" data-testid="receipt-change">{formatCurrency(printable.changeDue)}</div>
-            )}
+            <div className="rs-duelabel" data-testid="receipt-headline">{headline.label}</div>
+            <div className="rs-due" data-testid={isReturn ? "receipt-refund" : "receipt-change"}>{formatCurrency(headline.amount)}</div>
             <div className="rs-totalrow">
-              <span>{isReturn ? "Refund total" : "Total"}</span>
+              <span>{printable.exchange ? "Returned value" : isReturn ? "Refund total" : "Total"}</span>
               <span data-testid="receipt-total">{formatCurrency(printable.grandTotal)}</span>
             </div>
+            {printable.exchange && (
+              <div className="rs-totalrow">
+                <span>New items</span>
+                <span data-testid="receipt-exchange-total">{formatCurrency(printable.exchange.total)}</span>
+              </div>
+            )}
           </div>
 
           {isReturn && (
             <p className="rs-note" data-testid="receipt-return-marker">
-              {printable.noReceipt ? "Return without a receipt" : `Return against sale #${printable.referenceSaleNumber ?? "unknown"}`}
+              {printable.noReceipt ? "Return without a receipt" : `${printable.exchange ? "Exchange" : "Return"} against sale #${printable.referenceSaleNumber ?? "unknown"}`}
             </p>
           )}
           {/* WEB-9: this sale is durably in the offline outbox and awaits the

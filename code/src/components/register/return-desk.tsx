@@ -238,19 +238,14 @@ export function ReturnDesk({
   };
 
   const totalUnits = quantities.reduce((s, q) => s + q, 0);
-  // Mirror the server's refund grand: line subtotal share + its proportional
-  // slice of the sale's tax (the commit path computes refundGrand the same
-  // way), so a like-for-like exchange nets to $0.00. Display-only still —
-  // the server's numbers are the truth at commit.
-  const refundEstimate = lookup
-    ? Number(
-        (
-          lookup.lines.reduce((s, line, i) => s + (quantities[i] ?? 0) * (line.overridePrice ?? line.unitPrice), 0) *
-          (1 + (lookup.subtotal > 0 ? lookup.taxTotal / lookup.subtotal : 0))
-        ).toFixed(2),
-      )
+  // The same sum the server does: what was paid for each unit after discounts,
+  // plus the tax rate paid on it. The server still has the last word.
+  const refundNet = lookup
+    ? Number(lookup.lines.reduce((s, line, i) => s + (quantities[i] ?? 0) * line.paidUnit, 0).toFixed(2))
     : 0;
-  // Display-only estimate; taxes/discount-factors are the server's word.
+  const refundEstimate = lookup
+    ? Number((refundNet + Number((refundNet * lookup.taxRate).toFixed(2))).toFixed(2))
+    : 0;
   const exchangeSaleTotal = cartTotals.grandTotal;
   const exchangeNet = Number((exchangeSaleTotal - refundEstimate).toFixed(2));
   const cashCents = Math.round(Number(cash || "0") * 100);
@@ -483,7 +478,7 @@ export function ReturnDesk({
                 }}
                 data-testid="return-continue"
               >
-                CONTINUE · {totalUnits} unit{totalUnits === 1 ? "" : "s"} · ≈{formatCurrency(refundEstimate)}
+                CONTINUE · {totalUnits} unit{totalUnits === 1 ? "" : "s"} · {formatCurrency(refundEstimate)}
               </BpButton>
             </div>
           </div>
@@ -492,13 +487,14 @@ export function ReturnDesk({
         {phase === "confirm" && lookup && (
           <div className="rd-confirm" data-testid="return-confirm">
             <div className="rd-meta">
-              Sale #{lookup.saleNumber} · returning {totalUnits} unit{totalUnits === 1 ? "" : "s"} · refund ≈
-              {formatCurrency(refundEstimate)} to {lookup.tenders.map((t) => tenderLabel(t.type)).join(" / ")}
+              Sale #{lookup.saleNumber} · returning {totalUnits} unit{totalUnits === 1 ? "" : "s"} · {exchange ? "worth" : "refund"}{" "}
+              {formatCurrency(refundEstimate)}
+              {exchange ? "" : ` to ${[...new Set(lookup.tenders.map((t) => tenderLabel(t.type)))].join(" / ")}`}
             </div>
             {exchange && (
               <div className="rd-excalc" data-testid="exchange-calc">
                 <div className="rd-exrow">
-                  <span>Return credit (est.)</span>
+                  <span>Returned value</span>
                   <span>−{formatCurrency(refundEstimate)}</span>
                 </div>
                 <div className="rd-exrow">
@@ -506,7 +502,7 @@ export function ReturnDesk({
                   <span>{formatCurrency(exchangeSaleTotal)}</span>
                 </div>
                 <div className="rd-exrow rd-exnet" data-testid="exchange-net">
-                  <span>{exchangeNet > 0 ? "CUSTOMER PAYS" : exchangeNet < 0 ? "REFUND NET" : "BALANCED"}</span>
+                  <span>{exchangeNet > 0 ? "CUSTOMER PAYS" : exchangeNet < 0 ? "REFUND TO CUSTOMER" : "EVEN EXCHANGE"}</span>
                   <span>{formatCurrency(Math.abs(exchangeNet))}</span>
                 </div>
                 {exchangeNet > 0 && (

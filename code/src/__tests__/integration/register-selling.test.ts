@@ -290,12 +290,29 @@ describe("layaway", () => {
     const pant = await addItem(db, store, { price: 100, onHand: 1 });
     const cart = withCustomer(cartOf(store, [pant]));
     expect(await start(cart, 5)).toMatchObject({ ok: false, error: "The first payment must be at least $10.00." });
-    expect(await start({ ...cart, items: [{ ...pant, quantity: 2 }] }, 50)).toMatchObject({ ok: false, error: expect.stringMatching(/Only 1 of Work pant/) });
+    expect(await start({ ...cart, items: [{ ...pant, quantity: 2 }] }, 50)).toMatchObject({ ok: false, error: expect.stringMatching(/only 1 of Work pant.*tick the box/) });
     expect(await start(cartOf(store, [pant]), 50)).toMatchObject({ ok: false, error: expect.stringMatching(/Attach a customer/) });
     expect(await start({ ...cart, items: [{ ...pant, unitPrice: 1 }] }, 1)).toMatchObject({ ok: false, error: expect.stringMatching(/price of Work pant has changed/) });
     expect(await start({ ...cart, discountAmount: 60 }, 40)).toMatchObject({ ok: false, error: expect.stringMatching(/manager's approval/) });
     expect(await onHand(pant.productVariantId)).toBe(1);
     expect(await drawerCash()).toBe(0);
+  });
+
+  it("holds items the count says aren't there once the cashier says they are", async () => {
+    // One counted at 0, and one never counted at this store.
+    const [empty, uncounted] = [await addItem(db, store, { price: 100, onHand: 0 }), await addItem(db, store, { price: 50, onHand: 0 })];
+    await db.query(`DELETE FROM inventory_levels WHERE product_variant_id = $1`, [uncounted.productVariantId]);
+    const cart = withCustomer(cartOf(store, [empty, { ...uncounted, quantity: 2 }]));
+    expect(await start(cart, 20)).toMatchObject({ ok: false, error: expect.stringMatching(/tick the box/) });
+    const begun = await startLayawayAction({ cart, deposit: 200, tenderType: "cash", itemsInHand: true });
+    if (!begun.ok) throw new Error(begun.error);
+    expect(await onHand(empty.productVariantId)).toBe(-1);
+    expect(await onHand(uncounted.productVariantId)).toBe(-2);
+    expect(await db.query(`SELECT delta FROM inventory_adjustments WHERE organization_id = $1 AND reason = 'layaway_hold' ORDER BY delta`, [store.org]))
+      .toMatchObject({ rows: [{ delta: -2 }, { delta: -1 }] });
+    // Picking it up is the sale, and must not take the stock twice.
+    expect(await collectLayawayAction(begun.layawayId)).toMatchObject({ ok: true });
+    expect(await onHand(empty.productVariantId)).toBe(-1);
   });
 
   it("stops when the drawer is closed", async () => {

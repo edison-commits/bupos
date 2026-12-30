@@ -31,7 +31,8 @@ describe("AUDIT11-1: offline-sync rejects unbacked value tenders", () => {
 
   it("transaction_tenders preserves tender metadata instead of dropping gift_card_id", () => {
     expect(src).toMatch(/const tenderMetas = tenders\.map\(\(t, i\) =>/);
-    expect(src).toMatch(/\.\.\.t\.metadata/);
+    // Everything the register sent, minus the marks only the server may set.
+    expect(src).toMatch(/withoutSettlementMarks\(t\.metadata\)/);
     expect(src).toMatch(/metadata\.change_due = changeDue\.toFixed\(2\)/);
   });
 });

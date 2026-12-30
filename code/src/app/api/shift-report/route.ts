@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MONEY_TENDER_SQL } from "@/lib/register/deposit-tender";
 import { orgQuery, orgTx } from "@/lib/supabase-rest";
 import { randomUUID } from "@/lib/uuid";
 import { withAdminAuth, withDualAuth } from "@/lib/api/with-auth";
@@ -118,7 +119,7 @@ export const GET = withDualAuth("register.open", async (req, ctx) => {
         `SELECT tt.tender_type, SUM(tt.amount)::numeric AS total, COUNT(*)::int AS count
          FROM transaction_tenders tt
          JOIN transactions t ON t.id = tt.transaction_id AND t.organization_id = $2
-         WHERE tt.transaction_id = ANY($1)
+         WHERE tt.transaction_id = ANY($1) AND ${MONEY_TENDER_SQL}
          GROUP BY tt.tender_type
          ORDER BY total DESC`,
         [txnIds, orgId],

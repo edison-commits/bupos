@@ -20,3 +20,6 @@ export function layawayBlockReason(cart: Pick<Cart, "items" | "customerId" | "pr
   if (!cart.customerId) return "Attach a customer first, so the layaway can be found later.";
   return null;
 }
+
+/** Ends the refusal when the count is short. The panel then asks the cashier to confirm. */
+export const LAYAWAY_CHECK_ITEMS = "If you have the items here, tick the box and try again.";

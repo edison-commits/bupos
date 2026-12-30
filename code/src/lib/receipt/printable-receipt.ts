@@ -47,8 +47,17 @@ export interface PrintableReceipt {
   noReceipt?: boolean;
   /** The customer's balance right after a refund to store credit. Left off a reprint, where it could be old. */
   storeCreditBalance?: number;
-  exchangeSaleNumber?: string;
-  exchangeTotal?: number;
+  /** The new sale, when the return was an exchange. `tenders` then holds only money given back. */
+  exchange?: ReceiptExchange;
+}
+
+/** The new goods in an exchange, and what the customer paid on top of the returned ones. */
+export interface ReceiptExchange {
+  saleNumber: string;
+  lines: PrintableReceiptLine[];
+  total: number;
+  /** As handed over, like `tenders`. */
+  paid: { type: string; amount: number }[];
 }
 
 /** What the customer gets for money that isn't a sale: a layaway payment or a gift card. */
@@ -85,6 +94,7 @@ export function tenderName(type: string): string {
     case "store_credit": return "Store credit";
     case "loyalty": return "Loyalty points";
     case "deposit": return "Paid earlier";
+    case "exchange_credit": return "Exchange credit";
     default: return type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ");
   }
 }
@@ -154,17 +164,55 @@ export function printableFromRegister(
     discountTotal: cents(totals.discountTotal),
     taxTotal: cents(totals.taxTotal),
     grandTotal: cents(totals.grandTotal),
-    tenders: tendersAsHandedOver(receipt.tenders, totals.grandTotal, receipt.changeDue),
+    tenders: receipt.exchange
+      ? receipt.tenders.map((t) => ({ type: t.type, amount: cents(t.amount) }))
+      : tendersAsHandedOver(receipt.tenders, totals.grandTotal, receipt.changeDue),
     changeDue: cents(receipt.changeDue),
     referenceSaleNumber: receipt.referenceSaleNumber,
     noReceipt: receipt.noReceipt,
     storeCreditBalance: receipt.storeCreditBalance,
-    exchangeSaleNumber: receipt.exchangeSaleNumber,
-    exchangeTotal: receipt.exchangeTotal,
+    exchange: receipt.exchange && {
+      saleNumber: receipt.exchange.saleNumber,
+      lines: receipt.exchange.items.map(toReceiptLine),
+      total: cents(receipt.exchange.total),
+      paid: exchangeTendersAsHandedOver(receipt.exchange.tenders, receipt.changeDue),
+    },
   };
 }
 
+/** The books hold what was paid on an exchange net of change, like any other sale. */
+export function exchangeTendersAsHandedOver(paid: { type: string; amount: number }[], changeDue: number) {
+  return tendersAsHandedOver(paid, cents(paid.reduce((sum, t) => sum + t.amount, 0)), changeDue);
+}
+
+/** The one amount the cashier has to act on, shown largest on the screen. */
+export function receiptHeadline(r: PrintableReceipt): { label: string; amount: number } {
+  if (r.kind === "sale") return { label: "Change due", amount: r.changeDue };
+  if (!r.exchange) return { label: "Refund", amount: Math.abs(r.grandTotal) };
+  if (r.changeDue > 0) return { label: "Change due", amount: r.changeDue };
+  const total = (rows: { amount: number }[]) => cents(rows.reduce((sum, t) => sum + Math.abs(t.amount), 0));
+  const refunded = total(r.tenders);
+  if (refunded > 0) return { label: "Refund", amount: refunded };
+  const paid = total(r.exchange.paid);
+  return paid > 0 ? { label: "Customer paid", amount: paid } : { label: "Even exchange", amount: 0 };
+}
+
+/** The money rows under the totals, the same on screen, on paper and on a receipt printer. */
+export function settlementRows(r: PrintableReceipt): { label: string; amount: number }[] {
+  const rows = r.tenders.map((t) => ({
+    label: r.kind === "return" ? `Refund, ${tenderName(t.type)}` : tenderName(t.type),
+    amount: r.exchange ? Math.abs(t.amount) : t.amount,
+  }));
+  if (r.exchange) {
+    rows.push(...r.exchange.paid.map((t) => ({ label: `Paid, ${tenderName(t.type)}`, amount: t.amount })));
+    if (rows.length === 0) rows.push({ label: "Even exchange", amount: 0 });
+  }
+  if (r.changeDue > 0) rows.push({ label: "Change", amount: r.changeDue });
+  return rows;
+}
+
 /** True when cash went in or out, so the cashier needs the drawer. */
-export function touchesCash(receipt: Pick<PrintableReceipt, "tenders" | "changeDue">): boolean {
-  return receipt.changeDue > 0 || receipt.tenders.some((t) => t.type === "cash" && t.amount !== 0);
+export function touchesCash(receipt: Pick<PrintableReceipt, "tenders" | "changeDue" | "exchange">): boolean {
+  return receipt.changeDue > 0
+    || [...receipt.tenders, ...(receipt.exchange?.paid ?? [])].some((t) => t.type === "cash" && t.amount !== 0);
 }

@@ -31,6 +31,8 @@
  * Zero client-trusted amounts: every number below is read from the rows.
  */
 
+import { isExchangeCredit } from "./deposit-tender";
+
 type QueryResult = { rows: Record<string, unknown>[]; rowCount?: number | null };
 
 export interface VoidCoreParams {
@@ -225,6 +227,10 @@ export async function voidTransactionCore(
     // The customer paid on earlier days, so there is no money in this drawer to
     // undo. A return sends it back the way it was paid.
     return { ok: false, error: "This sale was paid for on earlier days, so it can't be voided. Use a return instead." };
+  }
+  if (tenders.some((t) => isExchangeCredit(t.type, t.metadata))) {
+    // Part of it was paid with returned goods, which a void would not give back.
+    return { ok: false, error: "This sale is part of an exchange, so it can't be voided. Use a return instead." };
   }
   const cardRefundPending = tenders.some((t) => t.type === "card");
 

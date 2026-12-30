@@ -132,12 +132,11 @@ const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns
       expect(src).toMatch(/paidQuantity/);
       expect(src).toMatch(/paidShare = Math\.min\(line\.quantity, paidRemaining\)/);
     });
-    it("returns/process.ts uses weighted paidSubtotal / paidQuantity", () => {
+    it("returns/process.ts averages the dollars paid over the paid units", () => {
       // OFF-2 (t_c83bcb8d) re-anchor: the returns tx body moved verbatim into the
 // shared commit core (single replay authority); pins scan route + core.
 const src = read("src/app/api/returns/process/route.ts") + read("src/lib/returns/commit-return.ts");
-      expect(src).toMatch(/paidSubtotal/);
-      expect(src).toMatch(/weightedPaidUnit = orig\.paidQuantity > 0 \? orig\.paidSubtotal \/ orig\.paidQuantity/);
+      expect(src).toMatch(/paidUnit = orig\.paidQuantity > 0 \? orig\.paidTotal \/ orig\.paidQuantity/);
     });
   });
 

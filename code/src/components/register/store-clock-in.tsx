@@ -40,6 +40,18 @@ function requiresPin(role: string): boolean {
   return role === "owner" || role === "manager";
 }
 
+/** The store this device last signed in at, so the next cashier can't pick the wrong one by habit. */
+const LAST_STORE_KEY = "pos_last_store";
+
+function readLastStore(stores: Store[]): string | null {
+  try {
+    const last = localStorage.getItem(LAST_STORE_KEY);
+    return stores.some((s) => s.id === last) ? last : null;
+  } catch {
+    return null;
+  }
+}
+
 function getDeviceId(): string {
   if (typeof window === "undefined") return "";
   const stored = localStorage.getItem("pos_device_id");
@@ -66,7 +78,19 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
 
   useEffect(() => {
     setDeviceId(getDeviceId());
+    setSelectedId((current) => current ?? readLastStore(stores));
+    // Once, when the page opens. Afterwards the cashier's own choice counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const rememberStore = () => {
+    setSubmitting(true);
+    try {
+      if (selectedId) localStorage.setItem(LAST_STORE_KEY, selectedId);
+    } catch {
+      // Without storage the store is asked for again next time.
+    }
+  };
 
   // SEC-AUDIT7-CRIT1: the terminal must be opened via its signed per-store
   // link (`/register?store=<token>`). Without a valid token the page passes
@@ -173,7 +197,7 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
           )}
         </div>
 
-        <form data-testid="pin-keypad" action={clockInAction} onSubmit={() => setSubmitting(true)} className="grid gap-4">
+        <form data-testid="pin-keypad" action={clockInAction} onSubmit={rememberStore} className="grid gap-4">
           <input type="hidden" name="locationId" value={store.id} />
           <input type="hidden" name="employeeId" value={pinFor.id} />
           <input type="hidden" name="deviceId" value={deviceId} />
@@ -231,7 +255,9 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Who&apos;s working?</h2>
-          <p className="mt-1 text-sm text-zinc-500">{store.name} — tap your name to clock in.</p>
+          <p className="mt-1 text-base text-zinc-600">
+            <strong className="text-zinc-900" data-testid="clock-in-store">{store.name}</strong>: tap your name to clock in.
+          </p>
         </div>
         {stores.length > 1 ? (
           <button
@@ -277,7 +303,7 @@ export function StoreClockIn({ stores, storeToken }: { stores: Store[]; storeTok
               </button>
             ) : (
               // Cashier — tap to clock in, no PIN.
-              <form key={e.id} action={clockInAction} onSubmit={() => setSubmitting(true)}>
+              <form key={e.id} action={clockInAction} onSubmit={rememberStore}>
                 <input type="hidden" name="locationId" value={store.id} />
                 <input type="hidden" name="employeeId" value={e.id} />
                 <input type="hidden" name="deviceId" value={deviceId} />

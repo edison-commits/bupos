@@ -9,7 +9,7 @@ import { requireStepUp } from "@/lib/auth/step-up";
 import { withAdminAuth } from "@/lib/api/with-auth";
 import { invalidateInventoryCache } from "@/lib/cache/inventory-cache";
 import { refreshItemStatistics } from "@/lib/catalog/item-statistics";
-import { locationLabel } from "@/lib/catalog/product-update-csv";
+import { locationLabel } from "@/lib/locations/location-label";
 import { updateItems } from "@/lib/catalog/update-items";
 import { hasPermission } from "@/lib/domain/permissions";
 import { safeErr } from "@/lib/logging/safe-err";

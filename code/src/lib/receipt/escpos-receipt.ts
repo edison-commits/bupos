@@ -1,6 +1,6 @@
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { ESCPOSBuilder } from "./escpos";
-import { DEFAULT_RECEIPT_FOOTER, tenderName, type PaymentReceipt, type PrintableReceipt } from "./printable-receipt";
+import { DEFAULT_RECEIPT_FOOTER, settlementRows, type PaymentReceipt, type PrintableReceipt, type PrintableReceiptLine } from "./printable-receipt";
 
 export type PaperWidth = 80 | 58;
 
@@ -69,31 +69,39 @@ export function formatPrintableReceipt(r: PrintableReceipt, paper: PaperWidth = 
   if (r.customerName) wrapped(`Customer: ${r.customerName}`);
   if (r.reprint) b.bold(true).line("*** REPRINT ***").bold(false);
   if (r.kind === "return") {
-    b.bold(true).line("RETURN").bold(false);
+    b.bold(true).line(r.exchange ? "EXCHANGE" : "RETURN").bold(false);
     if (r.noReceipt) b.line("Without a receipt");
     if (r.referenceSaleNumber) b.line(`Against sale ${r.referenceSaleNumber}`);
   }
   b.align("left").separator();
 
-  for (const line of r.lines) {
-    wrapped(line.variant ? `${line.name}, ${line.variant}` : line.name);
-    b.columns(`  ${line.quantity} x ${formatCurrency(line.unitPrice)}`, formatCurrency(line.lineTotal));
-    if (line.discount > 0) b.line(`  ${formatCurrency(line.discount)} off this item`);
-  }
+  const items = (lines: PrintableReceiptLine[]) => {
+    for (const line of lines) {
+      wrapped(line.variant ? `${line.name}, ${line.variant}` : line.name);
+      b.columns(`  ${line.quantity} x ${formatCurrency(line.unitPrice)}`, formatCurrency(line.lineTotal));
+      if (line.discount > 0) b.line(`  ${formatCurrency(line.discount)} off this item`);
+    }
+  };
+  if (r.exchange) b.line("Returned items");
+  items(r.lines);
   if (r.lines.length > 0) b.separator();
 
   b.columns("Subtotal", formatCurrency(r.subtotal));
   if (r.discountTotal > 0) b.columns("Discount", formatCurrency(-r.discountTotal));
   b.columns("Tax", formatCurrency(r.taxTotal));
-  b.bold(true).columns(r.kind === "return" ? "Refund total" : "Total", formatCurrency(r.grandTotal)).bold(false);
+  b.bold(true).columns(r.exchange ? "Returned value" : r.kind === "return" ? "Refund total" : "Total", formatCurrency(r.grandTotal)).bold(false);
   b.separator();
 
-  for (const t of r.tenders) {
-    b.columns(r.kind === "return" ? `Refund, ${tenderName(t.type)}` : tenderName(t.type), formatCurrency(t.amount));
+  if (r.exchange) {
+    b.line(`New items, sale ${r.exchange.saleNumber}`);
+    items(r.exchange.lines);
+    b.separator();
+    b.bold(true).columns("New items with tax", formatCurrency(r.exchange.total)).bold(false);
+    b.separator();
   }
-  if (r.changeDue > 0) b.columns("Change", formatCurrency(r.changeDue));
+
+  for (const row of settlementRows(r)) b.columns(row.label, formatCurrency(row.amount));
   if (r.storeCreditBalance !== undefined) b.columns("Store credit balance", formatCurrency(r.storeCreditBalance));
-  if (r.exchangeSaleNumber) b.columns(`Exchange sale ${r.exchangeSaleNumber}`, formatCurrency(r.exchangeTotal ?? 0));
 
   b.feed().align("center");
   if (r.saleNumber) b.line(`Sale ${r.saleNumber}`);

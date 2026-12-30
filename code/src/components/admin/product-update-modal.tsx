@@ -1,11 +1,12 @@
 "use client";
 
+import { locationLabel } from "@/lib/locations/location-label";
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api/client";
 import { useEscapeClose } from "@/lib/hooks/use-escape-close";
 import { MAX_CATALOG_ITEMS } from "@/lib/catalog/product-csv";
 import {
-  describeUpdate, locationLabel, parseUpdateCsv, type ParsedUpdateCsv, type ProductUpdateRow, type UpdateOutcome,
+  describeUpdate, parseUpdateCsv, type ParsedUpdateCsv, type ProductUpdateRow, type UpdateOutcome,
 } from "@/lib/catalog/product-update-csv";
 import { CsvFilePicker, isCsvFile, NOT_A_CSV, ProblemList, TONE } from "./csv-dialog-parts";
 
